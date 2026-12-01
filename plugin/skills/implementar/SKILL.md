@@ -72,7 +72,7 @@ Workflow({
 })
 ```
 
-3. Espere a notificação de fim; não fique consultando. O usuário acompanha pelo `/workflows` e pelo painel (`/dev-area:painel`).
+3. Espere a notificação de fim; não fique consultando. O usuário acompanha pelo `/workflows` e pela tela (`/dev-area:tela`).
 
 ## 5. Ler o resultado e a leitura final
 

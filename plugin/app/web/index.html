@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dev-area</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23d97757'/><path d='M9 11l6 5-6 5M17 22h7' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<div id="app">
+  <aside id="lateral">
+    <div class="marca">
+      <span class="logo">›_</span><b>dev-area</b>
+      <button id="btn-nova" class="primario pequeno" title="Nova conversa (Ctrl+K)">+ Nova</button>
+    </div>
+    <input id="filtro" type="search" placeholder="Buscar conversas…" autocomplete="off">
+    <nav id="lista"></nav>
+    <div class="rodape-lateral"><span id="conexao" class="ponto"></span><span id="versao"></span></div>
+  </aside>
+
+  <main id="principal">
+    <!-- Início: nova conversa -->
+    <section id="inicio" class="visao">
+      <div class="inicio-centro">
+        <h1>O que vamos fazer?</h1>
+        <p class="sub">Peça do seu jeito. Pode colar print, arrastar vídeo, PDF ou arquivo, e mandar link.</p>
+        <div class="config-nova">
+          <label class="campo-pasta">
+            <span>Projeto</span>
+            <input id="nova-pasta" list="pastas" placeholder="C:\caminho\do\projeto" autocomplete="off" spellcheck="false">
+            <datalist id="pastas"></datalist>
+          </label>
+          <label><span>Modelo</span><select id="nova-modelo"></select></label>
+          <label><span>Permissões</span><select id="nova-modo"></select></label>
+        </div>
+        <div id="compositor-inicio-lugar"></div>
+        <div id="recentes"></div>
+      </div>
+    </section>
+
+    <!-- Conversa -->
+    <section id="conversa" class="visao" hidden>
+      <header id="cab">
+        <div class="cab-titulo">
+          <input id="titulo" spellcheck="false">
+          <div class="cab-sub"><span id="cab-pasta"></span><span id="cab-status"></span><span id="cab-custo"></span></div>
+        </div>
+        <div class="cab-acoes">
+          <select id="cab-modelo" title="Modelo"></select>
+          <select id="cab-modo" title="Permissões"></select>
+          <button id="btn-parar" class="perigo pequeno" hidden>■ Parar</button>
+          <button id="btn-menu" class="fantasma pequeno" title="Mais">⋯</button>
+          <div id="menu" class="menu" hidden>
+            <button data-acao="arquivar">Arquivar</button>
+            <button data-acao="copiar-pasta">Copiar caminho da pasta</button>
+            <button data-acao="apagar" class="texto-perigo">Apagar conversa</button>
+          </div>
+        </div>
+      </header>
+      <div id="linha"></div>
+      <div id="plano" hidden></div>
+      <div id="compositor-conversa-lugar"></div>
+    </section>
+
+    <!-- Sessão do terminal (só leitura) -->
+    <section id="terminal" class="visao" hidden>
+      <div class="inicio-centro">
+        <h2 id="term-titulo"></h2>
+        <p class="sub" id="term-sub"></p>
+        <blockquote id="term-pedido"></blockquote>
+        <p class="sub">Esta sessão está aberta no terminal. Para continuar por aqui, feche-a no terminal e clique abaixo.</p>
+        <button id="btn-continuar" class="primario">Continuar esta sessão aqui</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Compositor (movido entre o início e a conversa) -->
+<div id="compositor" class="compositor">
+  <div id="chips"></div>
+  <div class="caixa" id="caixa">
+    <div id="anexos-pendentes"></div>
+    <textarea id="entrada" rows="1" placeholder="Escreva para o Claude…  (Enter envia, Shift+Enter quebra linha)"></textarea>
+    <div class="caixa-acoes">
+      <button id="btn-anexar" class="fantasma pequeno" title="Anexar arquivo, imagem, vídeo ou PDF">📎 Anexar</button>
+      <input id="arquivo" type="file" multiple hidden>
+      <span class="dica">ou cole/arraste aqui</span>
+      <button id="btn-enviar" class="primario">Enviar</button>
+    </div>
+  </div>
+</div>
+
+<div id="soltar" hidden><div>Solte para anexar</div></div>
+<div id="toast" hidden></div>
+<script src="/app.js" type="module"></script>
+</body>
+</html>

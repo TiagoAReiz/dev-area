@@ -19,7 +19,7 @@ description: Menu do dev-area. Mostra o que dá pra fazer (padrões disponíveis
 | abrir uma GMUD / mudança | `gmud` |
 | responder mensagens (Slack, Teams, WhatsApp, Google Chat) | `responder` |
 | criar ou atualizar a memória do projeto | `memoria` (projeto novo: `kickoff`) |
-| ver o que está rodando | `painel` |
+| ver o que está rodando / trabalhar pela interface | `tela` |
 | ensinar meu jeito a um padrão | `adaptar` |
 
 Pedidos que encadeiam padrões são normais: "implementa X, abre o PR e a GMUD e avisa no Slack"

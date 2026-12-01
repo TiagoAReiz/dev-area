@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # inicio.sh: hook SessionStart do dev-area.
 # 1) exporta DEV_AREA_PLUGIN e DEV_AREA_DADOS para os comandos da sessão;
-# 2) registra a sessão no painel;
+# 2) registra a sessão (a tela do dev-area mostra as sessões do terminal);
 # 3) imprime o contexto curto que o Claude recebe (o que existe + perfil geral do usuário).
 set -u
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,7 +25,7 @@ cat 2>/dev/null | bash "$raiz/hooks/evento.sh" inicio >/dev/null 2>&1 || true
 cat <<EOF
 [dev-area] ativo. Plugin: $raiz_n | Seus dados (perfil + memória dos projetos): $dados_n
 Nos comandos de shell use \$DEV_AREA_PLUGIN e \$DEV_AREA_DADOS (já exportadas; se vierem vazias, use os caminhos acima).
-Padrões (skills dev-area:*): inicio (menu), brainstorm, arquitetura, implementar, pr, pr-acompanhar, gmud, responder, memoria, kickoff, painel, adaptar, setup.
+Padrões (skills dev-area:*): inicio (menu), brainstorm, arquitetura, implementar, pr, pr-acompanhar, gmud, responder, memoria, kickoff, tela, adaptar, setup.
 Antes de executar um padrão, leia o perfil dele em $dados_n/perfil/<padrão>.md, se existir: o perfil do usuário manda sobre a base da skill.
 EOF
 

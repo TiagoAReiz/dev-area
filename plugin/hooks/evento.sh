@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # evento.sh <tipo>: lê o JSON do hook no stdin, anota uma linha no log da sessão
-# (~/.dev-area/sessoes/<sessão>.log) e regenera os dados do painel.
+# (~/.dev-area/sessoes/<sessão>.log) (lido pela tela do dev-area).
 # Tipos: inicio, prompt, skill, agente+, agente-, aviso, parou, fim.
 # Hook nunca pode travar o Claude: qualquer problema sai com 0 e sem saída.
 set -u
@@ -31,7 +31,7 @@ esac
 # Notificações do próprio Claude Code (ex.: subagente em background terminou) chegam como prompt:
 # não são pedido do usuário, então só marcam que a sessão voltou a trabalhar.
 if [ "$tipo" = prompt ] && [ "${v#<}" != "$v" ]; then tipo=retomou; v=""; fi
-# Prompts longos: o painel só mostra o começo.
+# Prompts longos: a tela só mostra o começo.
 [ "${#v}" -le 400 ] || v="${v:0:400}"
 # Corte pode deixar uma barra solta no fim, o que quebraria a string.
 v="$(printf '%s' "$v" | sed -E 's/\\u[0-9a-fA-F]{0,3}$//')"
@@ -41,5 +41,5 @@ printf '{"t":%s,"e":"%s","sid":"%s","cwd":"%s","v":"%s","id":"%s"}\n' \
   "$(date +%s)" "$tipo" "$sid" "$(campo cwd)" "$v" "$(campo agent_id | tr -cd 'A-Za-z0-9_-')" \
   >> "$dir/$sid.log" 2>/dev/null
 
-bash "$(dirname "${BASH_SOURCE[0]}")/../scripts/painel.sh" >/dev/null 2>&1 || true
+find "$dir" -name "*.log" -mtime +2 -delete 2>/dev/null || true
 exit 0
