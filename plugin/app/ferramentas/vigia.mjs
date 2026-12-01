@@ -13,7 +13,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const AREA = process.env.DEV_AREA_HOME || path.join(os.homedir(), '.dev-area');
-const BASE = `http://127.0.0.1:${process.env.DEV_AREA_PORTA || 4848}`;
+const PORTA = process.env.DEV_AREA_PORTA || 4848;
+const BASE = `http://127.0.0.1:${PORTA}`;
 const [cmd, ...resto] = process.argv.slice(2);
 
 const flags = {};
@@ -34,7 +35,7 @@ async function garantirServidor() {
 async function api(metodo, rota, corpo) {
   await garantirServidor();
   const token = fs.readFileSync(path.join(AREA, 'app', 'token'), 'utf8').trim();
-  const r = await fetch(`${BASE}${rota}`, { method: metodo, headers: { cookie: `devarea=${token}`, 'content-type': 'application/json' },
+  const r = await fetch(`${BASE}${rota}`, { method: metodo, headers: { cookie: `devarea_${PORTA}=${token}`, 'content-type': 'application/json' },
     body: corpo ? JSON.stringify(corpo) : undefined });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { console.error(`Erro: ${j.erro || r.status}`); process.exit(1); }

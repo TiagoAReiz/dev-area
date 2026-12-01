@@ -38,7 +38,7 @@ let s = await saude();
 if (s && s.versao !== VERSAO) {
   console.log(`Atualizando a tela (${s.versao} -> ${VERSAO})...`);
   const token = fs.readFileSync(path.join(APP, 'token'), 'utf8').trim();
-  await fetch(`${BASE}/api/desligar`, { method: 'POST', headers: { cookie: `devarea=${token}` } }).catch(() => {});
+  await fetch(`${BASE}/api/desligar`, { method: 'POST', headers: { cookie: `devarea=${token}; devarea_${PORTA}=${token}` /* nome antigo: versões até 0.3.x */ } }).catch(() => {});
   for (let i = 0; i < 20 && (await saude()); i++) await dormir(250);
   s = null;
 }

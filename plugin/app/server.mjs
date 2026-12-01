@@ -16,6 +16,8 @@ const PLUGIN = path.resolve(AQUI, '..');
 const AREA = process.env.DEV_AREA_HOME || path.join(os.homedir(), '.dev-area');
 const APP = path.join(AREA, 'app');
 const PORTA = Number(process.env.DEV_AREA_PORTA || 4848);
+// Cookie por porta: cookies não separam portas, então um servidor de teste em outra porta sobrescreveria o acesso da tela real.
+const COOKIE = `devarea_${PORTA}`;
 const VERSAO = JSON.parse(fs.readFileSync(path.join(AQUI, 'package.json'), 'utf8')).version;
 fs.mkdirSync(APP, { recursive: true });
 
@@ -108,7 +110,7 @@ function cookie(req, nome) {
   return m ? m[1] : null;
 }
 function autorizado(req) {
-  const c = cookie(req, 'devarea');
+  const c = cookie(req, COOKIE);
   if (!c || c.length !== TOKEN.length || !crypto.timingSafeEqual(Buffer.from(c), Buffer.from(TOKEN))) return false;
   if (req.method !== 'GET') {
     const origem = req.headers.origin;
@@ -252,11 +254,11 @@ async function rotear(req, res) {
   if (p === '/api/saude') return json(res, 200, { ok: true, versao: VERSAO, pid: process.pid });
   if (p === '/entrar') {
     if (url.searchParams.get('t') !== TOKEN) { res.writeHead(403); return res.end('link de acesso inválido: abra pela tela do dev-area'); }
-    res.writeHead(302, { 'set-cookie': `devarea=${TOKEN}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`, location: '/' });
+    res.writeHead(302, { 'set-cookie': `${COOKIE}=${TOKEN}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`, location: '/' });
     return res.end();
   }
   if (!autorizado(req)) {
-    if (p.startsWith('/api/')) return json(res, 401, { erro: 'sem acesso' });
+    if (p.startsWith('/api/')) return json(res, 401, { erro: 'sem acesso: reabra a tela pelo atalho dev-area' });
     res.writeHead(401, { 'content-type': 'text/html; charset=utf-8' });
     return res.end('<p style="font-family:sans-serif">Abra a tela pelo atalho do dev-area (ou peça ao Claude: "abre a tela do dev-area").</p>');
   }
