@@ -20,6 +20,8 @@ Mostre uma tabela curta: PR · CI (✅/❌/⏳) · review (aprovado / mudanças 
 - **Aprovado e verde:** avise que está pronto para merge. **Nunca faça merge.**
 
 ## 3. Ficar de olho (opcional)
+Prefira um **vigia** (skill `vigiar`): `pr/aprovado`, `pr/ci-terminou` ou `pr/comentario` com o próximo passo no "então".
+Ele continua de olho com a conversa fechada e não gasta tokens enquanto espera.
 Se o usuário quiser acompanhar sozinho até o merge, sugira `/loop 10m /dev-area:pr-acompanhar <PR>`
 (ou o `/steward` do Claude Code, se disponível) e não faça polling manual.
 

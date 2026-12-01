@@ -23,5 +23,6 @@ e `$DEV_AREA_PLUGIN/referencia/chrome.md`.
 5. Digite no campo da conversa e envie. Confirme que apareceu enviada (screenshot ou `find`).
 
 ## Depois
+Se a mensagem espera resposta (pergunta, pedido de aprovação), ofereça um **vigia** (skill `vigiar`, tipo `claude`) para trazer a resposta quando chegar.
 Se o usuário mudou o tom/tamanho/formato do rascunho, ofereça gravar no perfil (`adaptar`), por app quando fizer sentido.
 Nunca: enviar sem "ok", reagir/apagar/editar mensagens de outros, entrar em canais que o usuário não citou.

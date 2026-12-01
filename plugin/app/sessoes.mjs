@@ -9,7 +9,8 @@ import { resumirFerramenta, resumirResultado } from './resumo.mjs';
 const OCIOSA_MS = 30 * 60 * 1000; // fecha o processo do Claude depois de 30 min parado (retoma sozinho)
 
 export class Sessoes {
-  constructor({ dir, pluginDir, emitir }) {
+  constructor({ dir, pluginDir, emitir, mcp }) {
+    this.mcp = mcp;                 // (sessao) => { nome: config } ferramentas extras para o Claude da tela
     this.dir = dir;                 // ~/.dev-area/app/sessoes
     this.pluginDir = pluginDir;
     this.emitir = emitir;           // (sid, evento) => void
@@ -99,9 +100,9 @@ class Sessao {
   }
 
   // ---- entrada do usuário -------------------------------------------------
-  enviar({ texto, conteudo, anexos }) {
-    if (!this.meta.titulo && texto) this.meta.titulo = texto.replace(/\s+/g, ' ').trim().slice(0, 70);
-    this.registrar({ k: 'user', texto, anexos: anexos || [] });
+  enviar({ texto, conteudo, anexos, origem }) {
+    if (!this.meta.titulo && texto && !origem) this.meta.titulo = texto.replace(/\s+/g, ' ').trim().slice(0, 70);
+    this.registrar({ k: 'user', texto, anexos: anexos || [], origem });
     this.fila.push({ type: 'user', parent_tool_use_id: null, session_id: '',
       message: { role: 'user', content: conteudo } });
     this.mudar({ status: 'trabalhando' });
@@ -128,8 +129,13 @@ class Sessao {
       includePartialMessages: true,
       permissionMode: m.modo,
       canUseTool: (ferramenta, input, extra) => this.pedirPermissao(ferramenta, input, extra),
-      env: { ...process.env, DEV_AREA_TELA: '1' },
+      env: { ...process.env, DEV_AREA_TELA: '1', DEV_AREA_CONVERSA: m.id },
     };
+    const extras = this.g.mcp ? this.g.mcp(this) : null;
+    if (extras) {
+      opcoes.mcpServers = extras.servidores;
+      opcoes.allowedTools = extras.permitidas;
+    }
     if (m.modo === 'bypassPermissions') opcoes.allowDangerouslySkipPermissions = true;
     if (m.modelo) opcoes.model = m.modelo;
     if (m.claudeSid) opcoes.resume = m.claudeSid;
@@ -302,5 +308,9 @@ Você está sendo usado pela tela do dev-area (uma interface de chat), não pelo
   (e a legenda/transcrição de links, quando existir) numa pasta e lista os arquivos; depois leia os quadros com Read
   e explique o passo a passo. Se faltar ffmpeg ou yt-dlp, o script diz como instalar: pergunte antes de instalar.
 - Links comuns: use WebFetch; páginas que exigem login, use o Claude in Chrome.
+- Vigias: você tem as ferramentas vigia_criar, vigia_listar e vigia_cancelar (servidor dev-area-tela). Um vigia fica de olho
+  em algo (PR, CI, comando, ou uma conversa/página via Chrome) e, quando acontece, manda a instrução de volta para esta
+  conversa para você executar. Siga a skill dev-area:vigiar para saber quando oferecer e como montar.
+- Mensagens que começam com "🔔 Vigia" vêm de um vigia que disparou: execute o que está em "O que você pediu para fazer agora".
 `.trim();
 }

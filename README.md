@@ -45,7 +45,30 @@ Abra pelo atalho **dev-area** (ou peça ao Claude "abre a tela", ou `/dev-area:t
   as sessões abertas no terminal, que dá pra trazer pra tela.
 - Trocar modelo/permissões no meio da conversa, parar (botão ou Esc), arquivar, retomar depois (o histórico fica salvo).
 
-Dados da tela: `~/.dev-area/app/` (conversas, anexos, log do servidor). Porta: `4848` (`DEV_AREA_PORTA`).
+Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). Porta: `4848` (`DEV_AREA_PORTA`).
+
+## Vigias: fica de olho e age quando acontecer
+
+Um vigia é **condição + o que fazer**. Quando a condição acontece, a instrução volta para a conversa de origem,
+o Claude executa com todo o contexto e você é notificado. Roda no servidor da tela, então continua vigiando
+com a conversa fechada.
+
+| Tipo | Condições | Custo enquanto espera |
+|---|---|---|
+| PR | aprovado, CI verde/falhou/terminou, comentário novo, mergeado, fechado, mudou | zero (`gh`) |
+| CI | run ou próximo run da branch: terminou, sucesso, falhou (traz o log da falha) | zero (`gh`) |
+| Comando | sucesso, falha, saída contém X, saída mudou (health check, deploy, fila...) | zero |
+| Claude verifica | qualquer coisa sem API: thread do Slack/Teams, GMUD no Jira, uma página | ~US$ 0,02 por checagem (Haiku, a cada 10 min, só leitura) |
+
+Três jeitos de criar:
+- **Pedindo:** "fica de olho no PR e quando aprovarem roda os e2e", "me avisa quando o João responder no #deploys".
+- **O Claude oferece:** depois de abrir PR, dar push, abrir GMUD ou mandar mensagem esperando resposta, ele pergunta
+  (com botões) se quer que fique de olho e o que fazer depois.
+- **Botão 👁 Vigiar** na conversa (já vem com o PR e a branch do projeto).
+
+Na lateral, **Vigiando** mostra cada vigia com o estado e a próxima checagem: ↻ checar agora, ⏸ pausar, ✕ cancelar.
+No terminal: `node "$DEV_AREA_PLUGIN/app/ferramentas/vigia.mjs" criar|listar|cancelar ...` (ao disparar, abre uma conversa na tela).
+Validade padrão: 72 h.
 
 ## Padrões
 
@@ -63,6 +86,7 @@ Você não precisa decorar: peça normalmente e o Claude escolhe o padrão. Para
 | `/dev-area:responder` | Slack, Teams, WhatsApp Web, Google Chat pelo Chrome, no seu tom |
 | `/dev-area:memoria` / `kickoff` | memória do projeto (arquitetura, decisões, estado atual, roadmap) |
 | `/dev-area:delegar-codex` | mandar tarefa independente para um agente do Codex |
+| `/dev-area:vigiar` | ficar de olho em PR, CI, comando ou conversa e agir quando acontecer |
 | `/dev-area:tela` | abrir a tela |
 | `/dev-area:adaptar` | ensinar seu jeito a um padrão |
 | `/dev-area:setup` | configuração inicial |
@@ -104,7 +128,7 @@ plugin/                            o que é instalado
   skills/<padrão>/SKILL.md         os padrões
   agents/                          subagentes do time (dev-rapido, dev, gate, revisor, qa-browser)
   workflows/time.js                workflow do time de agentes (skill implementar)
-  app/                             a tela: server.mjs, sessoes.mjs, abrir.mjs, web/ (HTML/CSS/JS sem build), ferramentas/video.mjs
+  app/                             a tela: server.mjs, sessoes.mjs, vigias.mjs, ferramentas-mcp.mjs, abrir.mjs, web/, ferramentas/ (video, vigia)
   hooks/                           início de sessão (contexto + perfil) e registro das sessões do terminal
   perfil-base/                     base dos perfis
   referencia/chrome.md             como os padrões usam o navegador

@@ -190,3 +190,32 @@ h1 { font-size: 30px; letter-spacing: -.02em; margin: 0 0 4px; font-weight: 650;
   #lateral { display: none; }
   .config-nova { grid-template-columns: 1fr; }
 }
+
+/* vigias */
+#n-vigias:not(:empty) { margin-left: 5px; background: var(--acento); color: #fff; border-radius: 99px; padding: 0 6px; font-size: 11px; }
+.item.vigia { grid-template-columns: 16px 1fr auto; }
+.item.vigia .olho { font-size: 12px; }
+.item.vigia .ops { display: none; gap: 2px; }
+.item.vigia:hover .ops { display: flex; }
+.item.vigia:hover .q { display: none; }
+.item.vigia .ops button { border: 0; background: transparent; padding: 0 4px; font-size: 12px; color: var(--sub); }
+.item.vigia .ops button:hover { color: var(--txt); }
+.item.vigia.disparou .t, .item.vigia.expirou .t { color: var(--sub); }
+.item.vigia.erro .s { color: var(--erro); }
+.evento-vigia { font-size: 13px; color: var(--sub); border: 1px dashed var(--linha); border-radius: 10px; padding: 7px 12px; }
+.evento-vigia b { color: var(--txt); font-weight: 600; }
+.msg-vigia { border-left: 3px solid var(--acento); background: var(--acento-suave); border-radius: 0 10px 10px 0; padding: 8px 12px; white-space: pre-wrap; font-size: 13.5px; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 40; }
+.modal-caixa { background: var(--painel); border: 1px solid var(--linha); border-radius: 14px; padding: 18px 20px; width: min(560px, 94vw); max-height: 92vh; overflow: auto; box-shadow: var(--sombra); display: flex; flex-direction: column; gap: 10px; }
+.modal-caixa h3 { margin: 0; }
+.modal-caixa .sub { margin: 0; }
+.modal-caixa label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--sub); }
+.modal-caixa label input, .modal-caixa label select, .modal-caixa label textarea { color: var(--txt); font-size: 14px; }
+.modal-caixa textarea { background: var(--bg); border: 1px solid var(--linha); border-radius: 8px; padding: 6px 9px; resize: vertical; }
+.modal-caixa label.check { flex-direction: row; align-items: center; gap: 8px; }
+.modal-caixa .botoes { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.vg-campos { display: flex; gap: 10px; flex-wrap: wrap; }
+.vg-campos label { flex: 1; min-width: 160px; }
+.segmentos { display: flex; gap: 6px; flex-wrap: wrap; }
+.segmentos button { border-radius: 99px; font-size: 13px; padding: 4px 12px; }
+.segmentos button.sel { background: var(--acento); color: #fff; border-color: var(--acento); }

@@ -25,7 +25,7 @@ cat 2>/dev/null | bash "$raiz/hooks/evento.sh" inicio >/dev/null 2>&1 || true
 cat <<EOF
 [dev-area] ativo. Plugin: $raiz_n | Seus dados (perfil + memória dos projetos): $dados_n
 Nos comandos de shell use \$DEV_AREA_PLUGIN e \$DEV_AREA_DADOS (já exportadas; se vierem vazias, use os caminhos acima).
-Padrões (skills dev-area:*): inicio (menu), brainstorm, arquitetura, implementar, pr, pr-acompanhar, gmud, responder, memoria, kickoff, tela, adaptar, setup.
+Padrões (skills dev-area:*): inicio (menu), brainstorm, arquitetura, implementar, pr, pr-acompanhar, gmud, responder, memoria, kickoff, vigiar, tela, adaptar, setup.
 Antes de executar um padrão, leia o perfil dele em $dados_n/perfil/<padrão>.md, se existir: o perfil do usuário manda sobre a base da skill.
 EOF
 

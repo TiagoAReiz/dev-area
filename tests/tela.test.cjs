@@ -62,6 +62,18 @@ test('servidor: acesso, pastas, sessão e anexo', { skip: !temSdk && 'rode npm i
     const p = await fetch(`${B}/api/sessoes/${sessao.id}`, { method: 'PATCH', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ titulo: 'Teste', arquivada: true }) });
     assert.equal((await p.json()).sessao.arquivada, true);
 
+    // vigias: validação, disparo imediato de comando e cancelamento
+    const post = (rota, corpo) => fetch(`${B}${rota}`, { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
+    assert.equal((await post('/api/vigias', { tipo: 'pr', quando: 'xyz', alvo: { pr: '1' } })).status, 400, 'quando inválido');
+    assert.equal((await post('/api/vigias', { tipo: 'comando', quando: 'sucesso', alvo: {} })).status, 400, 'sem comando');
+    const ok = await (await post('/api/vigias', { tipo: 'comando', quando: 'sucesso', pasta: proj, alvo: { comando: 'node -e "process.exit(0)"' } })).json();
+    assert.equal(ok.vigia.estado, 'disparou', 'comando que já passa dispara na criação');
+    const espera = await (await post('/api/vigias', { tipo: 'comando', quando: 'contem', pasta: proj, alvo: { comando: 'node -e "console.log(1)"', texto: 'pronto' } })).json();
+    assert.equal(espera.vigia.estado, 'ativo');
+    const lista = await (await fetch(`${B}/api/vigias`, { headers: H })).json();
+    assert.equal(lista.vigias.length, 2);
+    assert.equal((await fetch(`${B}/api/vigias/${espera.vigia.id}`, { method: 'DELETE', headers: H })).status, 200);
+
     assert.equal((await fetch(`${B}/api/sessoes/${sessao.id}`, { method: 'DELETE', headers: H })).status, 200);
     assert.equal((await fetch(`${B}/api/sessoes/${sessao.id}`, { headers: H })).status, 404);
   } finally {

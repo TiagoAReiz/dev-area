@@ -43,7 +43,10 @@ export function resumirFerramenta(nome, input = {}) {
       resumo = `${(i.todos || []).filter((t) => t.status === 'completed').length}/${(i.todos || []).length}`;
       break;
     default:
-      if (nome.startsWith('mcp__claude-in-chrome__')) {
+      if (nome.startsWith('mcp__dev-area-tela__vigia_')) {
+        rotulo = 'Vigia';
+        resumo = { criar: `criou: ${i.titulo || `${i.tipo}/${i.quando}`}`, listar: 'listou', cancelar: `cancelou ${i.id}` }[nome.split('vigia_')[1]] || nome;
+      } else if (nome.startsWith('mcp__claude-in-chrome__')) {
         rotulo = 'Navegador';
         resumo = `${nome.replace('mcp__claude-in-chrome__', '')}${i.url ? ` ${i.url}` : ''}${i.action ? ` ${i.action}` : ''}`;
       } else if (nome.startsWith('mcp__')) {

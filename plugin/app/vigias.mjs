@@ -1,0 +1,318 @@
+// Vigias: condição + o que fazer. Rodam no servidor da tela (sobrevivem à conversa fechada).
+// Checagens baratas (gh, comando) não gastam tokens; o tipo "claude" usa uma checagem curta com Haiku.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFile, exec } from 'node:child_process';
+import { query } from '@anthropic-ai/claude-agent-sdk';
+
+const TICK_MS = 15_000;
+const DIA = 24 * 3600 * 1000;
+
+export const TIPOS = {
+  pr: { quando: ['aprovado', 'ci-verde', 'ci-falhou', 'ci-terminou', 'comentario', 'mergeado', 'fechado', 'mudou'], intervalo: 60 },
+  ci: { quando: ['terminou', 'sucesso', 'falhou'], intervalo: 45 },
+  comando: { quando: ['sucesso', 'falha', 'contem', 'mudou'], intervalo: 60 },
+  claude: { quando: ['condicao'], intervalo: 600 },
+};
+
+const rodar = (cmd, args, opts = {}) => new Promise((ok) => {
+  execFile(cmd, args, { timeout: 60_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, ...opts }, (erro, stdout, stderr) => {
+    ok({ codigo: erro ? (typeof erro.code === 'number' ? erro.code : 1) : 0, saida: String(stdout || ''), erro: String(stderr || (erro && !stdout ? erro.message : '')) });
+  });
+});
+const rodarShell = (comando, cwd) => new Promise((ok) => {
+  exec(comando, { cwd, timeout: 120_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, shell: process.platform === 'win32' ? 'powershell.exe' : '/bin/bash' },
+    (erro, stdout, stderr) => ok({ codigo: erro ? (typeof erro.code === 'number' ? erro.code : 1) : 0, saida: `${stdout || ''}${stderr || ''}` }));
+});
+
+const corta = (s, n = 400) => { const t = String(s ?? '').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+const hash = (s) => crypto.createHash('sha1').update(String(s)).digest('hex').slice(0, 12);
+
+export class Vigias {
+  constructor({ arquivo, emitir, disparar, pluginDir }) {
+    this.arquivo = arquivo;
+    this.emitir = emitir;       // (evento) => void   (para a tela)
+    this.disparar = disparar;   // async (vigia, resultado) => void   (manda a instrução para a conversa)
+    this.pluginDir = pluginDir;
+    this.lista = [];
+    this.ocupados = new Set();
+    try { this.lista = JSON.parse(fs.readFileSync(arquivo, 'utf8')); } catch { this.lista = []; }
+    this.timer = setInterval(() => this.tick(), TICK_MS);
+    this.timer.unref?.();
+    setTimeout(() => this.tick(), 2000).unref?.();
+  }
+
+  salvar() { fs.writeFileSync(this.arquivo, JSON.stringify(this.lista, null, 1)); }
+  publica(v) { return { ...v }; }
+  todas() { return this.lista.map((v) => this.publica(v)).sort((a, b) => b.criado - a.criado); }
+  pegar(id) { return this.lista.find((v) => v.id === id); }
+
+  mudar(v, campos) {
+    Object.assign(v, campos);
+    this.salvar();
+    this.emitir({ k: 'vigia', vigia: this.publica(v) });
+  }
+
+  // ---- criar ---------------------------------------------------------------
+  async criar(dados) {
+    const tipo = dados.tipo;
+    if (!TIPOS[tipo]) throw new ErroVigia(`tipo inválido: ${tipo} (use ${Object.keys(TIPOS).join(', ')})`);
+    const quando = dados.quando || TIPOS[tipo].quando[0];
+    if (!TIPOS[tipo].quando.includes(quando)) throw new ErroVigia(`"quando" inválido para ${tipo}: ${quando} (use ${TIPOS[tipo].quando.join(', ')})`);
+    const alvo = { ...(dados.alvo || {}) };
+    if (tipo === 'pr' && !alvo.pr) throw new ErroVigia('informe o PR (número ou URL)');
+    if (tipo === 'comando' && !alvo.comando) throw new ErroVigia('informe o comando');
+    if (tipo === 'claude' && !alvo.verificar) throw new ErroVigia('diga o que o Claude deve verificar');
+    if (tipo === 'comando' && quando === 'contem' && !alvo.texto) throw new ErroVigia('informe o texto esperado');
+    if (tipo === 'ci' && !alvo.run && !alvo.branch) throw new ErroVigia('informe o run (id ou URL) ou a branch');
+    const intervaloMin = tipo === 'claude' ? 300 : 30;
+    const agora = Date.now();
+    const v = {
+      id: crypto.randomBytes(5).toString('hex'),
+      tipo, quando, alvo,
+      titulo: dados.titulo || tituloPadrao(tipo, quando, alvo),
+      entao: dados.entao || '',
+      conversa: dados.conversa || null,
+      pasta: dados.pasta || null,
+      intervalo: Math.max(intervaloMin, Number(dados.intervalo) || TIPOS[tipo].intervalo),
+      repetir: !!dados.repetir,
+      expira: agora + (Number(dados.horas) > 0 ? Number(dados.horas) * 3600 * 1000 : 3 * DIA),
+      estado: 'ativo', criado: agora, checado: 0, proxima: agora, checagens: 0,
+      situacao: 'aguardando a primeira checagem', base: null, disparos: [],
+    };
+    // linha de base: para "mudou"/"comentario", o estado atual não conta como mudança
+    const r = await this.checar(v, { base: true }).catch((e) => ({ erro: e.message }));
+    if (r?.erro) throw new ErroVigia(`não consegui checar: ${r.erro}`);
+    v.base = r.base ?? null;
+    v.situacao = r.situacao || v.situacao;
+    v.checado = agora;
+    // tipo claude não checa na criação (é caro): a primeira checagem vem logo em seguida, no laço
+    v.proxima = tipo === 'claude' ? agora + 5000 : agora + v.intervalo * 1000;
+    this.lista.push(v);
+    this.salvar();
+    this.emitir({ k: 'vigia', vigia: this.publica(v), acao: 'criado' });
+    // já está na condição? dispara na hora (ex.: "quando o CI terminar" e ele já terminou)
+    if (r.disparou) await this.aoDisparar(v, r);
+    return v;
+  }
+
+  cancelar(id) {
+    const v = this.pegar(id);
+    if (!v) throw new ErroVigia('vigia não encontrado');
+    this.lista = this.lista.filter((x) => x.id !== id);
+    this.salvar();
+    this.emitir({ k: 'vigia', vigia: { ...v, estado: 'cancelado' }, acao: 'cancelado' });
+  }
+
+  pausar(id, pausar) {
+    const v = this.pegar(id);
+    if (!v) throw new ErroVigia('vigia não encontrado');
+    this.mudar(v, { estado: pausar ? 'pausado' : 'ativo', proxima: Date.now() });
+  }
+
+  async checarAgora(id) {
+    const v = this.pegar(id);
+    if (!v) throw new ErroVigia('vigia não encontrado');
+    v.proxima = 0;
+    if (v.estado === 'erro') v.estado = 'ativo';
+    await this.passo(v);
+    return v;
+  }
+
+  // ---- laço ---------------------------------------------------------------
+  tick() {
+    const agora = Date.now();
+    for (const v of this.lista) {
+      if (v.estado !== 'ativo' || this.ocupados.has(v.id)) continue;
+      if (agora > v.expira) { this.mudar(v, { estado: 'expirou', situacao: 'expirou sem disparar' }); continue; }
+      if (agora >= v.proxima) this.passo(v);
+    }
+  }
+
+  async passo(v) {
+    if (this.ocupados.has(v.id)) return;
+    this.ocupados.add(v.id);
+    try {
+      const r = await this.checar(v);
+      const agora = Date.now();
+      v.checagens += 1;
+      if (r.erro) {
+        v.falhas = (v.falhas || 0) + 1;
+        this.mudar(v, { checado: agora, proxima: agora + v.intervalo * 1000 * Math.min(4, v.falhas), situacao: `erro: ${corta(r.erro, 200)}`,
+          estado: v.falhas >= 5 ? 'erro' : v.estado });
+        return;
+      }
+      v.falhas = 0;
+      this.mudar(v, { checado: agora, proxima: agora + v.intervalo * 1000, situacao: r.situacao || v.situacao, ...(r.base !== undefined && !r.disparou ? { base: r.base } : {}) });
+      if (r.disparou) await this.aoDisparar(v, r);
+    } finally {
+      this.ocupados.delete(v.id);
+    }
+  }
+
+  async aoDisparar(v, r) {
+    const quando = Date.now();
+    v.disparos.push({ t: quando, resumo: r.resumo || r.situacao });
+    if (v.repetir) {
+      this.mudar(v, { base: r.base ?? v.base, situacao: `disparou: ${corta(r.resumo || r.situacao, 160)}` });
+    } else {
+      this.mudar(v, { estado: 'disparou', situacao: corta(r.resumo || r.situacao, 200) });
+    }
+    this.emitir({ k: 'vigia', vigia: this.publica(v), acao: 'disparou', resumo: r.resumo || r.situacao });
+    try { await this.disparar(v, r); } catch (e) { this.mudar(v, { situacao: `disparou, mas não consegui avisar a conversa: ${e.message}` }); }
+  }
+
+  // ---- checagens ------------------------------------------------------------
+  // -> { disparou, situacao, resumo?, base?, erro? }
+  async checar(v, { base = false } = {}) {
+    const cwd = v.pasta && fs.existsSync(v.pasta) ? v.pasta : undefined;
+    if (v.tipo === 'pr') return this.checarPr(v, cwd, base);
+    if (v.tipo === 'ci') return this.checarCi(v, cwd);
+    if (v.tipo === 'comando') return this.checarComando(v, cwd, base);
+    if (v.tipo === 'claude') return base ? { disparou: false, situacao: 'vou verificar daqui a pouco' } : this.checarComClaude(v, cwd);
+    return { erro: 'tipo desconhecido' };
+  }
+
+  async checarPr(v, cwd) {
+    const args = ['pr', 'view', String(v.alvo.pr), '--json', 'number,title,url,state,reviewDecision,statusCheckRollup,comments,reviews,mergeable'];
+    if (v.alvo.repo) args.push('--repo', v.alvo.repo);
+    const r = await rodar('gh', args, { cwd });
+    if (r.codigo !== 0) return { erro: corta(r.erro || r.saida, 300) };
+    const pr = JSON.parse(r.saida);
+    if (!v.alvo.repo) v.alvo.repo = (pr.url.match(/github\.com\/([^/]+\/[^/]+)\/pull/) || [])[1];
+    const checks = (pr.statusCheckRollup || []).map((c) => ({ nome: c.name || c.context, status: c.status || c.state, conclusao: c.conclusion || c.state }));
+    const pendentes = checks.filter((c) => !['COMPLETED', 'SUCCESS', 'FAILURE', 'ERROR', 'NEUTRAL', 'SKIPPED', 'CANCELLED', 'TIMED_OUT'].includes(String(c.status).toUpperCase()) && !['SUCCESS', 'FAILURE', 'ERROR'].includes(String(c.conclusao).toUpperCase()));
+    const falhas = checks.filter((c) => ['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED'].includes(String(c.conclusao).toUpperCase()));
+    const ciTerminou = checks.length > 0 && pendentes.length === 0;
+    const interacoes = (pr.comments || []).length + (pr.reviews || []).length;
+    const ultimo = [...(pr.comments || []), ...(pr.reviews || [])].map((c) => ({ quem: c.author?.login, texto: c.body, t: c.createdAt || c.submittedAt }))
+      .sort((a, b) => String(a.t).localeCompare(String(b.t))).pop();
+    const estadoCi = !checks.length ? 'sem CI' : pendentes.length ? `CI rodando (${checks.length - pendentes.length}/${checks.length})` : falhas.length ? `CI falhou (${falhas.map((f) => f.nome).join(', ')})` : 'CI verde';
+    const decisao = { APPROVED: 'aprovado', CHANGES_REQUESTED: 'mudanças pedidas', REVIEW_REQUIRED: 'aguardando review' }[pr.reviewDecision] || 'sem review';
+    const situacao = `#${pr.number} ${pr.state === 'OPEN' ? 'aberto' : pr.state === 'MERGED' ? 'mergeado' : 'fechado'} · ${decisao} · ${estadoCi}`;
+    const assinatura = hash(`${pr.state}|${pr.reviewDecision}|${estadoCi}|${interacoes}`);
+    let disparou = false;
+    let resumo = situacao;
+    switch (v.quando) {
+      case 'aprovado': disparou = pr.reviewDecision === 'APPROVED'; resumo = `PR #${pr.number} aprovado (${estadoCi})`; break;
+      case 'ci-verde': disparou = ciTerminou && !falhas.length; resumo = `CI do PR #${pr.number} passou`; break;
+      case 'ci-falhou': disparou = falhas.length > 0; resumo = `CI do PR #${pr.number} falhou: ${falhas.map((f) => f.nome).join(', ')}`; break;
+      case 'ci-terminou': disparou = ciTerminou; resumo = `CI do PR #${pr.number} terminou: ${falhas.length ? `falhou (${falhas.map((f) => f.nome).join(', ')})` : 'verde'}`; break;
+      case 'comentario': disparou = v.base != null && interacoes > Number(v.base); resumo = `Novo comentário no PR #${pr.number}${ultimo ? ` de @${ultimo.quem}: "${corta(ultimo.texto, 300)}"` : ''}`; break;
+      case 'mergeado': disparou = pr.state === 'MERGED'; resumo = `PR #${pr.number} foi mergeado`; break;
+      case 'fechado': disparou = pr.state !== 'OPEN'; resumo = `PR #${pr.number} foi ${pr.state === 'MERGED' ? 'mergeado' : 'fechado'}`; break;
+      case 'mudou': disparou = v.base != null && assinatura !== v.base; resumo = `PR #${pr.number} mudou: ${situacao}`; break;
+      default: break;
+    }
+    const base = v.quando === 'comentario' ? interacoes : v.quando === 'mudou' ? assinatura : undefined;
+    return { disparou, situacao, resumo: `${resumo}\n${pr.url}`, base };
+  }
+
+  async checarCi(v, cwd) {
+    const repo = v.alvo.repo ? ['--repo', v.alvo.repo] : [];
+    let run;
+    if (v.alvo.run) {
+      const id = String(v.alvo.run).match(/(\d+)(?:\/job\/\d+)?\/?$/)?.[1] || v.alvo.run;
+      const r = await rodar('gh', ['run', 'view', id, ...repo, '--json', 'databaseId,status,conclusion,url,name,headBranch,workflowName'], { cwd });
+      if (r.codigo !== 0) return { erro: corta(r.erro || r.saida, 300) };
+      run = JSON.parse(r.saida);
+    } else {
+      const r = await rodar('gh', ['run', 'list', '--branch', v.alvo.branch, '--limit', '1', ...repo, '--json', 'databaseId,status,conclusion,url,name,headBranch,workflowName,createdAt'], { cwd });
+      if (r.codigo !== 0) return { erro: corta(r.erro || r.saida, 300) };
+      run = JSON.parse(r.saida)[0];
+      if (!run) return { disparou: false, situacao: `nenhum run na branch ${v.alvo.branch} ainda` };
+      // fixa no run mais recente quando ele aparece (evita disparar com um run antigo já concluído)
+      if (!v.alvo.run && v.criado && Date.parse(run.createdAt) < v.criado - 60_000 && run.status === 'completed') {
+        return { disparou: false, situacao: `último run (${run.workflowName}) já tinha terminado antes; aguardando um novo` };
+      }
+      v.alvo.run = String(run.databaseId);
+    }
+    const terminou = run.status === 'completed';
+    const ok = run.conclusion === 'success';
+    const situacao = `${run.workflowName || run.name} · ${terminou ? run.conclusion : run.status}`;
+    const disparou = terminou && (v.quando === 'terminou' || (v.quando === 'sucesso' && ok) || (v.quando === 'falhou' && !ok));
+    let resumo = `CI ${run.workflowName || run.name} (${run.headBranch}) terminou: ${run.conclusion}\n${run.url}`;
+    if (disparou && !ok) {
+      const log = await rodar('gh', ['run', 'view', String(run.databaseId), ...repo, '--log-failed'], { cwd });
+      if (log.saida) resumo += `\n\nFinal do log da falha:\n${log.saida.split('\n').slice(-40).join('\n')}`;
+    }
+    if (terminou && !disparou && v.quando !== 'terminou') {
+      // terminou do jeito "errado" (ex.: esperava sucesso e falhou): encerra avisando
+      return { disparou: true, situacao, resumo: `${resumo}\n\n(A condição era "${v.quando}", mas o run terminou como ${run.conclusion}.)` };
+    }
+    return { disparou, situacao, resumo };
+  }
+
+  async checarComando(v, cwd, base) {
+    const r = await rodarShell(v.alvo.comando, cwd);
+    const saida = r.saida.trim();
+    const situacao = `exit ${r.codigo} · ${corta(saida.split('\n').pop() || '(sem saída)', 120)}`;
+    const h = hash(saida);
+    let disparou = false;
+    if (v.quando === 'sucesso') disparou = r.codigo === 0;
+    if (v.quando === 'falha') disparou = r.codigo !== 0;
+    if (v.quando === 'contem') disparou = saida.includes(v.alvo.texto);
+    if (v.quando === 'mudou') disparou = !base && v.base != null && h !== v.base;
+    return { disparou, situacao, base: h, resumo: `Comando \`${corta(v.alvo.comando, 120)}\` (${v.quando}): exit ${r.codigo}\n${corta(saida, 1500)}` };
+  }
+
+  async checarComClaude(v, cwd) {
+    const anterior = v.base ? `\nNa checagem anterior você registrou este estado: ${v.base}\n` : '';
+    const prompt = `Você é um vigia. Verifique, SÓ LENDO (nunca envie, poste, clique em enviar, digite em campos ou altere nada), o seguinte:
+${v.alvo.verificar}
+${anterior}
+Condição para disparar: ${v.alvo.condicao || 'a situação descrita acima aconteceu'}.
+Use o Claude in Chrome para páginas logadas (Slack, Jira, Teams etc.): carregue as ferramentas com ToolSearch numa chamada,
+abra uma aba nova, leia e FECHE a aba no fim. Seja rápido: poucos passos.
+Responda no formato pedido: disparou (true/false), resumo (o que viu, em até 3 linhas, com quem/quando e trecho relevante)
+e estado (uma linha curta descrevendo o estado atual, para comparar na próxima checagem).`;
+    const PROIBIDAS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'mcp__claude-in-chrome__form_input', 'mcp__claude-in-chrome__file_upload', 'mcp__claude-in-chrome__javascript_tool']);
+    let resultado = null;
+    let erro = null;
+    try {
+      for await (const msg of query({
+        prompt,
+        options: {
+          cwd: cwd || process.cwd(), model: v.alvo.modelo || 'haiku', maxTurns: 25, settingSources: ['user'],
+          outputFormat: { type: 'json_schema', schema: { type: 'object', additionalProperties: false, required: ['disparou', 'resumo', 'estado'],
+            properties: { disparou: { type: 'boolean' }, resumo: { type: 'string' }, estado: { type: 'string' } } } },
+          canUseTool: async (nome, input) => {
+            if (PROIBIDAS.has(nome)) return { behavior: 'deny', message: 'vigia só lê' };
+            if (nome === 'mcp__claude-in-chrome__computer' && ['type', 'key'].includes(input?.action)) return { behavior: 'deny', message: 'vigia não digita' };
+            if (nome === 'Bash' || nome === 'PowerShell') {
+              const c = String(input?.command || '');
+              if (!/^\s*(gh|git|curl|cat|ls|dir|Get-Content|type)\b/i.test(c) || /\b(push|merge|comment|create|delete|close|edit|-X\s*(POST|PUT|DELETE|PATCH))\b/i.test(c)) {
+                return { behavior: 'deny', message: 'vigia só roda comandos de leitura' };
+              }
+            }
+            return { behavior: 'allow', updatedInput: input };
+          },
+        },
+      })) {
+        if (msg.type === 'result') {
+          if (msg.subtype === 'success' && msg.structured_output) resultado = msg.structured_output;
+          else if (msg.subtype === 'success') {
+            try { resultado = JSON.parse(String(msg.result).match(/\{[\s\S]*\}/)?.[0]); } catch { erro = 'resposta sem formato'; }
+          } else erro = msg.subtype;
+          v.custo = (v.custo || 0) + (msg.total_cost_usd || 0);
+        }
+      }
+    } catch (e) { erro = e.message; }
+    if (erro || !resultado) return { erro: erro || 'sem resultado' };
+    return { disparou: !!resultado.disparou, situacao: corta(resultado.estado, 200), resumo: resultado.resumo, base: corta(resultado.estado, 400) };
+  }
+}
+
+export class ErroVigia extends Error {}
+
+function tituloPadrao(tipo, quando, alvo) {
+  if (tipo === 'pr') {
+    const n = String(alvo.pr).match(/(\d+)\/?$/)?.[1] || alvo.pr;
+    const q = { aprovado: 'ser aprovado', 'ci-verde': 'CI passar', 'ci-falhou': 'CI falhar', 'ci-terminou': 'CI terminar', comentario: 'novo comentário', mergeado: 'ser mergeado', fechado: 'ser fechado', mudou: 'qualquer mudança' }[quando];
+    return `PR #${n}: ${q}`;
+  }
+  if (tipo === 'ci') return `CI ${alvo.run ? `#${String(alvo.run).match(/(\d+)\/?$/)?.[1] || alvo.run}` : `da branch ${alvo.branch}`}: ${{ terminou: 'terminar', sucesso: 'passar', falhou: 'falhar' }[quando]}`;
+  if (tipo === 'comando') return `\`${corta(alvo.comando, 40)}\`: ${{ sucesso: 'dar certo', falha: 'falhar', contem: `mostrar "${corta(alvo.texto, 20)}"`, mudou: 'mudar a saída' }[quando]}`;
+  return corta(alvo.titulo || alvo.verificar, 60);
+}

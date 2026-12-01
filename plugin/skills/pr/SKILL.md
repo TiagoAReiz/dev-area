@@ -25,6 +25,7 @@ Leia `$DEV_AREA_DADOS/perfil/pr.md` (se não existir, use `$DEV_AREA_PLUGIN/perf
 Responda com o link do PR.
 
 ## 4. Depois
+- **Ofereça um vigia** (skill `vigiar`), com AskUserQuestion: quando o CI passar / aprovarem, faço ___ (testes, GMUD, aviso).
 - Ofereça: acompanhar (`pr-acompanhar`), abrir GMUD (`gmud`) ou avisar alguém (`responder`).
 - Se o usuário corrigiu o texto/formato, ofereça gravar como preferência (`adaptar`).
 - Atualize `estado-atual.md` da memória do projeto com o PR aberto, se houver memória.

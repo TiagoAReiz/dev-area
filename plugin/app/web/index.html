@@ -49,6 +49,7 @@
         <div class="cab-acoes">
           <select id="cab-modelo" title="Modelo"></select>
           <select id="cab-modo" title="Permissões"></select>
+          <button id="btn-vigiar" class="pequeno" title="Ficar de olho em algo e agir quando acontecer">👁 Vigiar<span id="n-vigias"></span></button>
           <button id="btn-parar" class="perigo pequeno" hidden>■ Parar</button>
           <button id="btn-menu" class="fantasma pequeno" title="Mais">⋯</button>
           <div id="menu" class="menu" hidden>
@@ -91,6 +92,39 @@
   </div>
 </div>
 
+<div id="modal-vigia" class="modal" hidden>
+  <form class="modal-caixa" id="form-vigia" autocomplete="off">
+    <h3>👁 Ficar de olho</h3>
+    <p class="sub">Quando acontecer, o Claude recebe a instrução nesta conversa e executa. Você é avisado.</p>
+    <div class="segmentos" id="vg-tipo">
+      <button type="button" data-tipo="pr">PR</button>
+      <button type="button" data-tipo="ci">CI / pipeline</button>
+      <button type="button" data-tipo="comando">Comando</button>
+      <button type="button" data-tipo="claude">Slack, Jira, página…</button>
+    </div>
+    <div class="vg-campos" data-para="pr">
+      <label><span>PR (número ou URL)</span><input id="vg-pr"></label>
+    </div>
+    <div class="vg-campos" data-para="ci">
+      <label><span>Branch</span><input id="vg-branch"></label>
+      <label><span>ou run (id/URL)</span><input id="vg-run"></label>
+    </div>
+    <div class="vg-campos" data-para="comando">
+      <label class="largo"><span>Comando (roda na pasta do projeto)</span><input id="vg-comando" class="mono" placeholder="curl -sf http://localhost:3000/health"></label>
+      <label class="largo" id="vg-texto-l"><span>Texto esperado na saída</span><input id="vg-texto"></label>
+    </div>
+    <div class="vg-campos" data-para="claude">
+      <label class="largo"><span>O que olhar (onde)</span><input id="vg-verificar" placeholder="thread do deploy no canal #plataforma do Slack"></label>
+      <label class="largo"><span>Quando disparar</span><input id="vg-condicao" placeholder="o João responder / aprovarem a GMUD 1234"></label>
+      <small class="sub">Checagem curta com Haiku pelo Chrome, só leitura, a cada 10 min.</small>
+    </div>
+    <label class="largo"><span>Quando</span><select id="vg-quando"></select></label>
+    <label class="largo"><span>Então (o que o Claude faz). Vazio = só avisar</span>
+      <textarea id="vg-entao" rows="3" placeholder="Rode os testes e2e; se passarem, comente no PR que está ok; se falharem, investigue e me mostre a causa."></textarea></label>
+    <label class="check"><input type="checkbox" id="vg-repetir"> Continuar vigiando depois de disparar</label>
+    <div class="botoes"><button type="button" id="vg-cancelar">Cancelar</button><button class="primario" id="vg-criar">Criar vigia</button></div>
+  </form>
+</div>
 <div id="soltar" hidden><div>Solte para anexar</div></div>
 <div id="toast" hidden></div>
 <script src="/app.js" type="module"></script>

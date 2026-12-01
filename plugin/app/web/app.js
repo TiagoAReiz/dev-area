@@ -27,12 +27,19 @@ const CHIPS = [
   ['Brainstorm', 'Quero pensar junto sobre '],
   ['Responder mensagem', 'Responde no Slack '],
   ['Vídeo / link', 'Assiste e me explica o passo a passo: '],
+  ['Ficar de olho', 'Fica de olho em '],
 ];
+const QUANDO = {
+  aprovado: 'for aprovado', 'ci-verde': 'o CI passar', 'ci-falhou': 'o CI falhar', 'ci-terminou': 'o CI terminar (qualquer resultado)',
+  comentario: 'tiver comentário/review novo', mergeado: 'for mergeado', fechado: 'for fechado ou mergeado', mudou: 'qualquer coisa mudar',
+  terminou: 'terminar (qualquer resultado)', sucesso: 'der certo', falhou: 'falhar', falha: 'falhar', contem: 'a saída mostrar o texto',
+  condicao: 'a condição acontecer',
+};
 
 const estado = {
   sessoes: new Map(), terminal: [], atual: null, termAtual: null,
   eventos: [], pendentes: new Set(), delta: '', anexos: [], filtro: '',
-  versao: '', notifPedida: false,
+  versao: '', notifPedida: false, vigias: new Map(), tiposVigia: {},
 };
 
 // ---------------------------------------------------------------- API
@@ -60,6 +67,7 @@ function conectar() {
     const { sid, ev } = JSON.parse(m.data);
     if (ev.k === 'meta') { atualizarMeta(ev.meta); return; }
     if (ev.k === 'apagada') { estado.sessoes.delete(sid); if (estado.atual === sid) irInicio(); desenharLista(); return; }
+    if (ev.k === 'vigia') { aoMudarVigia(ev); return; }
     if (sid !== estado.atual) return;
     if (ev.k === 'delta') { estado.delta = ev.texto; desenharDelta(); return; }
     if (ev.k === 'texto' || ev.k === 'fim') estado.delta = '';
@@ -75,11 +83,18 @@ async function carregarEstado() {
   estado.versao = j.versao; $('#versao').textContent = `tela ${j.versao}`;
   estado.sessoes = new Map(j.sessoes.map((s) => [s.id, s]));
   estado.terminal = j.terminal;
+  estado.vigias = new Map((j.vigias || []).map((v) => [v.id, v]));
+  estado.tiposVigia = j.tiposVigia || {};
   desenharLista(); desenharRecentes();
   if (estado.atual && estado.sessoes.has(estado.atual)) abrirSessao(estado.atual, { manterRolagem: true });
 }
 async function carregarTerminal() {
-  try { const j = await api('GET', '/api/estado'); estado.terminal = j.terminal; desenharLista(); } catch { /* offline */ }
+  try {
+    const j = await api('GET', '/api/estado');
+    estado.terminal = j.terminal;
+    estado.vigias = new Map((j.vigias || []).map((v) => [v.id, v]));
+    desenharLista();
+  } catch { /* offline */ }
 }
 
 function atualizarMeta(meta) {
@@ -137,6 +152,14 @@ function desenharLista() {
   const lista = $('#lista');
   lista.replaceChildren();
   if (precisa.length) lista.append(el('div', { class: 'grupo-titulo', textContent: 'Precisa de você' }), ...precisa.map(item));
+  const vigias = [...estado.vigias.values()]
+    .filter((v) => ['ativo', 'pausado', 'erro'].includes(v.estado) || Date.now() - (v.disparos?.slice(-1)[0]?.t || 0) < 6 * 3600 * 1000)
+    .filter((v) => !f || `${v.titulo} ${v.entao}`.toLowerCase().includes(f))
+    .sort((a, b) => (a.estado === 'ativo' ? 0 : 1) - (b.estado === 'ativo' ? 0 : 1) || b.criado - a.criado);
+  if (vigias.length) {
+    lista.append(el('div', { class: 'grupo-titulo', textContent: `Vigiando (${vigias.filter((v) => v.estado === 'ativo').length})` }));
+    for (const v of vigias) lista.append(itemVigia(v));
+  }
   lista.append(el('div', { class: 'grupo-titulo', textContent: 'Conversas' }));
   lista.append(...(ativas.length ? ativas.map(item) : [el('div', { class: 'vazio-lista', textContent: 'Nenhuma ainda. Comece uma nova.' })]));
   if (term.length) {
@@ -151,6 +174,92 @@ function desenharLista() {
   if (arquivadas.length) {
     const det = el('details', {}, el('summary', { class: 'grupo-titulo', textContent: `Arquivadas (${arquivadas.length})` }), ...arquivadas.map(item));
     lista.append(det);
+  }
+}
+
+// ---------------------------------------------------------------- vigias
+const ICONE_VIGIA = { ativo: '👁', pausado: '⏸', erro: '⚠', disparou: '🔔', expirou: '⌛' };
+function itemVigia(v) {
+  const acao = (rota, metodo = 'POST') => (e) => {
+    e.stopPropagation();
+    api(metodo, `/api/vigias/${v.id}${rota}`).then(() => carregarTerminal()).catch((x) => toast(x.message));
+  };
+  const proxima = v.estado === 'ativo' ? `checa ${quandoFuturo(v.proxima)}` : v.estado;
+  return el('div', { class: `item vigia ${v.estado}`, title: `${v.situacao}${v.entao ? `\n\nEntão: ${v.entao}` : ''}`,
+    onclick: () => { if (v.conversa && estado.sessoes.has(v.conversa)) abrirSessao(v.conversa); } },
+  el('span', { class: 'olho', textContent: ICONE_VIGIA[v.estado] || '👁' }),
+  el('span', { class: 't', textContent: v.titulo }),
+  el('span', { class: 'q', textContent: v.estado === 'disparou' ? quando(v.disparos.slice(-1)[0].t) : '' }),
+  el('span', { class: 'ops' },
+    v.estado === 'ativo' || v.estado === 'erro' ? el('button', { textContent: '↻', title: 'Checar agora', onclick: acao('/checar') }) : null,
+    v.estado === 'ativo' ? el('button', { textContent: '⏸', title: 'Pausar', onclick: acao('/pausar') }) : null,
+    v.estado === 'pausado' ? el('button', { textContent: '▶', title: 'Retomar', onclick: acao('/retomar') }) : null,
+    el('button', { textContent: '✕', title: v.estado === 'ativo' ? 'Cancelar' : 'Remover', onclick: acao('', 'DELETE') })),
+  el('span', { class: 's', textContent: `${v.situacao}${v.estado === 'ativo' ? ` · ${proxima}` : ''}` }));
+}
+function quandoFuturo(t) {
+  const s = Math.round((t - Date.now()) / 1000);
+  if (s <= 5) return 'agora';
+  if (s < 90) return `em ${s}s`;
+  return `em ${Math.round(s / 60)} min`;
+}
+function aoMudarVigia(ev) {
+  const v = ev.vigia;
+  if (ev.acao === 'cancelado') estado.vigias.delete(v.id); else estado.vigias.set(v.id, v);
+  desenharLista();
+  if (estado.atual) desenharCabecalho();
+  if (ev.acao === 'disparou') {
+    toast(`🔔 ${v.titulo}`, 5000);
+    if ('Notification' in window && Notification.permission === 'granted' && (document.hidden || v.conversa !== estado.atual)) {
+      const n = new Notification(`🔔 ${v.titulo}`, { body: (ev.resumo || '').split('\n')[0], tag: `vigia-${v.id}` });
+      n.onclick = () => { window.focus(); if (v.conversa) abrirSessao(v.conversa); n.close(); };
+    }
+  }
+}
+
+let tipoVigia = 'pr';
+async function abrirModalVigia() {
+  const s = estado.sessoes.get(estado.atual);
+  if (!s) return;
+  for (const id of ['vg-pr', 'vg-branch', 'vg-run', 'vg-comando', 'vg-texto', 'vg-verificar', 'vg-condicao', 'vg-entao']) $(`#${id}`).value = '';
+  $('#vg-repetir').checked = false;
+  escolherTipoVigia('pr');
+  $('#modal-vigia').hidden = false;
+  try {
+    const ctx = await api('GET', `/api/contexto?pasta=${encodeURIComponent(s.pasta)}`);
+    if (ctx.pr) $('#vg-pr').value = String(ctx.pr.number);
+    if (ctx.branch && ctx.branch !== 'HEAD') $('#vg-branch').value = ctx.branch;
+    if (!ctx.pr && ctx.branch) escolherTipoVigia('ci');
+  } catch { /* sem git/gh */ }
+}
+function escolherTipoVigia(tipo) {
+  tipoVigia = tipo;
+  document.querySelectorAll('#vg-tipo button').forEach((b) => b.classList.toggle('sel', b.dataset.tipo === tipo));
+  document.querySelectorAll('.vg-campos').forEach((d) => { d.hidden = d.dataset.para !== tipo; });
+  const quandos = (estado.tiposVigia[tipo]?.quando) || [];
+  opcoes($('#vg-quando'), quandos.map((q) => [q, QUANDO[q] || q]), quandos[0]);
+  $('#vg-quando').closest('label').hidden = tipo === 'claude';
+  atualizarCampoTexto();
+}
+function atualizarCampoTexto() { $('#vg-texto-l').hidden = !(tipoVigia === 'comando' && $('#vg-quando').value === 'contem'); }
+async function criarVigiaDoModal(e) {
+  e.preventDefault();
+  const botao = $('#vg-criar');
+  botao.disabled = true;
+  try {
+    await api('POST', '/api/vigias', {
+      tipo: tipoVigia, quando: tipoVigia === 'claude' ? 'condicao' : $('#vg-quando').value, entao: $('#vg-entao').value.trim(),
+      repetir: $('#vg-repetir').checked, conversa: estado.atual,
+      alvo: { pr: $('#vg-pr').value.trim() || undefined, branch: $('#vg-run').value.trim() ? undefined : $('#vg-branch').value.trim() || undefined,
+        run: $('#vg-run').value.trim() || undefined, comando: $('#vg-comando').value.trim() || undefined, texto: $('#vg-texto').value || undefined,
+        verificar: $('#vg-verificar').value.trim() || undefined, condicao: $('#vg-condicao').value.trim() || undefined },
+    });
+    $('#modal-vigia').hidden = true;
+    toast('Vigia criado');
+  } catch (x) {
+    toast(x.message, 5000);
+  } finally {
+    botao.disabled = false;
   }
 }
 
@@ -218,6 +327,8 @@ function desenharCabecalho() {
   opcoes($('#cab-modelo'), MODELOS, s.modelo || '');
   opcoes($('#cab-modo'), MODOS, s.modo || 'default');
   $('#btn-parar').hidden = !['trabalhando', 'esperando'].includes(s.status);
+  const nv = [...estado.vigias.values()].filter((v) => v.conversa === s.id && v.estado === 'ativo').length;
+  $('#n-vigias').textContent = nv ? String(nv) : '';
   $('#menu [data-acao=arquivar]').textContent = s.arquivada ? 'Desarquivar' : 'Arquivar';
 }
 
@@ -244,8 +355,18 @@ function desenharLinha({ rolar = true } = {}) {
 
   estado.eventos.forEach((ev, i) => {
     switch (ev.k) {
+      case 'vigia':
+        fecharGrupo();
+        frag.append(el('div', { class: 'bloco' }, el('div', { class: 'evento-vigia' },
+          ev.acao === 'criado' ? '👁 Vigiando: ' : ev.acao === 'cancelado' ? '✕ Vigia cancelado: ' : '🔔 ',
+          el('b', { textContent: ev.titulo }), ev.acao === 'criado' && ev.entao ? ` → então: ${ev.entao}` : '')));
+        break;
       case 'user': {
         fecharGrupo();
+        if (ev.origem === 'vigia') {
+          frag.append(el('div', { class: 'bloco' }, el('div', { class: 'msg-vigia', textContent: ev.texto })));
+          break;
+        }
         const mini = (ev.anexos || []).map((a) => (a.tipo.startsWith('image/')
           ? el('a', { href: a.url, target: '_blank' }, el('img', { src: a.url, alt: a.nome }))
           : el('a', { class: 'arquivo-chip', href: a.url, target: '_blank', textContent: `${iconeTipo(a.tipo)} ${a.nome}` })));
@@ -611,6 +732,13 @@ function iniciar() {
   $('#cab-modelo').onchange = (e) => api('PATCH', `/api/sessoes/${estado.atual}`, { modelo: e.target.value }).then(() => toast('Modelo trocado'));
   $('#cab-modo').onchange = (e) => api('PATCH', `/api/sessoes/${estado.atual}`, { modo: e.target.value }).then(() => toast('Permissões trocadas'));
   $('#btn-parar').onclick = () => api('POST', `/api/sessoes/${estado.atual}/parar`);
+  $('#btn-vigiar').onclick = abrirModalVigia;
+  $('#vg-tipo').onclick = (e) => { if (e.target.dataset.tipo) escolherTipoVigia(e.target.dataset.tipo); };
+  $('#vg-quando').onchange = atualizarCampoTexto;
+  $('#vg-cancelar').onclick = () => { $('#modal-vigia').hidden = true; };
+  $('#form-vigia').onsubmit = criarVigiaDoModal;
+  $('#modal-vigia').addEventListener('mousedown', (e) => { if (e.target.id === 'modal-vigia') $('#modal-vigia').hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal-vigia').hidden) $('#modal-vigia').hidden = true; });
   $('#btn-menu').onclick = (e) => { e.stopPropagation(); $('#menu').hidden = !$('#menu').hidden; };
   document.addEventListener('click', () => { $('#menu').hidden = true; });
   $('#menu').onclick = async (e) => {

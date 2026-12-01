@@ -7,6 +7,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Sessoes, Erro400 } from './sessoes.mjs';
+import { Vigias, ErroVigia, TIPOS as TIPOS_VIGIA } from './vigias.mjs';
+import { ferramentasDeVigia } from './ferramentas-mcp.mjs';
+import { execFile } from 'node:child_process';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.resolve(AQUI, '..');
@@ -26,7 +29,47 @@ const emitir = (sid, ev) => {
   const linha = `data: ${JSON.stringify({ sid, ev })}\n\n`;
   for (const res of clientes) res.write(linha);
 };
-const sessoes = new Sessoes({ dir: path.join(APP, 'sessoes'), pluginDir: PLUGIN, emitir });
+let vigias;
+const sessoes = new Sessoes({ dir: path.join(APP, 'sessoes'), pluginDir: PLUGIN, emitir,
+  mcp: (sessao) => ferramentasDeVigia({ vigias, sessao, aoCriar: (v) => anotarVigia(v, 'criado') }) });
+
+// Quando um vigia dispara: manda a instrução para a conversa de origem (ou abre uma nova na pasta).
+async function dispararVigia(v, r) {
+  const texto = `🔔 Vigia "${v.titulo}" disparou.
+
+${r.resumo || r.situacao}
+
+${v.entao
+    ? `O que você pediu para fazer agora: ${v.entao}`
+    : 'Me conte em 1-2 frases o que aconteceu e se precisa de algo meu.'}`;
+  let s = v.conversa && sessoes.pegar(v.conversa);
+  if (!s && v.pasta && fs.existsSync(v.pasta)) {
+    s = sessoes.criar({ pasta: v.pasta, titulo: `🔔 ${v.titulo}` });
+    v.conversa = s.meta.id;
+  }
+  if (!s) return;
+  s.enviar({ texto, conteudo: [{ type: 'text', text: texto }], anexos: [], origem: 'vigia' });
+}
+function anotarVigia(v, acao, resumo) {
+  const s = v.conversa && sessoes.pegar(v.conversa);
+  if (s) s.registrar({ k: 'vigia', acao, id: v.id, titulo: v.titulo, entao: v.entao, resumo });
+}
+vigias = new Vigias({ arquivo: path.join(APP, 'vigias.json'), pluginDir: PLUGIN, disparar: dispararVigia,
+  emitir: (ev) => { emitir(null, ev); if (ev.acao === 'cancelado') anotarVigia(ev.vigia, 'cancelado'); } });
+
+// Contexto git/GitHub de uma pasta (para pré-preencher vigias de PR/CI)
+const rodar = (cmd, args, cwd) => new Promise((ok) => execFile(cmd, args, { cwd, timeout: 15000, windowsHide: true }, (e, out) => ok(e ? '' : String(out).trim())));
+async function contexto(pasta) {
+  if (!pasta || !fs.existsSync(pasta)) return {};
+  const [branch, prJson] = await Promise.all([
+    rodar('git', ['rev-parse', '--abbrev-ref', 'HEAD'], pasta),
+    rodar('gh', ['pr', 'view', '--json', 'number,title,url'], pasta),
+  ]);
+  let pr = null;
+  try { pr = prJson ? JSON.parse(prJson) : null; } catch { /* sem PR */ }
+  const repo = pr?.url?.match(/github\.com\/([^/]+\/[^/]+)\/pull/)?.[1] || (await rodar('gh', ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], pasta));
+  return { branch, pr, repo };
+}
 
 // ---- utilitários HTTP -------------------------------------------------------
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -227,13 +270,31 @@ async function rotear(req, res) {
     return;
   }
   if (p === '/api/estado' && req.method === 'GET') {
-    return json(res, 200, { versao: VERSAO, sessoes: sessoes.lista(), terminal: sessoesTerminal(), home: os.homedir() });
+    return json(res, 200, { versao: VERSAO, sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, home: os.homedir() });
   }
   if (p === '/api/pastas') return json(res, 200, { pastas: sugerirPastas(url.searchParams.get('q') || '') });
   if (p === '/api/sessoes' && req.method === 'POST') {
     const b = await lerJson(req);
     const s = sessoes.criar({ pasta: b.pasta?.replace(/^~/, os.homedir()), modelo: b.modelo, modo: b.modo, retomar: b.retomar, titulo: b.titulo });
     return json(res, 200, { sessao: s.publica() });
+  }
+  if (p === '/api/contexto') return json(res, 200, await contexto(url.searchParams.get('pasta')));
+  if (p === '/api/vigias' && req.method === 'GET') return json(res, 200, { vigias: vigias.todas(), tipos: TIPOS_VIGIA });
+  if (p === '/api/vigias' && req.method === 'POST') {
+    const b = await lerJson(req);
+    if (b.conversa && !b.pasta) b.pasta = sessoes.pegar(b.conversa)?.meta.pasta;
+    if (b.pasta) b.pasta = path.resolve(b.pasta.replace(/^~/, os.homedir()));
+    const v = await vigias.criar(b);
+    anotarVigia(v, 'criado');
+    return json(res, 200, { vigia: v });
+  }
+  const mv = p.match(/^\/api\/vigias\/([a-f0-9]+)(?:\/([a-z]+))?$/);
+  if (mv) {
+    const [, id, acao] = mv;
+    if (!acao && req.method === 'DELETE') { vigias.cancelar(id); return json(res, 200, { ok: true }); }
+    if (acao === 'pausar') { vigias.pausar(id, true); return json(res, 200, { ok: true }); }
+    if (acao === 'retomar') { vigias.pausar(id, false); return json(res, 200, { ok: true }); }
+    if (acao === 'checar') return json(res, 200, { vigia: await vigias.checarAgora(id) });
   }
   if (p === '/api/desligar' && req.method === 'POST') {
     json(res, 200, { ok: true });
@@ -265,7 +326,7 @@ async function rotear(req, res) {
 
 const servidor = http.createServer((req, res) => {
   rotear(req, res).catch((e) => {
-    const status = e instanceof Erro400 ? 400 : 500;
+    const status = e instanceof Erro400 || e instanceof ErroVigia ? 400 : 500;
     if (status === 500) console.error(e);
     if (!res.headersSent) json(res, status, { erro: e.message });
     else res.end();
