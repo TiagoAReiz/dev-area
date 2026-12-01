@@ -128,8 +128,25 @@ class Sessao {
       systemPrompt: { type: 'preset', preset: 'claude_code', append: instrucoesDaTela(this.g.pluginDir) },
       includePartialMessages: true,
       permissionMode: m.modo,
-      canUseTool: (ferramenta, input, extra) => this.pedirPermissao(ferramenta, input, extra),
+      // Perguntas (AskUserQuestion) vão por hook: o canUseTool não é chamado no modo Liberado (bypassPermissions).
+      canUseTool: (ferramenta, input, extra) => (ferramenta === 'AskUserQuestion'
+        ? Promise.resolve({ behavior: 'allow', updatedInput: input })
+        : this.pedirPermissao(ferramenta, input, extra)),
+      hooks: {
+        PreToolUse: [{
+          matcher: 'AskUserQuestion',
+          timeout: 7 * 24 * 3600, // a pergunta espera o usuário o tempo que for
+          hooks: [async (entrada, toolUseID, { signal }) => {
+            const r = await this.pedirPermissao('AskUserQuestion', entrada.tool_input, { toolUseID, signal });
+            return { hookSpecificOutput: { hookEventName: 'PreToolUse',
+              permissionDecision: r.behavior === 'allow' ? 'allow' : 'deny',
+              permissionDecisionReason: r.message, updatedInput: r.updatedInput } };
+          }],
+        }],
+      },
       env: { ...process.env, DEV_AREA_TELA: '1', DEV_AREA_CONVERSA: m.id },
+      // Sem isso o SDK não liga o Claude in Chrome (GMUD, mensagens e vigias de Slack dependem dele)
+      extraArgs: { chrome: null },
     };
     const extras = this.g.mcp ? this.g.mcp(this) : null;
     if (extras) {

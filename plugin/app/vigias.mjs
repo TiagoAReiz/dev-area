@@ -21,9 +21,13 @@ const rodar = (cmd, args, opts = {}) => new Promise((ok) => {
     ok({ codigo: erro ? (typeof erro.code === 'number' ? erro.code : 1) : 0, saida: String(stdout || ''), erro: String(stderr || (erro && !stdout ? erro.message : '')) });
   });
 });
+// No Windows o PowerShell 5 lê e escreve no encoding antigo (acentos viram "��"): força UTF-8 nos dois sentidos.
+const UTF8_PS = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $OutputEncoding=[Text.Encoding]::UTF8; $PSDefaultParameterValues['*:Encoding']='utf8'; ";
 const rodarShell = (comando, cwd) => new Promise((ok) => {
-  exec(comando, { cwd, timeout: 120_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, shell: process.platform === 'win32' ? 'powershell.exe' : '/bin/bash' },
-    (erro, stdout, stderr) => ok({ codigo: erro ? (typeof erro.code === 'number' ? erro.code : 1) : 0, saida: `${stdout || ''}${stderr || ''}` }));
+  const fim = (erro, stdout, stderr) => ok({ codigo: erro ? (typeof erro.code === 'number' ? erro.code : 1) : 0, saida: `${stdout || ''}${stderr || ''}` });
+  const opts = { cwd, timeout: 120_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true };
+  if (process.platform === 'win32') execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', UTF8_PS + comando], opts, fim);
+  else exec(comando, { ...opts, shell: '/bin/bash' }, fim);
 });
 
 const corta = (s, n = 400) => { const t = String(s ?? '').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
@@ -274,7 +278,7 @@ e estado (uma linha curta descrevendo o estado atual, para comparar na próxima 
       for await (const msg of query({
         prompt,
         options: {
-          cwd: cwd || process.cwd(), model: v.alvo.modelo || 'haiku', maxTurns: 25, settingSources: ['user'],
+          cwd: cwd || process.cwd(), model: v.alvo.modelo || 'haiku', maxTurns: 25, settingSources: ['user'], extraArgs: { chrome: null },
           outputFormat: { type: 'json_schema', schema: { type: 'object', additionalProperties: false, required: ['disparou', 'resumo', 'estado'],
             properties: { disparou: { type: 'boolean' }, resumo: { type: 'string' }, estado: { type: 'string' } } } },
           canUseTool: async (nome, input) => {
