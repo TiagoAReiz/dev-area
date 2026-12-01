@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dev-area</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --card: #ffffff; --txt: #1d1d1b; --sub: #6b6b66; --linha: #e4e4df;
+    --trab: #2f7d4f; --esp: #b26a00; --pede: #c23b3b; --parada: #8a8a84; --acento: #3b5bdb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --card: #20201e; --txt: #ececea; --sub: #9a9a94; --linha: #33332f;
+            --trab: #5cc488; --esp: #e0a44a; --pede: #ef7676; --parada: #77776f; --acento: #8ea2ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--txt);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 60px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 28px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  h1 span { color: var(--sub); font-weight: 400; font-size: 15px; margin-left: 8px; }
+  #atualizado { color: var(--sub); font-size: 13px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--sub); margin: 0 0 12px; }
+  section { margin-bottom: 36px; }
+  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--linha); border-radius: 10px; padding: 14px 16px; }
+  .topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .proj { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status { font-size: 12px; font-weight: 600; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+  .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .trabalhando { color: var(--trab); } .trabalhando::before { animation: pulso 1.4s infinite; }
+  .esperando { color: var(--esp); } .pede { color: var(--pede); } .parada { color: var(--parada); }
+  @keyframes pulso { 50% { opacity: .25; } }
+  .pedido { margin: 4px 0 10px; color: var(--txt); display: -webkit-box; -webkit-line-clamp: 3;
+            -webkit-box-orient: vertical; overflow: hidden; }
+  .meta { font-size: 13px; color: var(--sub); display: grid; gap: 2px; }
+  .meta b { color: var(--txt); font-weight: 500; }
+  .vazio { color: var(--sub); background: var(--card); border: 1px dashed var(--linha); border-radius: 10px; padding: 18px; }
+  .grupo { margin-bottom: 18px; }
+  .grupo h3 { font-size: 14px; margin: 0 0 8px; }
+  .padrao { display: flex; flex-direction: column; gap: 6px; }
+  .padrao .nome { font-weight: 600; }
+  .padrao p { margin: 0; color: var(--sub); font-size: 14px; flex: 1; }
+  .cmd { align-self: flex-start; font: 13px ui-monospace, "Cascadia Code", Consolas, monospace;
+         background: transparent; color: var(--acento); border: 1px solid var(--linha); border-radius: 6px;
+         padding: 3px 8px; cursor: pointer; }
+  .cmd:hover { border-color: var(--acento); }
+  .cmd.ok { color: var(--trab); border-color: var(--trab); }
+  .dica { font-size: 13px; color: var(--sub); margin-top: -4px; margin-bottom: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>dev-area <span>sua área de desenvolvimento</span></h1>
+    <div id="atualizado">carregando…</div>
+  </header>
+
+  <section>
+    <h2>Rodando agora</h2>
+    <div id="sessoes" class="grade"></div>
+  </section>
+
+  <section>
+    <h2>O que dá pra fazer</h2>
+    <p class="dica">Clique no comando para copiar e cole no Claude Code. Ou só descreva o que quer: o Claude escolhe o padrão.</p>
+    <div id="catalogo"></div>
+  </section>
+</main>
+
+<script>
+const CATALOGO = [
+  { grupo: 'Começar', itens: [
+    ['inicio', 'Menu', 'Diga o que precisa; eu mostro o padrão certo e já começo.'],
+    ['brainstorm', 'Brainstorm', 'Explorar uma ideia antes de codar: perguntas, opções, decisão e spec.'],
+  ]},
+  { grupo: 'Entender', itens: [
+    ['arquitetura', 'Arquitetura', 'Mapear um sistema: módulos, fluxos, integrações e diagrama.'],
+    ['memoria', 'Memória do projeto', 'Criar ou atualizar o que o Claude lembra de um projeto.'],
+    ['kickoff', 'Kickoff', 'Preencher a memória de um projeto novo conversando.'],
+  ]},
+  { grupo: 'Construir', itens: [
+    ['implementar', 'Implementar', 'Feature ou correção com time de agentes: spec, ondas, revisão e QA.'],
+    ['delegar-codex', 'Delegar ao Codex', 'Mandar uma tarefa independente para um agente do Codex.'],
+  ]},
+  { grupo: 'Entregar', itens: [
+    ['pr', 'Criar PR', 'Branch, commit e PR no formato do seu perfil.'],
+    ['pr-acompanhar', 'Acompanhar PR', 'CI, reviews, comentários e conflitos até o merge.'],
+    ['gmud', 'GMUD', 'Montar a mudança e preencher no Jira pelo Chrome.'],
+  ]},
+  { grupo: 'Comunicar', itens: [
+    ['responder', 'Responder mensagens', 'Slack, Teams, WhatsApp ou Google Chat pelo Chrome, no seu tom.'],
+  ]},
+  { grupo: 'Configurar', itens: [
+    ['setup', 'Setup', 'Primeira vez: perfil, dados e checagem do ambiente.'],
+    ['adaptar', 'Adaptar', 'Ensinar seu jeito a um padrão (ex.: "minha GMUD tem o campo X").'],
+    ['painel', 'Painel', 'Abrir este painel.'],
+  ]},
+];
+
+const ROTULO = { trabalhando: 'trabalhando', esperando: 'esperando você', pede: 'precisa de você', parada: 'parada' };
+const ORDEM = { pede: 0, esperando: 1, trabalhando: 2, parada: 3 };
+
+function el(tag, attrs = {}, ...filhos) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) e[k] = v;
+  for (const f of filhos) if (f != null) e.append(f);
+  return e;
+}
+
+function ha(seg) {
+  const s = Math.max(0, Math.round(Date.now() / 1000 - seg));
+  if (s < 60) return 'agora';
+  if (s < 3600) return `há ${Math.floor(s / 60)} min`;
+  if (s < 86400) return `há ${Math.floor(s / 3600)} h`;
+  return `há ${Math.floor(s / 86400)} d`;
+}
+
+function nomeProjeto(cwd) {
+  if (!cwd) return '(sem pasta)';
+  const partes = cwd.replace(/\\\\/g, '/').replace(/\\/g, '/').split('/').filter(Boolean);
+  return partes[partes.length - 1] || cwd;
+}
+
+// Reduz o log de eventos ao estado atual de cada sessão.
+function sessoes(eventos) {
+  const por = new Map();
+  for (const ev of eventos) {
+    let s = por.get(ev.sid);
+    if (!s) { s = { sid: ev.sid, agentes: new Map(), status: 'trabalhando', t: 0 }; por.set(ev.sid, s); }
+    s.t = Math.max(s.t, ev.t);
+    if (ev.cwd) s.cwd = ev.cwd;
+    switch (ev.e) {
+      case 'inicio': s.status = 'esperando'; break;
+      case 'prompt': s.pedido = ev.v; s.status = 'trabalhando'; break;
+      case 'retomou': s.status = 'trabalhando'; break;
+      case 'skill': s.padrao = ev.v.replace(/^dev-area:/, ''); s.status = 'trabalhando'; break;
+      case 'agente+': s.agentes.set(ev.id || ev.v, ev.v); s.status = 'trabalhando'; break;
+      case 'agente-': s.agentes.delete(ev.id || ev.v); break;
+      case 'aviso': s.status = 'pede'; s.aviso = ev.v; break;
+      case 'parou': s.status = 'esperando'; s.agentes.clear(); break;
+      case 'fim': s.fim = true; break;
+    }
+  }
+  const agora = Date.now() / 1000;
+  return [...por.values()]
+    .filter((s) => !s.fim && agora - s.t < 12 * 3600)
+    .map((s) => (s.status === 'trabalhando' && agora - s.t > 30 * 60 ? { ...s, status: 'parada' } : s))
+    .sort((a, b) => ORDEM[a.status] - ORDEM[b.status] || b.t - a.t);
+}
+
+function desenharSessoes() {
+  const alvo = document.getElementById('sessoes');
+  const dados = window.DEV_AREA;
+  alvo.replaceChildren();
+  if (!dados) {
+    alvo.append(el('div', { className: 'vazio', textContent: 'Sem dados ainda. Abra o Claude Code em qualquer pasta: as sessões aparecem aqui sozinhas.' }));
+    return;
+  }
+  document.getElementById('atualizado').textContent = `atualizado ${new Date(dados.gerado * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+  const lista = sessoes(dados.eventos);
+  if (!lista.length) {
+    alvo.append(el('div', { className: 'vazio', textContent: 'Nenhuma sessão aberta. Quando você usar o Claude Code, ela aparece aqui.' }));
+    return;
+  }
+  for (const s of lista) {
+    const agentes = [...s.agentes.values()].map((a) => a.replace(/^dev-area:/, ''));
+    const meta = el('div', { className: 'meta' });
+    if (s.padrao) meta.append(el('div', {}, 'padrão: ', el('b', { textContent: s.padrao })));
+    if (agentes.length) meta.append(el('div', {}, 'agentes: ', el('b', { textContent: `${agentes.join(', ')} (${agentes.length})` })));
+    if (s.status === 'pede' && s.aviso) meta.append(el('div', { textContent: s.aviso }));
+    meta.append(el('div', { textContent: ha(s.t), title: s.cwd || '' }));
+    alvo.append(el('div', { className: 'card' },
+      el('div', { className: 'topo' },
+        el('span', { className: 'proj', textContent: nomeProjeto(s.cwd), title: s.cwd || '' }),
+        el('span', { className: `status ${s.status}`, textContent: ROTULO[s.status] })),
+      el('div', { className: 'pedido', textContent: s.pedido ? `“${s.pedido}”` : 'sessão aberta, sem pedido ainda' }),
+      meta));
+  }
+}
+
+function desenharCatalogo() {
+  const alvo = document.getElementById('catalogo');
+  for (const g of CATALOGO) {
+    const grade = el('div', { className: 'grade' });
+    for (const [id, nome, txt] of g.itens) {
+      const cmd = `/dev-area:${id}`;
+      const btn = el('button', { className: 'cmd', textContent: cmd, title: 'copiar' });
+      btn.onclick = async () => {
+        try { await navigator.clipboard.writeText(cmd); } catch { /* sem clipboard em file:// em alguns navegadores */ }
+        btn.classList.add('ok'); btn.textContent = 'copiado ✓';
+        setTimeout(() => { btn.classList.remove('ok'); btn.textContent = cmd; }, 1200);
+      };
+      grade.append(el('div', { className: 'card padrao' },
+        el('span', { className: 'nome', textContent: nome }), el('p', { textContent: txt }), btn));
+    }
+    alvo.append(el('div', { className: 'grupo' }, el('h3', { textContent: g.grupo }), grade));
+  }
+}
+
+// Recarrega painel-dados.js (gerado pelos hooks) sem recarregar a página.
+function recarregar() {
+  const velho = document.getElementById('dados');
+  const s = el('script', { id: 'dados', src: `painel-dados.js?t=${Date.now()}` });
+  s.onload = () => { velho && velho.remove(); desenharSessoes(); };
+  s.onerror = () => { s.remove(); desenharSessoes(); };
+  document.body.append(s);
+}
+
+desenharCatalogo();
+recarregar();
+setInterval(recarregar, 3000);
+</script>
+</body>
+</html>

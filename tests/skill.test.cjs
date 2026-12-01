@@ -6,8 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const RAIZ = path.join(__dirname, '..');
-const timeJs = fs.readFileSync(path.join(RAIZ, 'global', 'workflows', 'time.js'), 'utf8');
-const skill = fs.readFileSync(path.join(RAIZ, 'global', 'skills', 'implementar', 'SKILL.md'), 'utf8');
+const timeJs = fs.readFileSync(path.join(RAIZ, 'plugin', 'workflows', 'time.js'), 'utf8');
+const skill = fs.readFileSync(path.join(RAIZ, 'plugin', 'skills', 'implementar', 'SKILL.md'), 'utf8');
 
 test('a skill trata todo motivo de bloqueio do time.js', () => {
   const motivos = new Set([

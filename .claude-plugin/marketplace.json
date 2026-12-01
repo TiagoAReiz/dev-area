@@ -1,0 +1,14 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "dev-area",
+  "description": "Área de desenvolvimento com Claude Code: padrões de trabalho prontos (PR, GMUD, mensagens, brainstorm, arquitetura, time de agentes) e um painel simples para ver o que está rodando.",
+  "owner": { "name": "Tiago Reiz", "url": "https://github.com/TiagoAReiz" },
+  "plugins": [
+    {
+      "name": "dev-area",
+      "description": "Padrões de desenvolvimento adaptáveis ao seu estilo + painel de sessões e agentes.",
+      "source": "./plugin",
+      "category": "productivity"
+    }
+  ]
+}

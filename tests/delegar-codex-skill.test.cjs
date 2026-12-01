@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const RAIZ = path.join(__dirname, '..');
-const skill = fs.readFileSync(path.join(RAIZ, 'global', 'skills', 'delegar-codex', 'SKILL.md'), 'utf8');
+const skill = fs.readFileSync(path.join(RAIZ, 'plugin', 'skills', 'delegar-codex', 'SKILL.md'), 'utf8');
 
 // Frontmatter entre as duas primeiras linhas '---'.
 function frontmatter(texto) {
@@ -64,5 +64,5 @@ test('a skill tem as 5 partes exigidas', () => {
 });
 
 test('a skill mostra exemplo real do comando com --repo, --escrever, --timeout e --codex-home', () => {
-  assert.ok(/codex-agente --repo \S+ --escrever --timeout \d+ --codex-home \S+/.test(skill));
+  assert.ok(/codex-agente(.cjs")? --repo \S+ --escrever --timeout \d+ --codex-home \S+/.test(skill));
 });

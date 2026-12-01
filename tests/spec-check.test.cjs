@@ -3,9 +3,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { checar } = require('../lib/spec-check.cjs');
+const { checar } = require('../plugin/scripts/lib/spec-check.cjs');
 
-const CLI = path.join(__dirname, '..', 'bin', 'spec-check');
+const CLI = path.join(__dirname, '..', 'plugin', 'scripts', 'spec-check.cjs');
 const GATES = { tarefa: 'lint {arquivos}', onda: 'test' };
 const t = (id, extra = {}) => ({
   id, titulo: `T${id}`, tamanho: 'P', arquivos: [`f${id}.js`], depende: [], aceite: ['ok'], ...extra,

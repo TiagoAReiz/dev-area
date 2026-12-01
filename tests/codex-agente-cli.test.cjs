@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const CLI = path.join(__dirname, '..', 'bin', 'codex-agente');
+const CLI = path.join(__dirname, '..', 'plugin', 'scripts', 'codex-agente.cjs');
 
 // `codex` falso: grava stdin, CODEX_HOME e argv; escreve no arquivo do -o; altera um arquivo no cwd
 // se FAKE_ALTERA; sai com erro se FAKE_ERRO. Nunca chama o Codex de verdade.

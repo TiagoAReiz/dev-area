@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const FONTE = fs.readFileSync(path.join(__dirname, '..', 'global', 'workflows', 'time.js'), 'utf8')
+const FONTE = fs.readFileSync(path.join(__dirname, '..', 'plugin', 'workflows', 'time.js'), 'utf8')
   .replace('export const meta =', 'const meta =');
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 const rodarScript = new AsyncFunction('args', 'agent', 'pipeline', 'log', FONTE);
@@ -38,9 +38,9 @@ async function simular({ tarefas, ondas, comportamento = () => undefined }) {
   const chamadas = [];
   let sha = 0;
   const agent = async (prompt, opts) => {
-    if (opts.agentType === 'gate') prompt = comandoDoGate(prompt);
+    if (opts.agentType === 'dev-area:gate') prompt = comandoDoGate(prompt);
     chamadas.push({ prompt, opts });
-    const tipo = opts.agentType;
+    const tipo = opts.agentType.replace(/^dev-area:/, '');
     const r = await comportamento(tipo, prompt, opts, chamadas);
     if (r !== undefined) return r;
     if (tipo === 'dev-rapido' || tipo === 'dev') return { status: 'pronto', arquivos: [], resumo: 'feito' };
@@ -217,7 +217,7 @@ test('commit é um script determinístico: arquivos entre aspas, mensagem em her
   assert.match(script, /^git add -A -- 'src\/c\.js' 2>\/dev\/null \|\| true$/m);
   assert.ok(script.includes("git commit -q -F - <<'MSG_0'\nRota `POST /x` com $HOME e \"aspas\" — ação (tarefa 1)\nMSG_0\n"), script);
   assert.match(script, /co-authored-by\|generated with/);
-  assert.equal(chamadas.find((c) => scriptDeCommit(c.prompt)).opts.agentType, 'gate');
+  assert.equal(chamadas.find((c) => scriptDeCommit(c.prompt)).opts.agentType, 'dev-area:gate');
   assert.deepEqual(porId[1].commits, ['0000001']);
 });
 
@@ -270,7 +270,7 @@ test('SHA do commit é lido mesmo se o gate comentar a saída', async () => {
 
 test('gate da tarefa vai em base64 e chega igual ao da spec (nada reescreve o comando)', async () => {
   const { chamadas } = await simular({ tarefas: [tarefa(1, { gate: "npx vitest related 'a b.ts' --run && npm run -s typecheck" })], ondas: [[1]] });
-  assert.ok(chamadas.some((c) => c.opts.agentType === 'gate' && c.prompt === "npx vitest related 'a b.ts' --run && npm run -s typecheck"));
+  assert.ok(chamadas.some((c) => c.opts.agentType === 'dev-area:gate' && c.prompt === "npx vitest related 'a b.ts' --run && npm run -s typecheck"));
 });
 
 test('integração: o stash guarda o que existe e ignora caminho inexistente', async () => {
