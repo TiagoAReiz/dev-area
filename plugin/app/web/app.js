@@ -132,6 +132,7 @@ function conectar() {
   es.onmessage = (m) => {
     const { sid, ev } = JSON.parse(m.data);
     if (ev.k === 'uso') { estado.uso = ev.uso; desenharUso(); return; }
+    if (ev.k === 'rede') { if (!$('#modal-celular').hidden) desenharCelular(ev.rede); return; }
     if (ev.k === 'limite') { aoLimite(ev.info); return; }
     if (ev.k === 'meta') { atualizarMeta(ev.meta); return; }
     if (ev.k === 'apagada') { estado.sessoes.delete(sid); if (estado.atual === sid) irInicio(); desenharLista(); return; }
@@ -149,6 +150,10 @@ function conectar() {
 async function carregarEstado() {
   const j = await api('GET', '/api/estado');
   estado.versao = j.versao; $('#versao').textContent = `tela ${j.versao}`;
+  // no celular (acesso pela rede) a configuração de rede não aparece
+  estado.local = j.local !== false;
+  $('#btn-celular').hidden = !estado.local;
+  document.body.classList.toggle('remoto', !estado.local);
   estado.sessoes = new Map(j.sessoes.map((s) => [s.id, s]));
   estado.terminal = j.terminal;
   estado.vigias = new Map((j.vigias || []).map((v) => [v.id, v]));
@@ -373,6 +378,48 @@ async function criarVigiaDoModal(e) {
   } finally {
     botao.disabled = false;
   }
+}
+
+// ---------------------------------------------------------------- celular (acesso pela rede local)
+async function abrirCelular() {
+  $('#modal-celular').hidden = false;
+  const { rede } = await api('GET', '/api/rede');
+  desenharCelular(rede);
+  if (rede.ativo) gerarQr();
+  $('#cel-ativo').focus();
+}
+function fecharCelular() { $('#modal-celular').hidden = true; $('#btn-celular').focus(); }
+function desenharCelular(rede) {
+  $('#cel-ativo').checked = rede.ativo;
+  $('#cel-corpo').hidden = !rede.ativo;
+  const sel = $('#cel-ip');
+  const atual = sel.value;
+  opcoes(sel, rede.ips.length ? rede.ips.map((x) => [x.ip, `${x.ip} (${x.interface})`]) : [['', 'nenhuma rede encontrada']], atual || rede.ips[0]?.ip || '');
+  $('#cel-ip-l').hidden = rede.ips.length < 2;
+  const lista = $('#cel-aparelhos');
+  trocar(lista, ...(rede.aparelhos.length ? rede.aparelhos.map((a) => el('div', { class: 'cel-aparelho' },
+    el('span', { class: 'mono', textContent: '📱' }),
+    el('span', {}, el('b', { textContent: a.nome }), el('small', { class: 'sub', textContent: ` · pareado ${quando(a.criado)}${a.ultimoUso ? ` · visto ${quando(a.ultimoUso)}` : ''}` })),
+    el('button', { class: 'perigo pequeno', textContent: 'Revogar', onclick: async () => {
+      await api('DELETE', `/api/rede/aparelhos/${a.id}`);
+      toast(`${a.nome}: acesso revogado`);
+    } })))
+    : [el('p', { class: 'sub', textContent: 'Nenhum aparelho ainda.' })]));
+}
+async function gerarQr() {
+  try {
+    const r = await api('POST', '/api/rede/parear', { ip: $('#cel-ip').value || undefined });
+    $('#cel-qr-img').innerHTML = r.svg; // SVG gerado pelo próprio servidor (biblioteca qrcode)
+    $('#cel-url').textContent = r.url;
+  } catch (e) { toast(e.message, 5000); }
+}
+async function alternarRede() {
+  const ativo = $('#cel-ativo').checked;
+  const r = await api('POST', '/api/rede', { ativo }).catch((e) => { toast(e.message, 5000); return null; });
+  if (!r) return;
+  desenharCelular(r.rede);
+  if (ativo && !r.escutando.length) toast('Não consegui abrir na rede. O firewall bloqueou? Veja o log do servidor.', 6000);
+  if (ativo) gerarQr(); else toast('Acesso pela rede desligado');
 }
 
 function desenharRecentes() {
@@ -1206,6 +1253,13 @@ function iniciar() {
   $('#cab-modo').onchange = (e) => api('PATCH', `/api/sessoes/${estado.atual}`, { modo: e.target.value }).then(() => toast('Permissões trocadas')).catch((x) => toast(x.message));
   $('#btn-parar').onclick = () => api('POST', `/api/sessoes/${estado.atual}/parar`).catch((x) => toast(x.message));
   $('#btn-vigiar').onclick = abrirModalVigia;
+  $('#btn-celular').onclick = abrirCelular;
+  $('#cel-ativo').onchange = alternarRede;
+  $('#cel-novo').onclick = gerarQr;
+  $('#cel-ip').onchange = gerarQr;
+  $('#cel-fechar').onclick = fecharCelular;
+  $('#modal-celular').addEventListener('mousedown', (e) => { if (e.target.id === 'modal-celular') fecharCelular(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal-celular').hidden) fecharCelular(); });
   $('#vg-tipo').onclick = (e) => { const b = e.target.closest('[data-tipo]'); if (b) escolherTipoVigia(b.dataset.tipo); };
   $('#vg-quando').onchange = atualizarCampoTexto;
   $('#vg-cancelar').onclick = fecharModalVigia;

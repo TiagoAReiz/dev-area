@@ -87,6 +87,14 @@ test('servidor: acesso, pastas, sessão e anexo', { skip: !temSdk && 'rode npm i
     assert.match(vs.disparos[0].resumo, /exit 2[\s\S]*fim do build/);
     assert.equal((await post('/api/vigias', { tipo: 'script', quando: 'linha', alvo: { script: 'x', filtro: '(' } })).status, 400, 'filtro inválido');
 
+    // rede local: começa desligada e não pareia desligada
+    const rede = await (await fetch(`${B}/api/rede`, { headers: H })).json();
+    assert.equal(rede.rede.ativo, false);
+    assert.equal((await post('/api/rede/parear', {})).status, 400);
+    const estadoLocal = await (await fetch(`${B}/api/estado`, { headers: H })).json();
+    assert.equal(estadoLocal.local, true);
+    assert.equal((await fetch(`${B}/parear?c=qualquer`, { redirect: 'manual' })).status, 403, 'parear com rede desligada');
+
     assert.equal((await fetch(`${B}/api/sessoes/${sessao.id}`, { method: 'DELETE', headers: H })).status, 200);
     assert.equal((await fetch(`${B}/api/sessoes/${sessao.id}`, { headers: H })).status, 404);
   } finally {
