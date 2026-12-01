@@ -36,6 +36,7 @@ export function resumirFerramenta(nome, input = {}) {
       resumo = `${String(i.subagent_type || 'geral').replace(/^dev-area:/, '')}${i.model ? ` (${i.model})` : ''}: ${corta(i.description || i.prompt, 90)}`;
       break;
     case 'AskUserQuestion': tipo = 'oculta'; resumo = ''; break;
+    case 'ToolSearch': resumo = String(i.query || '').replace(/^select:/, '').split(',').map((n) => n.split('__').pop()).join(', '); break;
     case 'Skill': tipo = 'padrao'; resumo = String(i.skill || '').replace(/^dev-area:/, ''); break;
     case 'TodoWrite':
       tipo = 'plano';
