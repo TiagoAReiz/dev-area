@@ -1,14 +1,23 @@
-# dev-brain
+# dev-area
 
-## Memória do projeto
+Plugin do Claude Code (marketplace na raiz, plugin em `plugin/`). Ver `README.md`.
 
-A memória deste projeto fica em `memory/dev-brain/` (neste mesmo repo). Comece pelo `README.md` dela.
-Implementações seguem a skill `implementar`; as specs ficam em `memory/dev-brain/specs/`.
+## Regras do projeto
+- Tudo em pt-BR (skills, perfis, painel, docs).
+- Skills curtas e acionáveis; o que varia por pessoa vai para `plugin/perfil-base/`, não para a skill.
+- Hooks nunca podem travar o Claude: sempre `exit 0`, sem saída (exceto o contexto do `inicio.sh`), rápidos, só bash + coreutils
+  (sem jq/python/node), e funcionando no Git Bash do Windows.
+- O painel é um HTML estático sem dependências; dados só via `painel-dados.js`.
+- Subagentes do plugin são referenciados com prefixo: `dev-area:<agente>`.
+- Nada de atribuição de IA em commits/PRs.
 
-## Específico deste projeto
-<!-- Gates do time de agentes para mudanças no Habblaud (rodam dentro de habblaud/). {arquivos} = arquivos da tarefa. -->
-gate-tarefa: npx vitest related {arquivos} --run --passWithNoTests && npm run -s typecheck
-gate-onda: npm run -s typecheck && npx vitest run && npm run -s build
+## Testes
+```bash
+node --test tests/*.test.cjs && bash tests/hooks.test.sh
+claude plugin validate .
+```
+`codex-agente*.test.cjs` têm 7 falhas conhecidas no Windows (já existiam no dev-brain).
 
-- Mudanças no Habblaud: código nosso em `habblaud/client/src/devbrain/`; nos arquivos do original, só ganchos pequenos.
-- Mudanças no resto do dev-brain: `node --test 'tests/*.test.cjs' && for t in tests/*.test.sh; do bash "$t"; done`.
+## extras/
+Legado do dev-brain (Habblaud, VS Code, `brain`/`project`, setup de máquina). Não faz parte da instalação
+e os scripts ainda esperam o layout antigo; mexa só se for revivê-los.

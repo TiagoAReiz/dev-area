@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { parseArgs, montarArgs, arquivosAlterados, executar } = require('../lib/codex-agente.cjs');
+const { parseArgs, montarArgs, arquivosAlterados, executar } = require('../plugin/scripts/lib/codex-agente.cjs');
 
 const base = { prompt: 'oi', repo: '/r', escrever: false, timeout: 900, modelo: null, codexHome: null };
 const parse = (...a) => parseArgs(a);
