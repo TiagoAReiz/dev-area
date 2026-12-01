@@ -5,6 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, exec } from 'node:child_process';
 import { query } from '@anthropic-ai/claude-agent-sdk';
+import { ScriptVivo, UTF8_PS, REPASSA_EXIT } from './script-vivo.mjs';
 
 const TICK_MS = 15_000;
 const DIA = 24 * 3600 * 1000;
@@ -14,19 +15,20 @@ export const TIPOS = {
   ci: { quando: ['terminou', 'sucesso', 'falhou'], intervalo: 45 },
   comando: { quando: ['sucesso', 'falha', 'contem', 'mudou'], intervalo: 60 },
   claude: { quando: ['condicao'], intervalo: 600 },
+  // script contínuo: como o Monitor do Claude Code (cada linha do stdout é um evento), mas roda no servidor da tela
+  script: { quando: ['linha', 'saiu'], intervalo: 0 },
 };
+const MAX_EVENTOS_HORA = 30;
 
 const rodar = (cmd, args, opts = {}) => new Promise((ok) => {
   execFile(cmd, args, { timeout: 60_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, ...opts }, (erro, stdout, stderr) => {
     ok({ codigo: erro ? (typeof erro.code === 'number' ? erro.code : 1) : 0, saida: String(stdout || ''), erro: String(stderr || (erro && !stdout ? erro.message : '')) });
   });
 });
-// No Windows o PowerShell 5 lê e escreve no encoding antigo (acentos viram "��"): força UTF-8 nos dois sentidos.
-const UTF8_PS = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $OutputEncoding=[Text.Encoding]::UTF8; $PSDefaultParameterValues['*:Encoding']='utf8'; ";
 const rodarShell = (comando, cwd) => new Promise((ok) => {
   const fim = (erro, stdout, stderr) => ok({ codigo: erro ? (typeof erro.code === 'number' ? erro.code : 1) : 0, saida: `${stdout || ''}${stderr || ''}` });
   const opts = { cwd, timeout: 120_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true };
-  if (process.platform === 'win32') execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', UTF8_PS + comando], opts, fim);
+  if (process.platform === 'win32') execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', UTF8_PS + comando + REPASSA_EXIT], opts, fim);
   else exec(comando, { ...opts, shell: '/bin/bash' }, fim);
 });
 
@@ -41,6 +43,7 @@ export class Vigias {
     this.pluginDir = pluginDir;
     this.lista = [];
     this.ocupados = new Set();
+    this.scripts = new Map(); // id do vigia -> ScriptVivo
     try { this.lista = JSON.parse(fs.readFileSync(arquivo, 'utf8')); } catch { this.lista = []; }
     this.timer = setInterval(() => this.tick(), TICK_MS);
     this.timer.unref?.();
@@ -70,6 +73,8 @@ export class Vigias {
     if (tipo === 'claude' && !alvo.verificar) throw new ErroVigia('diga o que o Claude deve verificar');
     if (tipo === 'comando' && quando === 'contem' && !alvo.texto) throw new ErroVigia('informe o texto esperado');
     if (tipo === 'ci' && !alvo.run && !alvo.branch) throw new ErroVigia('informe o run (id ou URL) ou a branch');
+    if (tipo === 'script' && !alvo.script) throw new ErroVigia('informe o script');
+    if (tipo === 'script' && alvo.filtro) { try { new RegExp(alvo.filtro); } catch (e) { throw new ErroVigia(`filtro inválido: ${e.message}`); } }
     const intervaloMin = tipo === 'claude' ? 300 : 30;
     const agora = Date.now();
     const v = {
@@ -80,13 +85,14 @@ export class Vigias {
       conversa: dados.conversa || null,
       pasta: dados.pasta || null,
       intervalo: Math.max(intervaloMin, Number(dados.intervalo) || TIPOS[tipo].intervalo),
-      repetir: !!dados.repetir,
+      // script/linha: por padrão continua (um evento por ocorrência), como o Monitor
+      repetir: tipo === 'script' && quando === 'linha' ? dados.repetir !== false : !!dados.repetir,
       expira: agora + (Number(dados.horas) > 0 ? Number(dados.horas) * 3600 * 1000 : 3 * DIA),
       estado: 'ativo', criado: agora, checado: 0, proxima: agora, checagens: 0,
       situacao: 'aguardando a primeira checagem', base: null, disparos: [],
     };
     // linha de base: para "mudou"/"comentario", o estado atual não conta como mudança
-    const r = await this.checar(v, { base: true }).catch((e) => ({ erro: e.message }));
+    const r = tipo === 'script' ? { disparou: false, situacao: 'iniciando o script' } : await this.checar(v, { base: true }).catch((e) => ({ erro: e.message }));
     if (r?.erro) throw new ErroVigia(`não consegui checar: ${r.erro}`);
     v.base = r.base ?? null;
     v.situacao = r.situacao || v.situacao;
@@ -96,6 +102,7 @@ export class Vigias {
     this.lista.push(v);
     this.salvar();
     this.emitir({ k: 'vigia', vigia: this.publica(v), acao: 'criado' });
+    if (tipo === 'script') this.iniciarScript(v);
     // já está na condição? dispara na hora (ex.: "quando o CI terminar" e ele já terminou)
     if (r.disparou) await this.aoDisparar(v, r);
     return v;
@@ -104,6 +111,7 @@ export class Vigias {
   cancelar(id) {
     const v = this.pegar(id);
     if (!v) throw new ErroVigia('vigia não encontrado');
+    this.pararScript(id);
     this.lista = this.lista.filter((x) => x.id !== id);
     this.salvar();
     this.emitir({ k: 'vigia', vigia: { ...v, estado: 'cancelado' }, acao: 'cancelado' });
@@ -112,14 +120,17 @@ export class Vigias {
   pausar(id, pausar) {
     const v = this.pegar(id);
     if (!v) throw new ErroVigia('vigia não encontrado');
+    if (pausar) this.pararScript(id);
     this.mudar(v, { estado: pausar ? 'pausado' : 'ativo', proxima: Date.now() });
+    if (!pausar && v.tipo === 'script') this.iniciarScript(v);
   }
 
   async checarAgora(id) {
     const v = this.pegar(id);
     if (!v) throw new ErroVigia('vigia não encontrado');
     v.proxima = 0;
-    if (v.estado === 'erro') v.estado = 'ativo';
+    if (v.estado === 'erro' || v.estado === 'terminou') v.estado = 'ativo';
+    if (v.tipo === 'script') { if (!this.scripts.has(v.id)) this.iniciarScript(v); return v; }
     await this.passo(v);
     return v;
   }
@@ -129,7 +140,8 @@ export class Vigias {
     const agora = Date.now();
     for (const v of this.lista) {
       if (v.estado !== 'ativo' || this.ocupados.has(v.id)) continue;
-      if (agora > v.expira) { this.mudar(v, { estado: 'expirou', situacao: 'expirou sem disparar' }); continue; }
+      if (agora > v.expira) { this.pararScript(v.id); this.mudar(v, { estado: 'expirou', situacao: 'expirou' }); continue; }
+      if (v.tipo === 'script') { if (!this.scripts.has(v.id)) this.iniciarScript(v); continue; }
       if (agora >= v.proxima) this.passo(v);
     }
   }
@@ -161,11 +173,79 @@ export class Vigias {
     if (v.repetir) {
       this.mudar(v, { base: r.base ?? v.base, situacao: `disparou: ${corta(r.resumo || r.situacao, 160)}` });
     } else {
+      this.pararScript(v.id);
       this.mudar(v, { estado: 'disparou', situacao: corta(r.resumo || r.situacao, 200) });
     }
     this.emitir({ k: 'vigia', vigia: this.publica(v), acao: 'disparou', resumo: r.resumo || r.situacao });
     try { await this.disparar(v, r); } catch (e) { this.mudar(v, { situacao: `disparou, mas não consegui avisar a conversa: ${e.message}` }); }
   }
+
+  // ---- script contínuo ---------------------------------------------------------
+  iniciarScript(v) {
+    if (this.scripts.has(v.id)) return;
+    const cwd = v.pasta && fs.existsSync(v.pasta) ? v.pasta : undefined;
+    let vivo;
+    try {
+      vivo = new ScriptVivo({
+        script: v.alvo.script, filtro: v.alvo.filtro, cwd,
+        aoEvento: (linhas) => this.aoLinhasDoScript(v, linhas),
+        aoSair: (codigo, ultimas) => this.aoSairDoScript(v, codigo, ultimas),
+      });
+    } catch (e) {
+      this.mudar(v, { estado: 'erro', situacao: `não consegui iniciar: ${e.message}` });
+      return;
+    }
+    this.scripts.set(v.id, vivo);
+    this.mudar(v, { situacao: `rodando (pid ${vivo.pid})`, pid: vivo.pid, iniciado: Date.now() });
+  }
+
+  pararScript(id) {
+    const vivo = this.scripts.get(id);
+    if (vivo) { vivo.parar(); this.scripts.delete(id); }
+    const v = this.pegar(id);
+    if (v) v.pid = null;
+  }
+
+  async aoLinhasDoScript(v, linhas) {
+    if (v.estado !== 'ativo') return;
+    const agora = Date.now();
+    v.eventosHora = (v.eventosHora || []).filter((t) => agora - t < 3600_000);
+    v.eventosHora.push(agora);
+    if (v.eventosHora.length > MAX_EVENTOS_HORA) {
+      this.pararScript(v.id);
+      this.mudar(v, { estado: 'pausado', situacao: `pausado: mais de ${MAX_EVENTOS_HORA} eventos em 1 h. Deixe o filtro mais específico e retome.` });
+      this.emitir({ k: 'vigia', vigia: this.publica(v), acao: 'disparou', resumo: 'Vigia pausado por excesso de eventos' });
+      return;
+    }
+    v.checagens += 1;
+    v.checado = agora;
+    if (v.quando === 'linha') {
+      await this.aoDisparar(v, { situacao: corta(linhas[linhas.length - 1], 160), resumo: 'O script imprimiu:\n' + linhas.join('\n') });
+    } else {
+      this.mudar(v, { situacao: `rodando · ${corta(linhas[linhas.length - 1], 140)}` });
+    }
+  }
+
+  async aoSairDoScript(v, codigo, ultimas) {
+    this.scripts.delete(v.id);
+    v.pid = null;
+    if (v.estado !== 'ativo') return;
+    const contexto = ultimas.length ? '\nÚltimas linhas:\n' + ultimas.slice(-15).join('\n') : '';
+    if (v.quando === 'saiu') {
+      v.repetir = false;
+      await this.aoDisparar(v, { situacao: `terminou (exit ${codigo})`, resumo: `O script terminou com exit ${codigo}.${contexto}` });
+      return;
+    }
+    // quando "linha": o script acabar encerra o vigia. Silêncio não é sucesso: avisa a conversa (sem executar o "então").
+    this.mudar(v, { estado: codigo === 0 ? 'terminou' : 'erro', situacao: `o script terminou (exit ${codigo})` });
+    v.disparos.push({ t: Date.now(), resumo: `script terminou (exit ${codigo})` });
+    this.emitir({ k: 'vigia', vigia: this.publica(v), acao: 'disparou', resumo: `O script do vigia terminou (exit ${codigo})` });
+    try {
+      await this.disparar(v, { semAcao: true, resumo: `O script do vigia terminou (exit ${codigo}) e o vigia encerrou.${contexto}` });
+    } catch { /* conversa indisponível */ }
+  }
+
+  encerrar() { for (const id of [...this.scripts.keys()]) this.pararScript(id); }
 
   // ---- checagens ------------------------------------------------------------
   // -> { disparou, situacao, resumo?, base?, erro? }
@@ -317,6 +397,7 @@ function tituloPadrao(tipo, quando, alvo) {
     return `PR #${n}: ${q}`;
   }
   if (tipo === 'ci') return `CI ${alvo.run ? `#${String(alvo.run).match(/(\d+)\/?$/)?.[1] || alvo.run}` : `da branch ${alvo.branch}`}: ${{ terminou: 'terminar', sucesso: 'passar', falhou: 'falhar' }[quando]}`;
+  if (tipo === 'script') return `script: ${corta(alvo.filtro ? `linhas com /${alvo.filtro}/` : String(alvo.script).split('\n')[0], 50)}`;
   if (tipo === 'comando') return `\`${corta(alvo.comando, 40)}\`: ${{ sucesso: 'dar certo', falha: 'falhar', contem: `mostrar "${corta(alvo.texto, 20)}"`, mudou: 'mudar a saída' }[quando]}`;
   return corta(alvo.titulo || alvo.verificar, 60);
 }

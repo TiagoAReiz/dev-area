@@ -74,6 +74,19 @@ test('servidor: acesso, pastas, sessão e anexo', { skip: !temSdk && 'rode npm i
     assert.equal(lista.vigias.length, 2);
     assert.equal((await fetch(`${B}/api/vigias/${espera.vigia.id}`, { method: 'DELETE', headers: H })).status, 200);
 
+    // script contínuo: dispara quando o script termina, com as últimas linhas
+    const sc = await (await post('/api/vigias', { tipo: 'script', quando: 'saiu', pasta: proj, alvo: { script: 'node -e "console.log(\'fim do build\'); process.exit(2)"' } })).json();
+    assert.equal(sc.vigia.estado, 'ativo');
+    let vs;
+    for (let i = 0; i < 40; i++) {
+      vs = (await (await fetch(`${B}/api/vigias`, { headers: H })).json()).vigias.find((v) => v.id === sc.vigia.id);
+      if (vs.estado !== 'ativo') break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    assert.equal(vs.estado, 'disparou');
+    assert.match(vs.disparos[0].resumo, /exit 2[\s\S]*fim do build/);
+    assert.equal((await post('/api/vigias', { tipo: 'script', quando: 'linha', alvo: { script: 'x', filtro: '(' } })).status, 400, 'filtro inválido');
+
     assert.equal((await fetch(`${B}/api/sessoes/${sessao.id}`, { method: 'DELETE', headers: H })).status, 200);
     assert.equal((await fetch(`${B}/api/sessoes/${sessao.id}`, { headers: H })).status, 404);
   } finally {

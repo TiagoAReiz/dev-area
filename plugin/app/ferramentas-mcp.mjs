@@ -19,9 +19,13 @@ Tipos e "quando":
 - pr: aprovado | ci-verde | ci-falhou | ci-terminou | comentario (novo comentário/review) | mergeado | fechado | mudou. Precisa de "pr".
 - ci: terminou | sucesso | falhou. Precisa de "run" (id/URL) ou "branch" (vigia o próximo run da branch).
 - comando: sucesso (exit 0) | falha | contem (saída contém "texto") | mudou (saída mudou). Precisa de "comando" (roda na pasta do projeto).
-- claude: condicao. Precisa de "verificar" (o que olhar, com onde: canal do Slack, URL...) e "condicao" (quando disparar).`,
+- claude: condicao. Precisa de "verificar" (o que olhar, com onde: canal do Slack, URL...) e "condicao" (quando disparar).
+- script: linha (cada linha do stdout que bate o "filtro" dispara; repete por padrão) | saiu (dispara quando o script terminar).
+  Como a ferramenta Monitor, mas durável: roda no servidor da tela, sem limite de 30 min, sobrevive à conversa fechada.
+  Use para fluxo contínuo (tail -n0 -f de log, loop que emite uma linha por evento, websocket via script). O filtro (regex)
+  deve cobrir sucesso E falha (silêncio não é sucesso). Use "tail -n0 -f" (não "tail -f"): o script reinicia se o servidor reiniciar.`,
     {
-      tipo: z.enum(['pr', 'ci', 'comando', 'claude']),
+      tipo: z.enum(['pr', 'ci', 'comando', 'claude', 'script']),
       quando: z.string().describe('condição, conforme o tipo'),
       entao: z.string().describe('o que você deve fazer quando disparar, escrito como instrução concreta. Vazio = só avisar o usuário'),
       titulo: z.string().optional().describe('nome curto para a lista de vigias'),
@@ -33,6 +37,8 @@ Tipos e "quando":
       texto: z.string().optional().describe('texto esperado na saída (quando=contem)'),
       verificar: z.string().optional().describe('tipo claude: o que verificar e onde'),
       condicao: z.string().optional().describe('tipo claude: quando disparar'),
+      script: z.string().optional().describe('tipo script: script de longa duração (PowerShell no Windows, bash no resto); cada linha do stdout é um evento'),
+      filtro: z.string().optional().describe('tipo script: regex; só linhas que batem viram evento. Cubra sucesso e falha'),
       intervalo_segundos: z.number().optional().describe('padrão: pr 60, ci 45, comando 60, claude 600 (mínimo 300)'),
       repetir: z.boolean().optional().describe('continua vigiando depois de disparar (ex.: cada nova mensagem)'),
       horas: z.number().optional().describe('validade; padrão 72h'),
@@ -41,7 +47,7 @@ Tipos e "quando":
       try {
         const v = await vigias.criar({
           tipo: a.tipo, quando: a.quando, entao: a.entao, titulo: a.titulo, intervalo: a.intervalo_segundos, repetir: a.repetir, horas: a.horas,
-          alvo: { pr: a.pr, repo: a.repo, run: a.run, branch: a.branch, comando: a.comando, texto: a.texto, verificar: a.verificar, condicao: a.condicao },
+          alvo: { pr: a.pr, repo: a.repo, run: a.run, branch: a.branch, comando: a.comando, texto: a.texto, verificar: a.verificar, condicao: a.condicao, script: a.script, filtro: a.filtro },
           conversa: sessao.meta.id, pasta: sessao.meta.pasta,
         });
         aoCriar?.(v);

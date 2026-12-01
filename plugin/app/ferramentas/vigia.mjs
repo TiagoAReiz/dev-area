@@ -48,7 +48,7 @@ if (cmd === 'criar') {
     tipo: flags.tipo, quando: flags.quando, entao: flags.entao === true ? '' : flags.entao, titulo: flags.titulo,
     intervalo: flags.intervalo ? Number(flags.intervalo) : undefined, repetir: !!flags.repetir, horas: flags.horas ? Number(flags.horas) : undefined,
     alvo: { pr: flags.pr, repo: flags.repo, run: flags.run, branch: flags.branch, comando: flags.comando, texto: flags.texto,
-      verificar: flags.verificar, condicao: flags.condicao },
+      verificar: flags.verificar, condicao: flags.condicao, script: flags.script, filtro: flags.filtro },
     conversa: process.env.DEV_AREA_CONVERSA || undefined,
     pasta: path.resolve(flags.pasta || process.cwd()),
   });

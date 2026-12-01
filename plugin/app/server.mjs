@@ -41,7 +41,7 @@ async function dispararVigia(v, r) {
 
 ${r.resumo || r.situacao}
 
-${v.entao
+${v.entao && !r.semAcao
     ? `O que você pediu para fazer agora: ${v.entao}`
     : 'Me conte em 1-2 frases o que aconteceu e se precisa de algo meu.'}`;
   let s = v.conversa && sessoes.pegar(v.conversa);
@@ -315,6 +315,7 @@ async function rotear(req, res) {
   if (p === '/api/desligar' && req.method === 'POST') {
     json(res, 200, { ok: true });
     sessoes.encerrarTodas();
+    vigias.encerrar();
     setTimeout(() => process.exit(0), 300);
     return;
   }
@@ -351,4 +352,4 @@ const servidor = http.createServer((req, res) => {
 });
 servidor.listen(PORTA, '127.0.0.1', () => console.log(`dev-area tela ${VERSAO} em http://127.0.0.1:${PORTA} (pid ${process.pid})`));
 servidor.on('error', (e) => { console.error(e.message); process.exit(1); });
-for (const sinal of ['SIGINT', 'SIGTERM']) process.on(sinal, () => { sessoes.encerrarTodas(); process.exit(0); });
+for (const sinal of ['SIGINT', 'SIGTERM']) process.on(sinal, () => { sessoes.encerrarTodas(); vigias.encerrar(); process.exit(0); });
