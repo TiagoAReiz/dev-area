@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Testa os hooks do painel: entradas JSON viram eventos válidos em painel-dados.js.
+# Testa os hooks: entradas JSON viram eventos válidos nos logs de sessão (lidos pela tela).
 # Uso: bash tests/hooks.test.sh
 set -u
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 H="$raiz/plugin/hooks"
 export DEV_AREA_HOME; DEV_AREA_HOME="$(mktemp -d)"
+unset DEV_AREA_DADOS
 falhas=0
 ok()  { printf 'ok   %s\n' "$1"; }
 nok() { printf 'FALHA %s\n' "$1"; falhas=$((falhas + 1)); }
@@ -36,22 +37,8 @@ grep -q 'DEV_AREA_PLUGIN=' "$envf" && grep -q 'DEV_AREA_DADOS=' "$envf" && ok "e
 grep -q '/dev-area:setup' "$DEV_AREA_HOME/ctx.txt" && ok "sem perfil sugere setup" || nok "sugere setup"
 [ -f "$DEV_AREA_HOME/sessoes/xyz.log" ] && ok "session_id sanitizado" || nok "session_id sanitizado"
 
-saida="$(node -e '
-  global.window = {};
-  eval(require("fs").readFileSync(process.argv[1], "utf8"));
-  const ev = window.DEV_AREA.eventos;
-  const p = ev.find((e) => e.e === "prompt");
-  const fail = [];
-  if (!ev.some((e) => e.e === "retomou")) fail.push("notificação não virou retomou");
-  if (ev.filter((e) => e.e === "prompt").length !== 1) fail.push("notificação contou como prompt");
-  if (ev.length !== 6) fail.push("esperava 6 eventos, veio " + ev.length);
-  if (p.v !== "cria o PR da \"login\" em C:\\temp\ncom quebra") fail.push("prompt: " + JSON.stringify(p.v));
-  if (p.cwd !== "C:\\Users\\tiago\\loja-api") fail.push("cwd: " + JSON.stringify(p.cwd));
-  if (!ev.some((e) => e.e === "skill" && e.v === "dev-area:pr")) fail.push("skill");
-  if (!ev.some((e) => e.e === "agente+" && e.id === "ag1")) fail.push("agente");
-  console.log(fail.join("; "));
-' "$DEV_AREA_HOME/painel-dados.js" 2>&1)"
-[ -z "$saida" ] && ok "painel-dados.js válido e fiel" || nok "painel-dados.js: $saida"
+saida="$(node "$raiz/tests/hooks-ler-logs.cjs" "$DEV_AREA_HOME/sessoes" 2>&1)"
+[ -z "$saida" ] && ok "logs válidos e fiéis" || nok "logs: $saida"
 
 # Com perfil, o contexto traz o perfil geral
 mkdir -p "$DEV_AREA_HOME/dados/perfil" && echo "REGRA-DO-PERFIL" > "$DEV_AREA_HOME/dados/perfil/geral.md"

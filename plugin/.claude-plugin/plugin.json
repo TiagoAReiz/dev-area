@@ -1,7 +1,7 @@
 {
   "name": "dev-area",
-  "version": "0.1.0",
-  "description": "Área de desenvolvimento com Claude Code: padrões prontos (PR, GMUD, mensagens via Chrome, brainstorm, arquitetura, time de agentes), perfil que adapta as skills ao seu estilo e um painel simples das sessões e agentes.",
+  "version": "0.3.0",
+  "description": "Área de desenvolvimento com Claude Code: padrões prontos (PR, GMUD, mensagens via Chrome, brainstorm, arquitetura, time de agentes), perfil que adapta as skills ao seu estilo e uma tela para conversar com o Claude e acompanhar todas as sessões.",
   "author": { "name": "Tiago Reiz", "url": "https://github.com/TiagoAReiz" },
   "homepage": "https://github.com/TiagoAReiz/dev-area",
   "repository": "https://github.com/TiagoAReiz/dev-area",

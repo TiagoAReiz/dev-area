@@ -72,7 +72,7 @@ Workflow({
 })
 ```
 
-3. Espere a notificação de fim; não fique consultando. O usuário acompanha pelo `/workflows` e pelo painel (`/dev-area:painel`).
+3. Espere a notificação de fim; não fique consultando. O usuário acompanha pelo `/workflows` e pela tela (`/dev-area:tela`).
 
 ## 5. Ler o resultado e a leitura final
 
@@ -120,5 +120,6 @@ falta, com evidência (tarefa, motivo, pendências, saída do gate). Não tente 
    - `arquitetura.md`, `decisoes.md`, `estado-atual.md`, `roadmap.md`, melhorias e correções de memória como antes.
 2. **Projeto:** os commits já foram feitos pelo time, um por tarefa. Sem push: ofereça a skill `pr` para entregar.
 3. **Dados do dev-area:** `git -C "$DEV_AREA_DADOS" add <projeto> && git -C "$DEV_AREA_DADOS" commit -m "memory(<projeto>): <feature>" && git -C "$DEV_AREA_DADOS" push` (se `$DEV_AREA_DADOS` não for repo git, só grave os arquivos e avise)
-4. **Resumo ao usuário:** status por tarefa, a tabela de métricas, resultado da QA, o que ficou bloqueado e por quê,
+4. Ofereça abrir o PR (skill `pr`); depois de aberto, a própria skill oferece o vigia de CI/aprovação.
+5. **Resumo ao usuário:** status por tarefa, a tabela de métricas, resultado da QA, o que ficou bloqueado e por quê,
    e o diff da memória (`git -C "$DEV_AREA_DADOS" show --stat HEAD` e os trechos relevantes).

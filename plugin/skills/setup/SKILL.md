@@ -34,12 +34,12 @@ cada padrão aprende mais no primeiro uso (`/dev-area:adaptar`).
 
 - `git --version`, `git config --global user.name/user.email`
 - `gh auth status` (PRs): se faltar, peça para o usuário rodar `! gh auth login`
-- `node --version` (time de agentes e `spec-check`): opcional
+- `node --version` (**obrigatório**, 18+: a tela, o time de agentes e o `spec-check` rodam nele). Sem Node: `winget install OpenJS.NodeJS.LTS` / `brew install node`, com "ok".
 - Claude in Chrome (GMUD e mensagens): tente carregar as ferramentas `mcp__claude-in-chrome__*` com o ToolSearch
   e chamar `tabs_context_mcp`. Sem extensão: indique https://claude.ai/chrome e que é só para os padrões de navegador.
 
 ## 4. Fechar
 
-1. Gere e abra o painel: `bash "$DEV_AREA_PLUGIN/scripts/painel.sh" --abrir`.
-2. Resumo: o que foi criado, o que ficou pendente, e "comece por `/dev-area:inicio`".
+1. Abra a tela e crie o atalho: `node "$DEV_AREA_PLUGIN/app/abrir.mjs" --atalho` (a tela é o jeito principal de usar o dev-area no dia a dia).
+2. Resumo: o que foi criado, o que ficou pendente, e "use o atalho dev-area na área de trabalho".
 3. Se `$DEV_AREA_DADOS` é repo git, commite o perfil (`perfil: setup inicial`) e dê push com "ok".

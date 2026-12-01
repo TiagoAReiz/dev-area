@@ -27,6 +27,7 @@ Risco coerente com o tamanho da mudança. Mostre a GMUD inteira em texto e ajust
 5. Pegue o número/link da GMUD criada.
 
 ## 4. Depois
+- Ofereça um **vigia** (skill `vigiar`, tipo `claude`, lendo a GMUD no Jira) para avisar quando ela for aprovada, e o que fazer em seguida.
 - Comente o link da GMUD no PR (`gh pr comment`), com "ok".
 - Registre no `estado-atual.md` do projeto.
 - Ofereça avisar aprovadores/time (`responder`).

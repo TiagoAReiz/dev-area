@@ -1,10 +1,11 @@
 # dev-area
 
-A área de desenvolvimento no Claude Code: **padrões de trabalho prontos** (brainstorm, arquitetura, implementação
-com time de agentes, PR, GMUD, mensagens), um **perfil** que adapta cada padrão ao seu jeito e um **painel** simples
-para ver o que está rodando.
+A área de desenvolvimento no Claude Code: uma **tela** para conversar com o Claude em várias sessões ao mesmo tempo
+(cada uma num projeto), mandar print, vídeo, PDF ou link, responder permissões com um clique e acompanhar tudo,
+mais **padrões de trabalho prontos** (PR, GMUD, mensagens, brainstorm, arquitetura, time de agentes) que se
+adaptam ao seu jeito.
 
-É um plugin do Claude Code: markdown, um pouco de bash e um HTML. Sem servidor, banco ou build.
+É um plugin do Claude Code. A tela é um servidor Node local (só em `127.0.0.1`) que usa o seu próprio Claude Code: mesmo login, mesmo perfil, mesmas skills.
 Roda em Windows, macOS, Linux e WSL.
 
 ## Instalar (qualquer PC com Claude Code)
@@ -25,13 +26,53 @@ curl -fsSL https://raw.githubusercontent.com/TiagoAReiz/dev-area/main/install.sh
 ```
 
 Depois, uma vez só: abra o Claude Code e rode **`/dev-area:setup`**. Ele cria sua pasta de dados, monta seu perfil
-numa conversa curta e confere `gh`, `git` e a extensão Claude in Chrome.
+numa conversa curta, confere `gh`, `git`, Node e a extensão Claude in Chrome, e cria o atalho **dev-area**
+na área de trabalho.
 
 Atualizar: rode o instalador de novo (ou `claude plugin update dev-area@dev-area`).
 
-## Usar
+## Usar: a tela
 
-Comece por **`/dev-area:inicio`**, ou só peça o que quer: o Claude escolhe o padrão.
+Abra pelo atalho **dev-area** (ou peça ao Claude "abre a tela", ou `/dev-area:tela`). Ela abre como um app:
+
+- **Nova conversa:** escolha a pasta do projeto, o modelo e o nível de permissão, e escreva o que quer.
+  Atalhos de pedido (Implementar, Abrir PR, Meus PRs, GMUD, Revisar...) só preenchem o texto: é conversa, não comando.
+- **Anexos:** cole print (Ctrl+V), arraste arquivos, PDF ou vídeo, ou mande link. Vídeo e link do YouTube viram quadros
+  e transcrição para o Claude entender o passo a passo (precisa de `ffmpeg` e `yt-dlp`; o Claude oferece instalar).
+- **Acompanhar:** as ações do Claude aparecem resumidas, os subagentes aninhados com o que cada um faz, o plano como
+  checklist, e o custo de cada resposta. Permissões e perguntas viram botões. Notificação quando alguma conversa precisa de você.
+- **Várias ao mesmo tempo:** a lateral mostra todas as conversas com status (trabalhando, precisa de você, pronta) e também
+  as sessões abertas no terminal, que dá pra trazer pra tela.
+- Trocar modelo/permissões no meio da conversa, parar (botão ou Esc), arquivar, retomar depois (o histórico fica salvo).
+
+Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). Porta: `4848` (`DEV_AREA_PORTA`).
+
+## Vigias: fica de olho e age quando acontecer
+
+Um vigia é **condição + o que fazer**. Quando a condição acontece, a instrução volta para a conversa de origem,
+o Claude executa com todo o contexto e você é notificado. Roda no servidor da tela, então continua vigiando
+com a conversa fechada.
+
+| Tipo | Condições | Custo enquanto espera |
+|---|---|---|
+| PR | aprovado, CI verde/falhou/terminou, comentário novo, mergeado, fechado, mudou | zero (`gh`) |
+| CI | run ou próximo run da branch: terminou, sucesso, falhou (traz o log da falha) | zero (`gh`) |
+| Comando | sucesso, falha, saída contém X, saída mudou (health check, deploy, fila...) | zero |
+| Claude verifica | qualquer coisa sem API: thread do Slack/Teams, GMUD no Jira, uma página | ~US$ 0,02 por checagem (Haiku, a cada 10 min, só leitura) |
+
+Três jeitos de criar:
+- **Pedindo:** "fica de olho no PR e quando aprovarem roda os e2e", "me avisa quando o João responder no #deploys".
+- **O Claude oferece:** depois de abrir PR, dar push, abrir GMUD ou mandar mensagem esperando resposta, ele pergunta
+  (com botões) se quer que fique de olho e o que fazer depois.
+- **Botão 👁 Vigiar** na conversa (já vem com o PR e a branch do projeto).
+
+Na lateral, **Vigiando** mostra cada vigia com o estado e a próxima checagem: ↻ checar agora, ⏸ pausar, ✕ cancelar.
+No terminal: `node "$DEV_AREA_PLUGIN/app/ferramentas/vigia.mjs" criar|listar|cancelar ...` (ao disparar, abre uma conversa na tela).
+Validade padrão: 72 h.
+
+## Padrões
+
+Você não precisa decorar: peça normalmente e o Claude escolhe o padrão. Para referência (também funcionam como comando no terminal):
 
 | Padrão | Para quê |
 |---|---|
@@ -45,23 +86,13 @@ Comece por **`/dev-area:inicio`**, ou só peça o que quer: o Claude escolhe o p
 | `/dev-area:responder` | Slack, Teams, WhatsApp Web, Google Chat pelo Chrome, no seu tom |
 | `/dev-area:memoria` / `kickoff` | memória do projeto (arquitetura, decisões, estado atual, roadmap) |
 | `/dev-area:delegar-codex` | mandar tarefa independente para um agente do Codex |
-| `/dev-area:painel` | abrir o painel |
+| `/dev-area:vigiar` | ficar de olho em PR, CI, comando ou conversa e agir quando acontecer |
+| `/dev-area:tela` | abrir a tela |
 | `/dev-area:adaptar` | ensinar seu jeito a um padrão |
 | `/dev-area:setup` | configuração inicial |
 
 Padrões encadeiam: *"implementa X, abre o PR e a GMUD e avisa no #deploys"*.
 Tudo que sai do computador (PR, GMUD, mensagem) é mostrado antes e só vai com o seu "ok".
-
-## Painel
-
-`/dev-area:painel` abre uma página local que se atualiza sozinha:
-
-- **Rodando agora:** cada sessão do Claude Code aberta (projeto, último pedido, padrão em uso, subagentes ativos)
-  e se está *trabalhando*, *esperando você* ou *precisa de você* (pedido de permissão).
-- **O que dá pra fazer:** o catálogo dos padrões, com o comando para copiar.
-
-Os hooks do plugin registram os eventos em `~/.dev-area/sessoes/` e regeneram `~/.dev-area/painel-dados.js`.
-Nada sai da máquina.
 
 ## Seu perfil: a base que vira o seu jeito
 
@@ -97,18 +128,19 @@ plugin/                            o que é instalado
   skills/<padrão>/SKILL.md         os padrões
   agents/                          subagentes do time (dev-rapido, dev, gate, revisor, qa-browser)
   workflows/time.js                workflow do time de agentes (skill implementar)
-  hooks/                           início de sessão (contexto + perfil) e eventos do painel
-  painel/painel.html               o painel
+  app/                             a tela: server.mjs, sessoes.mjs, vigias.mjs, ferramentas-mcp.mjs, abrir.mjs, web/, ferramentas/ (video, vigia)
+  hooks/                           início de sessão (contexto + perfil) e registro das sessões do terminal
   perfil-base/                     base dos perfis
   referencia/chrome.md             como os padrões usam o navegador
-  scripts/                         painel.sh, spec-check, codex-agente
+  scripts/                         spec-check, codex-agente
   templates/                       modelos de memória e CLAUDE.md de projeto
 tests/                             node --test tests/*.test.cjs && bash tests/hooks.test.sh
 extras/                            legado do dev-brain (Habblaud, extensão VS Code, brain/project, setup de máquina)
 install.ps1 / install.sh           instaladores de uma linha
 ```
 
-Desenvolvendo o plugin: `claude --plugin-dir ./plugin` carrega a versão local sem instalar.
+Desenvolvendo: `claude --plugin-dir ./plugin` carrega a versão local; a tela local sobe com
+`cd plugin/app && npm install && DEV_AREA_PORTA=4899 node abrir.mjs`.
 
 ## Segredos
 

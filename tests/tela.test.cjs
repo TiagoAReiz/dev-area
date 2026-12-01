@@ -1,0 +1,82 @@
+'use strict';
+// Testes da tela que não chamam o Claude: resumo de ferramentas e o servidor (acesso, pastas, sessões, anexos).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+
+const APP = path.join(__dirname, '..', 'plugin', 'app');
+const temSdk = fs.existsSync(path.join(APP, 'node_modules', '@anthropic-ai', 'claude-agent-sdk'));
+
+test('resumo de ferramentas', async () => {
+  const { resumirFerramenta, resumirResultado } = await import(path.join(APP, 'resumo.mjs').replace(/^/, 'file:///').replace(/\\/g, '/'));
+  assert.deepEqual(resumirFerramenta('Read', { file_path: '/a/b/c.ts' }).resumo, 'c.ts');
+  assert.equal(resumirFerramenta('Bash', { command: 'npm test', description: 'Roda os testes' }).resumo, 'Roda os testes');
+  const ag = resumirFerramenta('Agent', { subagent_type: 'dev-area:revisor', model: 'sonnet', description: 'revisa a onda 1' });
+  assert.equal(ag.tipo, 'agente');
+  assert.equal(ag.resumo, 'revisor (sonnet): revisa a onda 1');
+  assert.equal(resumirFerramenta('Skill', { skill: 'dev-area:pr' }).tipo, 'padrao');
+  assert.equal(resumirFerramenta('AskUserQuestion', {}).tipo, 'oculta');
+  const plano = resumirFerramenta('TodoWrite', { todos: [{ content: 'a', status: 'completed' }, { content: 'b', status: 'pending' }] });
+  assert.equal(plano.resumo, '1/2');
+  assert.equal(resumirFerramenta('mcp__claude-in-chrome__navigate', { url: 'https://x.com' }).rotulo, 'Navegador');
+  assert.equal(resumirResultado([{ type: 'text', text: 'ok' }, { type: 'image' }]), 'ok [image]');
+});
+
+test('servidor: acesso, pastas, sessão e anexo', { skip: !temSdk && 'rode npm install em plugin/app' }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tela-'));
+  const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'proj-'));
+  const porta = 4900 + Math.floor(Math.random() * 90);
+  const srv = spawn(process.execPath, [path.join(APP, 'server.mjs')], { env: { ...process.env, DEV_AREA_HOME: home, DEV_AREA_PORTA: String(porta) }, stdio: 'ignore' });
+  const B = `http://127.0.0.1:${porta}`;
+  try {
+    for (let i = 0; i < 40; i++) {
+      try { if ((await fetch(`${B}/api/saude`)).ok) break; } catch { /* subindo */ }
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    const token = fs.readFileSync(path.join(home, 'app', 'token'), 'utf8').trim();
+    const H = { cookie: `devarea=${token}` };
+
+    assert.equal((await fetch(`${B}/api/estado`)).status, 401, 'sem cookie');
+    assert.equal((await fetch(`${B}/api/sessoes`, { method: 'POST', headers: { ...H, origin: 'https://ruim.com' } })).status, 401, 'outra origem');
+    assert.equal((await fetch(`${B}/entrar?t=errado`, { redirect: 'manual' })).status, 403);
+    assert.equal((await fetch(`${B}/entrar?t=${token}`, { redirect: 'manual' })).status, 302);
+    assert.equal((await fetch(`${B}/../../token`, { headers: H })).status, 404);
+
+    const ruim = await fetch(`${B}/api/sessoes`, { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ pasta: path.join(proj, 'nao-existe') }) });
+    assert.equal(ruim.status, 400);
+
+    const r = await fetch(`${B}/api/sessoes`, { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ pasta: proj, modelo: 'haiku' }) });
+    const { sessao } = await r.json();
+    assert.equal(sessao.status, 'nova');
+
+    const pastas = await (await fetch(`${B}/api/pastas?q=${encodeURIComponent(path.basename(proj))}`, { headers: H })).json();
+    assert.ok(pastas.pastas.includes(sessao.pasta));
+
+    const an = await (await fetch(`${B}/api/sessoes/${sessao.id}/anexos`, { method: 'POST', headers: { ...H, 'content-type': 'text/plain', 'x-nome': encodeURIComponent('../nota ruim.txt') }, body: 'oi' })).json();
+    assert.ok(!an.anexo.nome.includes('/'), 'nome do anexo sanitizado');
+    assert.equal(await (await fetch(`${B}${an.anexo.url}`, { headers: H })).text(), 'oi');
+
+    const p = await fetch(`${B}/api/sessoes/${sessao.id}`, { method: 'PATCH', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ titulo: 'Teste', arquivada: true }) });
+    assert.equal((await p.json()).sessao.arquivada, true);
+
+    // vigias: validação, disparo imediato de comando e cancelamento
+    const post = (rota, corpo) => fetch(`${B}${rota}`, { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
+    assert.equal((await post('/api/vigias', { tipo: 'pr', quando: 'xyz', alvo: { pr: '1' } })).status, 400, 'quando inválido');
+    assert.equal((await post('/api/vigias', { tipo: 'comando', quando: 'sucesso', alvo: {} })).status, 400, 'sem comando');
+    const ok = await (await post('/api/vigias', { tipo: 'comando', quando: 'sucesso', pasta: proj, alvo: { comando: 'node -e "process.exit(0)"' } })).json();
+    assert.equal(ok.vigia.estado, 'disparou', 'comando que já passa dispara na criação');
+    const espera = await (await post('/api/vigias', { tipo: 'comando', quando: 'contem', pasta: proj, alvo: { comando: 'node -e "console.log(1)"', texto: 'pronto' } })).json();
+    assert.equal(espera.vigia.estado, 'ativo');
+    const lista = await (await fetch(`${B}/api/vigias`, { headers: H })).json();
+    assert.equal(lista.vigias.length, 2);
+    assert.equal((await fetch(`${B}/api/vigias/${espera.vigia.id}`, { method: 'DELETE', headers: H })).status, 200);
+
+    assert.equal((await fetch(`${B}/api/sessoes/${sessao.id}`, { method: 'DELETE', headers: H })).status, 200);
+    assert.equal((await fetch(`${B}/api/sessoes/${sessao.id}`, { headers: H })).status, 404);
+  } finally {
+    srv.kill();
+  }
+});

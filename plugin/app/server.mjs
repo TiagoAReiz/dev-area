@@ -1,0 +1,337 @@
+// Servidor local da tela do dev-area. Só escuta em 127.0.0.1 e exige o cookie de acesso.
+// Uso: node server.mjs   (normalmente iniciado pelo abrir.mjs)
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { Sessoes, Erro400 } from './sessoes.mjs';
+import { Vigias, ErroVigia, TIPOS as TIPOS_VIGIA } from './vigias.mjs';
+import { ferramentasDeVigia } from './ferramentas-mcp.mjs';
+import { execFile } from 'node:child_process';
+
+const AQUI = path.dirname(fileURLToPath(import.meta.url));
+const PLUGIN = path.resolve(AQUI, '..');
+const AREA = process.env.DEV_AREA_HOME || path.join(os.homedir(), '.dev-area');
+const APP = path.join(AREA, 'app');
+const PORTA = Number(process.env.DEV_AREA_PORTA || 4848);
+const VERSAO = JSON.parse(fs.readFileSync(path.join(AQUI, 'package.json'), 'utf8')).version;
+fs.mkdirSync(APP, { recursive: true });
+
+// Token de acesso: protege a API contra outros sites abertos no navegador.
+const arqToken = path.join(APP, 'token');
+if (!fs.existsSync(arqToken)) fs.writeFileSync(arqToken, crypto.randomBytes(24).toString('hex'), { mode: 0o600 });
+const TOKEN = fs.readFileSync(arqToken, 'utf8').trim();
+
+const clientes = new Set();
+const emitir = (sid, ev) => {
+  const linha = `data: ${JSON.stringify({ sid, ev })}\n\n`;
+  for (const res of clientes) res.write(linha);
+};
+let vigias;
+const sessoes = new Sessoes({ dir: path.join(APP, 'sessoes'), pluginDir: PLUGIN, emitir,
+  mcp: (sessao) => ferramentasDeVigia({ vigias, sessao, aoCriar: (v) => anotarVigia(v, 'criado') }) });
+
+// Quando um vigia dispara: manda a instrução para a conversa de origem (ou abre uma nova na pasta).
+async function dispararVigia(v, r) {
+  const texto = `🔔 Vigia "${v.titulo}" disparou.
+
+${r.resumo || r.situacao}
+
+${v.entao
+    ? `O que você pediu para fazer agora: ${v.entao}`
+    : 'Me conte em 1-2 frases o que aconteceu e se precisa de algo meu.'}`;
+  let s = v.conversa && sessoes.pegar(v.conversa);
+  if (!s && v.pasta && fs.existsSync(v.pasta)) {
+    s = sessoes.criar({ pasta: v.pasta, titulo: `🔔 ${v.titulo}` });
+    v.conversa = s.meta.id;
+  }
+  if (!s) return;
+  s.enviar({ texto, conteudo: [{ type: 'text', text: texto }], anexos: [], origem: 'vigia' });
+}
+function anotarVigia(v, acao, resumo) {
+  const s = v.conversa && sessoes.pegar(v.conversa);
+  if (s) s.registrar({ k: 'vigia', acao, id: v.id, titulo: v.titulo, entao: v.entao, resumo });
+}
+vigias = new Vigias({ arquivo: path.join(APP, 'vigias.json'), pluginDir: PLUGIN, disparar: dispararVigia,
+  emitir: (ev) => { emitir(null, ev); if (ev.acao === 'cancelado') anotarVigia(ev.vigia, 'cancelado'); } });
+
+// Contexto git/GitHub de uma pasta (para pré-preencher vigias de PR/CI)
+const rodar = (cmd, args, cwd) => new Promise((ok) => execFile(cmd, args, { cwd, timeout: 15000, windowsHide: true }, (e, out) => ok(e ? '' : String(out).trim())));
+async function contexto(pasta) {
+  if (!pasta || !fs.existsSync(pasta)) return {};
+  const [branch, prJson] = await Promise.all([
+    rodar('git', ['rev-parse', '--abbrev-ref', 'HEAD'], pasta),
+    rodar('gh', ['pr', 'view', '--json', 'number,title,url'], pasta),
+  ]);
+  let pr = null;
+  try { pr = prJson ? JSON.parse(prJson) : null; } catch { /* sem PR */ }
+  const repo = pr?.url?.match(/github\.com\/([^/]+\/[^/]+)\/pull/)?.[1] || (await rodar('gh', ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], pasta));
+  return { branch, pr, repo };
+}
+
+// ---- utilitários HTTP -------------------------------------------------------
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+  '.webp': 'image/webp', '.pdf': 'application/pdf', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime' };
+
+function json(res, status, corpo) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(corpo));
+}
+function lerCorpo(req, limite = 300 * 1024 * 1024) {
+  return new Promise((ok, falha) => {
+    const partes = [];
+    let tam = 0;
+    req.on('data', (c) => { tam += c.length; if (tam > limite) { falha(new Erro400('arquivo grande demais (máx. 300 MB)')); req.destroy(); } else partes.push(c); });
+    req.on('end', () => ok(Buffer.concat(partes)));
+    req.on('error', falha);
+  });
+}
+const lerJson = async (req) => { const b = await lerCorpo(req, 5 * 1024 * 1024); return b.length ? JSON.parse(b.toString('utf8')) : {}; };
+function cookie(req, nome) {
+  const m = (req.headers.cookie || '').match(new RegExp(`(?:^|;\\s*)${nome}=([^;]+)`));
+  return m ? m[1] : null;
+}
+function autorizado(req) {
+  const c = cookie(req, 'devarea');
+  if (!c || c.length !== TOKEN.length || !crypto.timingSafeEqual(Buffer.from(c), Buffer.from(TOKEN))) return false;
+  if (req.method !== 'GET') {
+    const origem = req.headers.origin;
+    if (origem && !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(origem)) return false;
+  }
+  return true;
+}
+function servirArquivo(res, arq, extra = {}) {
+  fs.stat(arq, (e, st) => {
+    if (e || !st.isFile()) { res.writeHead(404); return res.end('não encontrado'); }
+    res.writeHead(200, { 'content-type': TIPOS[path.extname(arq).toLowerCase()] || 'application/octet-stream',
+      'content-length': st.size, 'cache-control': 'no-store', ...extra });
+    fs.createReadStream(arq).pipe(res);
+  });
+}
+const dentro = (raiz, alvo) => { const r = path.relative(raiz, alvo); return r && !r.startsWith('..') && !path.isAbsolute(r); };
+
+// ---- anexos -----------------------------------------------------------------
+const IMAGENS = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+async function salvarAnexo(sessao, req) {
+  const nome = decodeURIComponent(String(req.headers['x-nome'] || 'arquivo')).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 120) || 'arquivo';
+  const tipo = String(req.headers['content-type'] || 'application/octet-stream').split(';')[0];
+  const dados = await lerCorpo(req);
+  const dir = path.join(APP, 'anexos', sessao.meta.id);
+  fs.mkdirSync(dir, { recursive: true });
+  const id = `${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
+  const arq = path.join(dir, `${id}-${nome}`);
+  fs.writeFileSync(arq, dados);
+  return { id, nome, tipo, tamanho: dados.length, caminho: arq, url: `/anexos/${sessao.meta.id}/${path.basename(arq)}` };
+}
+function montarConteudo(sessao, texto, idsAnexos) {
+  const dir = path.join(APP, 'anexos', sessao.meta.id);
+  const anexos = [];
+  const blocos = [];
+  const notas = [];
+  for (const id of idsAnexos || []) {
+    const arqNome = fs.existsSync(dir) ? fs.readdirSync(dir).find((f) => f.startsWith(`${id}-`)) : null;
+    if (!arqNome) continue;
+    const arq = path.join(dir, arqNome);
+    const nome = arqNome.slice(id.length + 1);
+    const ext = path.extname(nome).toLowerCase();
+    const tipo = TIPOS[ext] || 'application/octet-stream';
+    const tam = fs.statSync(arq).size;
+    anexos.push({ nome, tipo, url: `/anexos/${sessao.meta.id}/${arqNome}` });
+    const caminho = arq.replace(/\\/g, '/');
+    if (IMAGENS.has(tipo) && tam <= 5 * 1024 * 1024) {
+      blocos.push({ type: 'image', source: { type: 'base64', media_type: tipo, data: fs.readFileSync(arq).toString('base64') } });
+      notas.push(`- imagem "${nome}" (acima; arquivo em ${caminho})`);
+    } else if (tipo === 'application/pdf' && tam <= 25 * 1024 * 1024) {
+      blocos.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: fs.readFileSync(arq).toString('base64') }, title: nome });
+      notas.push(`- PDF "${nome}" (acima; arquivo em ${caminho})`);
+    } else if (tipo.startsWith('video/')) {
+      notas.push(`- vídeo "${nome}" em ${caminho}: para entender, extraia os quadros com a ferramenta de vídeo da tela`);
+    } else {
+      notas.push(`- arquivo "${nome}" (${Math.round(tam / 1024)} KB) em ${caminho}: leia se precisar`);
+    }
+  }
+  let txt = texto || '';
+  if (notas.length) txt += `${txt ? '\n\n' : ''}Anexos:\n${notas.join('\n')}`;
+  blocos.push({ type: 'text', text: txt || '(sem texto)' });
+  return { conteudo: blocos, anexos };
+}
+
+// ---- pastas e sessões do terminal ----------------------------------------------
+let cacheRepos = null;
+function reposConhecidos() {
+  if (cacheRepos && Date.now() - cacheRepos.t < 60_000) return cacheRepos.lista;
+  const home = os.homedir();
+  const achados = new Set();
+  const varrer = (dir, prof) => {
+    let itens = [];
+    try { itens = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    if (itens.some((i) => i.name === '.git')) { achados.add(dir); return; }
+    if (prof === 0) return;
+    for (const i of itens) {
+      if (!i.isDirectory() || i.name.startsWith('.') || ['node_modules', 'AppData', 'Library', 'Application Data'].includes(i.name)) continue;
+      varrer(path.join(dir, i.name), prof - 1);
+    }
+  };
+  varrer(home, 3);
+  cacheRepos = { t: Date.now(), lista: [...achados] };
+  return cacheRepos.lista;
+}
+function sugerirPastas(q) {
+  const recentes = sessoes.lista().map((s) => s.pasta);
+  for (const s of sessoesTerminal()) if (s.pasta) recentes.push(s.pasta);
+  if (q && (path.isAbsolute(q) || q.startsWith('~'))) {
+    const abs = q.startsWith('~') ? path.join(os.homedir(), q.slice(1)) : q;
+    const pai = /[\\/]$/.test(abs) ? abs : path.dirname(abs);
+    const prefixo = /[\\/]$/.test(abs) ? '' : path.basename(abs).toLowerCase();
+    try {
+      return fs.readdirSync(pai, { withFileTypes: true })
+        .filter((d) => d.isDirectory() && !d.name.startsWith('.') && d.name.toLowerCase().startsWith(prefixo))
+        .slice(0, 30).map((d) => path.join(pai, d.name));
+    } catch { return []; }
+  }
+  const todos = [...new Set([...recentes, ...reposConhecidos()])];
+  const f = (q || '').toLowerCase();
+  return todos.filter((p) => !f || p.toLowerCase().includes(f)).slice(0, 30);
+}
+// Sessões do Claude Code abertas no terminal (vêm dos hooks do plugin em ~/.dev-area/sessoes/*.log)
+function sessoesTerminal() {
+  const dir = path.join(AREA, 'sessoes');
+  if (!fs.existsSync(dir)) return [];
+  const daTela = sessoes.claudeSids();
+  const lista = [];
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith('.log')) continue;
+    const sid = f.slice(0, -4);
+    if (daTela.has(sid)) continue;
+    let linhas;
+    try { linhas = fs.readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { continue; }
+    const s = { sid, status: 'trabalhando', agentes: 0, t: 0 };
+    const ag = new Set();
+    for (const e of linhas) {
+      s.t = Math.max(s.t, e.t * 1000);
+      if (e.cwd) s.pasta = e.cwd;
+      if (e.e === 'prompt') { s.pedido = e.v; s.status = 'trabalhando'; }
+      if (e.e === 'retomou' || e.e === 'skill') s.status = 'trabalhando';
+      if (e.e === 'skill') s.padrao = e.v.replace(/^dev-area:/, '');
+      if (e.e === 'agente+') ag.add(e.id || e.v);
+      if (e.e === 'agente-') ag.delete(e.id || e.v);
+      if (e.e === 'aviso') s.status = 'esperando';
+      if (e.e === 'parou') { s.status = 'pronta'; ag.clear(); }
+      if (e.e === 'fim') s.fim = true;
+    }
+    s.agentes = ag.size;
+    if (s.fim || Date.now() - s.t > 12 * 3600 * 1000) continue;
+    if (s.status === 'trabalhando' && Date.now() - s.t > 30 * 60 * 1000) s.status = 'parada';
+    lista.push(s);
+  }
+  return lista.sort((a, b) => b.t - a.t);
+}
+
+// ---- rotas --------------------------------------------------------------------
+const WEB = path.join(AQUI, 'web');
+async function rotear(req, res) {
+  const url = new URL(req.url, `http://127.0.0.1:${PORTA}`);
+  const p = url.pathname;
+
+  if (p === '/api/saude') return json(res, 200, { ok: true, versao: VERSAO, pid: process.pid });
+  if (p === '/entrar') {
+    if (url.searchParams.get('t') !== TOKEN) { res.writeHead(403); return res.end('link de acesso inválido: abra pela tela do dev-area'); }
+    res.writeHead(302, { 'set-cookie': `devarea=${TOKEN}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`, location: '/' });
+    return res.end();
+  }
+  if (!autorizado(req)) {
+    if (p.startsWith('/api/')) return json(res, 401, { erro: 'sem acesso' });
+    res.writeHead(401, { 'content-type': 'text/html; charset=utf-8' });
+    return res.end('<p style="font-family:sans-serif">Abra a tela pelo atalho do dev-area (ou peça ao Claude: "abre a tela do dev-area").</p>');
+  }
+
+  // estáticos
+  if (req.method === 'GET' && !p.startsWith('/api/') && !p.startsWith('/anexos/')) {
+    const arq = path.join(WEB, p === '/' ? 'index.html' : p);
+    if (!dentro(WEB, arq) && arq !== path.join(WEB, 'index.html')) { res.writeHead(404); return res.end(); }
+    return servirArquivo(res, arq);
+  }
+  if (req.method === 'GET' && p.startsWith('/anexos/')) {
+    const raiz = path.join(APP, 'anexos');
+    const arq = path.join(raiz, ...p.split('/').slice(2).map(decodeURIComponent));
+    if (!dentro(raiz, arq)) { res.writeHead(404); return res.end(); }
+    return servirArquivo(res, arq);
+  }
+
+  if (p === '/api/eventos') {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+    res.write(': ok\n\n');
+    clientes.add(res);
+    const ping = setInterval(() => res.write(': ping\n\n'), 20000);
+    req.on('close', () => { clearInterval(ping); clientes.delete(res); });
+    return;
+  }
+  if (p === '/api/estado' && req.method === 'GET') {
+    return json(res, 200, { versao: VERSAO, sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, home: os.homedir() });
+  }
+  if (p === '/api/pastas') return json(res, 200, { pastas: sugerirPastas(url.searchParams.get('q') || '') });
+  if (p === '/api/sessoes' && req.method === 'POST') {
+    const b = await lerJson(req);
+    const s = sessoes.criar({ pasta: b.pasta?.replace(/^~/, os.homedir()), modelo: b.modelo, modo: b.modo, retomar: b.retomar, titulo: b.titulo });
+    return json(res, 200, { sessao: s.publica() });
+  }
+  if (p === '/api/contexto') return json(res, 200, await contexto(url.searchParams.get('pasta')));
+  if (p === '/api/vigias' && req.method === 'GET') return json(res, 200, { vigias: vigias.todas(), tipos: TIPOS_VIGIA });
+  if (p === '/api/vigias' && req.method === 'POST') {
+    const b = await lerJson(req);
+    if (b.conversa && !b.pasta) b.pasta = sessoes.pegar(b.conversa)?.meta.pasta;
+    if (b.pasta) b.pasta = path.resolve(b.pasta.replace(/^~/, os.homedir()));
+    const v = await vigias.criar(b);
+    anotarVigia(v, 'criado');
+    return json(res, 200, { vigia: v });
+  }
+  const mv = p.match(/^\/api\/vigias\/([a-f0-9]+)(?:\/([a-z]+))?$/);
+  if (mv) {
+    const [, id, acao] = mv;
+    if (!acao && req.method === 'DELETE') { vigias.cancelar(id); return json(res, 200, { ok: true }); }
+    if (acao === 'pausar') { vigias.pausar(id, true); return json(res, 200, { ok: true }); }
+    if (acao === 'retomar') { vigias.pausar(id, false); return json(res, 200, { ok: true }); }
+    if (acao === 'checar') return json(res, 200, { vigia: await vigias.checarAgora(id) });
+  }
+  if (p === '/api/desligar' && req.method === 'POST') {
+    json(res, 200, { ok: true });
+    sessoes.encerrarTodas();
+    setTimeout(() => process.exit(0), 300);
+    return;
+  }
+
+  const m = p.match(/^\/api\/sessoes\/([a-f0-9]+)(?:\/([a-z]+))?(?:\/([^/]+))?$/);
+  if (m) {
+    const s = sessoes.pegar(m[1]);
+    if (!s) return json(res, 404, { erro: 'sessão não encontrada' });
+    const acao = m[2];
+    if (!acao && req.method === 'GET') return json(res, 200, { sessao: s.publica(), eventos: s.eventos(), pendentes: [...s.pendentes.keys()] });
+    if (!acao && req.method === 'DELETE') { s.apagar(); return json(res, 200, { ok: true }); }
+    if (!acao && req.method === 'PATCH') { await s.configurar(await lerJson(req)); return json(res, 200, { sessao: s.publica() }); }
+    if (acao === 'anexos' && req.method === 'POST') return json(res, 200, { anexo: await salvarAnexo(s, req) });
+    if (acao === 'mensagens' && req.method === 'POST') {
+      const b = await lerJson(req);
+      const { conteudo, anexos } = montarConteudo(s, b.texto, b.anexos);
+      s.enviar({ texto: b.texto, conteudo, anexos });
+      return json(res, 200, { ok: true });
+    }
+    if (acao === 'responder' && req.method === 'POST') { s.responder(decodeURIComponent(m[3]), await lerJson(req)); return json(res, 200, { ok: true }); }
+    if (acao === 'parar' && req.method === 'POST') { await s.parar(); return json(res, 200, { ok: true }); }
+  }
+  return json(res, 404, { erro: 'rota não encontrada' });
+}
+
+const servidor = http.createServer((req, res) => {
+  rotear(req, res).catch((e) => {
+    const status = e instanceof Erro400 || e instanceof ErroVigia ? 400 : 500;
+    if (status === 500) console.error(e);
+    if (!res.headersSent) json(res, status, { erro: e.message });
+    else res.end();
+  });
+});
+servidor.listen(PORTA, '127.0.0.1', () => console.log(`dev-area tela ${VERSAO} em http://127.0.0.1:${PORTA} (pid ${process.pid})`));
+servidor.on('error', (e) => { console.error(e.message); process.exit(1); });
+for (const sinal of ['SIGINT', 'SIGTERM']) process.on(sinal, () => { sessoes.encerrarTodas(); process.exit(0); });
