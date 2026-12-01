@@ -47,6 +47,17 @@ Abra pelo atalho **dev-area** (ou peça ao Claude "abre a tela", ou `/dev-area:t
 
 Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). Porta: `4848` (`DEV_AREA_PORTA`).
 
+## Celular na rede local
+
+No rodapé da lateral, **📱 Celular**: ligue "Permitir acesso pela rede local" e aponte a câmera do celular pro QR.
+O celular (no mesmo Wi-Fi) abre a tela completa: conversas, agentes, permissões, vigias.
+
+- Desligado por padrão; só o próprio PC liga, gera QR, lista e revoga aparelhos.
+- QR de uso único (5 min); cada aparelho ganha uma chave própria, revogável a qualquer momento.
+- Só aceita IPs de rede privada (192.168.x, 10.x, 172.16-31.x); o resto é recusado. O celular não desliga o servidor nem mexe na config.
+- Não use em Wi-Fi público (HTTP na rede local não é criptografado). No Windows, permita o Node no firewall em **redes privadas** quando pedir.
+- No celular as notificações do navegador não funcionam (exigem HTTPS); o título e o contador continuam avisando.
+
 ## Vigias: fica de olho e age quando acontecer
 
 Um vigia é **condição + o que fazer**. Quando a condição acontece, a instrução volta para a conversa de origem,

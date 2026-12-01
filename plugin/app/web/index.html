@@ -28,6 +28,7 @@
     </div>
     <div class="rodape-lateral">
       <span id="conexao" class="conexao" role="status" aria-live="polite"><i></i><span>conectando…</span></span>
+      <button id="btn-celular" class="fantasma pequeno" hidden title="Usar a tela pelo celular, na rede local">📱 Celular</button>
       <span id="versao"></span>
     </div>
   </aside>
@@ -170,6 +171,34 @@
     <label class="check"><input type="checkbox" id="vg-repetir"> Continuar vigiando depois de disparar</label>
     <div class="botoes"><button type="button" id="vg-cancelar">Cancelar</button><button class="primario" id="vg-criar">Criar vigia</button></div>
   </form>
+</div>
+<div id="modal-celular" class="modal" hidden>
+  <div class="modal-caixa" role="dialog" aria-modal="true" aria-labelledby="cel-titulo">
+    <h3 id="cel-titulo"><span aria-hidden="true">📱</span> Celular na rede local</h3>
+    <p class="sub">Converse e acompanhe tudo pelo celular, conectado no mesmo Wi-Fi que este computador.</p>
+    <label class="check"><input type="checkbox" id="cel-ativo"> Permitir acesso pela rede local</label>
+    <div id="cel-corpo" hidden>
+      <div class="cel-qr">
+        <div id="cel-qr-img" aria-label="QR code para parear o celular"></div>
+        <div class="cel-qr-txt">
+          <b>Aponte a câmera do celular</b>
+          <span class="sub">O código vale 5 minutos e só uma vez. Cada aparelho ganha uma chave própria.</span>
+          <code id="cel-url" class="mono"></code>
+          <label id="cel-ip-l"><span>Rede</span><select id="cel-ip"></select></label>
+          <button id="cel-novo" type="button" class="pequeno">Gerar outro código</button>
+        </div>
+      </div>
+      <h4>Aparelhos com acesso</h4>
+      <div id="cel-aparelhos"></div>
+    </div>
+    <ul class="cel-avisos sub">
+      <li>Só funciona com o celular na mesma rede; conexões de fora são recusadas.</li>
+      <li>Não ligue em Wi-Fi público: a conexão na rede local não é criptografada.</li>
+      <li>Na primeira vez o Windows pode perguntar se libera o Node no firewall: permita em <b>redes privadas</b>.</li>
+      <li>No celular as notificações do navegador não funcionam (exigem HTTPS); o título e o contador da tela continuam avisando.</li>
+    </ul>
+    <div class="botoes"><button type="button" id="cel-fechar" class="primario">Fechar</button></div>
+  </div>
 </div>
 <div id="soltar" hidden><div>Solte para anexar</div></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>

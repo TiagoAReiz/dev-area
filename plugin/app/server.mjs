@@ -10,6 +10,7 @@ import { Sessoes, Erro400 } from './sessoes.mjs';
 import { Vigias, ErroVigia, TIPOS as TIPOS_VIGIA } from './vigias.mjs';
 import { ferramentasDeVigia } from './ferramentas-mcp.mjs';
 import { execFile } from 'node:child_process';
+import { Rede, ehLocal, ehPrivado, nomeDoAparelho, ipsDaRede } from './rede.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.resolve(AQUI, '..');
@@ -111,13 +112,22 @@ function cookie(req, nome) {
 }
 function autorizado(req) {
   const c = cookie(req, COOKIE);
-  if (!c || c.length !== TOKEN.length || !crypto.timingSafeEqual(Buffer.from(c), Buffer.from(TOKEN))) return false;
+  if (!c) return false;
+  const local = ehLocal(req.socket.remoteAddress);
+  const okToken = local && c.length === TOKEN.length && crypto.timingSafeEqual(Buffer.from(c), Buffer.from(TOKEN));
+  if (!okToken && !(rede.cfg.ativo && rede.aparelhoValido(c, req.socket.remoteAddress))) return false;
   if (req.method !== 'GET') {
+    // mesma origem: o Origin tem que ser o próprio endereço que o navegador usou
     const origem = req.headers.origin;
-    if (origem && !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(origem)) return false;
+    if (origem && origem !== `http://${req.headers.host}`) return false;
   }
   return true;
 }
+const soLocal = (req, res) => {
+  if (ehLocal(req.socket.remoteAddress)) return true;
+  json(res, 403, { erro: 'isso só pode ser feito no próprio computador' });
+  return false;
+};
 function servirArquivo(res, arq, extra = {}) {
   fs.stat(arq, (e, st) => {
     if (e || !st.isFile()) { res.writeHead(404); return res.end('não encontrado'); }
@@ -252,8 +262,15 @@ async function rotear(req, res) {
   const p = url.pathname;
 
   if (p === '/api/saude') return json(res, 200, { ok: true, versao: VERSAO, pid: process.pid });
+  if (p === '/parear') {
+    const chave = rede.cfg.ativo && rede.usarCodigo(url.searchParams.get('c'), { nome: nomeDoAparelho(req.headers['user-agent']), ip: req.socket.remoteAddress });
+    if (!chave) { res.writeHead(403, { 'content-type': 'text/html; charset=utf-8' }); return res.end('<p style="font-family:sans-serif;padding:20px">Código expirado ou já usado. Gere um QR novo no computador (dev-area → Celular).</p>'); }
+    emitir(null, { k: 'rede', rede: rede.publico() });
+    res.writeHead(302, { 'set-cookie': `${COOKIE}=${chave}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`, location: '/' });
+    return res.end();
+  }
   if (p === '/entrar') {
-    if (url.searchParams.get('t') !== TOKEN) { res.writeHead(403); return res.end('link de acesso inválido: abra pela tela do dev-area'); }
+    if (!ehLocal(req.socket.remoteAddress) || url.searchParams.get('t') !== TOKEN) { res.writeHead(403); return res.end('link de acesso inválido: abra pela tela do dev-area'); }
     res.writeHead(302, { 'set-cookie': `${COOKIE}=${TOKEN}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`, location: '/' });
     return res.end();
   }
@@ -285,7 +302,7 @@ async function rotear(req, res) {
     return;
   }
   if (p === '/api/estado' && req.method === 'GET') {
-    return json(res, 200, { versao: VERSAO, sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, home: os.homedir() });
+    return json(res, 200, { local: ehLocal(req.socket.remoteAddress), versao: VERSAO, sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, home: os.homedir() });
   }
   if (p === '/api/pastas') return json(res, 200, { pastas: sugerirPastas(url.searchParams.get('q') || '') });
   if (p === '/api/sessoes' && req.method === 'POST') {
@@ -312,7 +329,30 @@ async function rotear(req, res) {
     if (acao === 'retomar') { vigias.pausar(id, false); return json(res, 200, { ok: true }); }
     if (acao === 'checar') return json(res, 200, { vigia: await vigias.checarAgora(id) });
   }
+  if (p === '/api/rede' && req.method === 'GET') { if (!soLocal(req, res)) return; return json(res, 200, { rede: rede.publico(), escutando: [...servidoresRede.keys()] }); }
+  if (p === '/api/rede' && req.method === 'POST') {
+    if (!soLocal(req, res)) return;
+    const b = await lerJson(req);
+    rede.ativar(b.ativo);
+    if (rede.cfg.ativo) await ligarRede(); else desligarRede();
+    emitir(null, { k: 'rede', rede: rede.publico() });
+    return json(res, 200, { rede: rede.publico(), escutando: [...servidoresRede.keys()] });
+  }
+  if (p === '/api/rede/parear' && req.method === 'POST') {
+    if (!soLocal(req, res)) return;
+    if (!rede.cfg.ativo) return json(res, 400, { erro: 'ligue o acesso pelo celular primeiro' });
+    const b = await lerJson(req);
+    return json(res, 200, await rede.parear(PORTA, b.ip));
+  }
+  const mr = p.match(/^\/api\/rede\/aparelhos\/([a-f0-9]+)$/);
+  if (mr && req.method === 'DELETE') {
+    if (!soLocal(req, res)) return;
+    rede.revogar(mr[1]);
+    emitir(null, { k: 'rede', rede: rede.publico() });
+    return json(res, 200, { ok: true });
+  }
   if (p === '/api/desligar' && req.method === 'POST') {
+    if (!soLocal(req, res)) return;
     json(res, 200, { ok: true });
     sessoes.encerrarTodas();
     vigias.encerrar();
@@ -342,14 +382,38 @@ async function rotear(req, res) {
   return json(res, 404, { erro: 'rota não encontrada' });
 }
 
-const servidor = http.createServer((req, res) => {
+function atender(req, res) {
+  // Portão: fora do próprio PC, só com o acesso pela rede ligado e de IP privado.
+  const de = req.socket.remoteAddress;
+  if (!ehLocal(de) && (!rede.cfg.ativo || !ehPrivado(de))) { res.writeHead(403); return res.end(); }
   rotear(req, res).catch((e) => {
     const status = e instanceof Erro400 || e instanceof ErroVigia ? 400 : 500;
     if (status === 500) console.error(e);
     if (!res.headersSent) json(res, status, { erro: e.message });
     else res.end();
   });
-});
+}
+const servidor = http.createServer(atender);
+
+// Acesso pelo celular: escuta também nos IPs da rede local (só quando ligado).
+// Escutar no IP específico (e não em 0.0.0.0) não conflita com a porta já aberta em 127.0.0.1.
+const servidoresRede = new Map();
+async function ligarRede() {
+  for (const { ip } of ipsDaRede()) {
+    if (servidoresRede.has(ip)) continue;
+    await new Promise((ok) => {
+      const srv = http.createServer(atender);
+      srv.once('error', (e) => { console.error(`rede ${ip}: ${e.message}`); ok(); });
+      srv.listen(PORTA, ip, () => { servidoresRede.set(ip, srv); console.log(`acesso pela rede em http://${ip}:${PORTA}`); ok(); });
+    });
+  }
+}
+function desligarRede() {
+  for (const [ip, srv] of servidoresRede) { srv.close(); srv.closeAllConnections?.(); servidoresRede.delete(ip); }
+}
+const rede = new Rede({ dir: APP });
+if (rede.cfg.ativo) ligarRede();
+
 servidor.listen(PORTA, '127.0.0.1', () => console.log(`dev-area tela ${VERSAO} em http://127.0.0.1:${PORTA} (pid ${process.pid})`));
 servidor.on('error', (e) => { console.error(e.message); process.exit(1); });
 for (const sinal of ['SIGINT', 'SIGTERM']) process.on(sinal, () => { sessoes.encerrarTodas(); vigias.encerrar(); process.exit(0); });
