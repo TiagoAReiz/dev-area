@@ -27,7 +27,9 @@ async function saude() {
 // 1. dependências
 if (!fs.existsSync(path.join(AQUI, 'node_modules', '@anthropic-ai', 'claude-agent-sdk'))) {
   console.log('Primeira vez: instalando dependências da tela...');
-  const r = spawnSync(win ? 'npm.cmd' : 'npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { cwd: AQUI, stdio: 'inherit', shell: win });
+  const r = win
+    ? spawnSync('npm install --omit=dev --no-audit --no-fund', { cwd: AQUI, stdio: 'inherit', shell: true })
+    : spawnSync('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { cwd: AQUI, stdio: 'inherit' });
   if (r.status !== 0) { console.error('npm install falhou. Precisa de Node 18+ e acesso ao registry do npm.'); process.exit(1); }
 }
 
