@@ -37,7 +37,7 @@ test('servidor: acesso, pastas, sessão e anexo', { skip: !temSdk && 'rode npm i
       await new Promise((r) => setTimeout(r, 150));
     }
     const token = fs.readFileSync(path.join(home, 'app', 'token'), 'utf8').trim();
-    const H = { cookie: `devarea=${token}` };
+    const H = { cookie: `devarea_${porta}=${token}` };
 
     assert.equal((await fetch(`${B}/api/estado`)).status, 401, 'sem cookie');
     assert.equal((await fetch(`${B}/api/sessoes`, { method: 'POST', headers: { ...H, origin: 'https://ruim.com' } })).status, 401, 'outra origem');

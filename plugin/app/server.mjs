@@ -16,6 +16,8 @@ const PLUGIN = path.resolve(AQUI, '..');
 const AREA = process.env.DEV_AREA_HOME || path.join(os.homedir(), '.dev-area');
 const APP = path.join(AREA, 'app');
 const PORTA = Number(process.env.DEV_AREA_PORTA || 4848);
+// Cookie por porta: cookies não separam portas, então um servidor de teste em outra porta sobrescreveria o acesso da tela real.
+const COOKIE = `devarea_${PORTA}`;
 const VERSAO = JSON.parse(fs.readFileSync(path.join(AQUI, 'package.json'), 'utf8')).version;
 fs.mkdirSync(APP, { recursive: true });
 
@@ -54,6 +56,19 @@ function anotarVigia(v, acao, resumo) {
   const s = v.conversa && sessoes.pegar(v.conversa);
   if (s) s.registrar({ k: 'vigia', acao, id: v.id, titulo: v.titulo, entao: v.entao, resumo });
 }
+// Uso da assinatura: atualiza ao fim de cada resposta (com folga), quando chega aviso de limite, e a cada 3 min com a tela aberta.
+let tUso;
+const publicarUso = (forcar = true) => {
+  clearTimeout(tUso);
+  tUso = setTimeout(async () => {
+    const uso = await sessoes.uso({ forcar }).catch(() => null);
+    if (uso) emitir(null, { k: 'uso', uso });
+  }, 2500);
+};
+sessoes.aoTerminarTurno = () => publicarUso();
+sessoes.aoLimite = (info) => { emitir(null, { k: 'limite', info }); publicarUso(); };
+setInterval(() => { if (clientes.size) publicarUso(false); }, 3 * 60_000).unref();
+
 vigias = new Vigias({ arquivo: path.join(APP, 'vigias.json'), pluginDir: PLUGIN, disparar: dispararVigia,
   emitir: (ev) => { emitir(null, ev); if (ev.acao === 'cancelado') anotarVigia(ev.vigia, 'cancelado'); } });
 
@@ -95,7 +110,7 @@ function cookie(req, nome) {
   return m ? m[1] : null;
 }
 function autorizado(req) {
-  const c = cookie(req, 'devarea');
+  const c = cookie(req, COOKIE);
   if (!c || c.length !== TOKEN.length || !crypto.timingSafeEqual(Buffer.from(c), Buffer.from(TOKEN))) return false;
   if (req.method !== 'GET') {
     const origem = req.headers.origin;
@@ -239,11 +254,11 @@ async function rotear(req, res) {
   if (p === '/api/saude') return json(res, 200, { ok: true, versao: VERSAO, pid: process.pid });
   if (p === '/entrar') {
     if (url.searchParams.get('t') !== TOKEN) { res.writeHead(403); return res.end('link de acesso inválido: abra pela tela do dev-area'); }
-    res.writeHead(302, { 'set-cookie': `devarea=${TOKEN}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`, location: '/' });
+    res.writeHead(302, { 'set-cookie': `${COOKIE}=${TOKEN}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`, location: '/' });
     return res.end();
   }
   if (!autorizado(req)) {
-    if (p.startsWith('/api/')) return json(res, 401, { erro: 'sem acesso' });
+    if (p.startsWith('/api/')) return json(res, 401, { erro: 'sem acesso: reabra a tela pelo atalho dev-area' });
     res.writeHead(401, { 'content-type': 'text/html; charset=utf-8' });
     return res.end('<p style="font-family:sans-serif">Abra a tela pelo atalho do dev-area (ou peça ao Claude: "abre a tela do dev-area").</p>');
   }
@@ -279,6 +294,7 @@ async function rotear(req, res) {
     return json(res, 200, { sessao: s.publica() });
   }
   if (p === '/api/contexto') return json(res, 200, await contexto(url.searchParams.get('pasta')));
+  if (p === '/api/uso') return json(res, 200, { uso: await sessoes.uso({ forcar: url.searchParams.has('forcar') }) });
   if (p === '/api/vigias' && req.method === 'GET') return json(res, 200, { vigias: vigias.todas(), tipos: TIPOS_VIGIA });
   if (p === '/api/vigias' && req.method === 'POST') {
     const b = await lerJson(req);
@@ -320,6 +336,7 @@ async function rotear(req, res) {
     }
     if (acao === 'responder' && req.method === 'POST') { s.responder(decodeURIComponent(m[3]), await lerJson(req)); return json(res, 200, { ok: true }); }
     if (acao === 'parar' && req.method === 'POST') { await s.parar(); return json(res, 200, { ok: true }); }
+    if (acao === 'contexto' && req.method === 'GET') return json(res, 200, { contexto: await s.atualizarContexto() });
   }
   return json(res, 404, { erro: 'rota não encontrada' });
 }

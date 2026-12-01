@@ -22,6 +22,7 @@ export class Sessoes {
         const meta = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
         // Pendências não sobrevivem a um reinício: a sessão volta parada.
         if (['trabalhando', 'esperando'].includes(meta.status)) meta.status = 'parada';
+        for (const a of meta.agentes || []) if (a.status === 'rodando' || a.status === 'pausado') { a.status = 'interrompido'; a.fim = Date.now(); }
         this.mapa.set(meta.id, new Sessao(this, meta));
       } catch { /* arquivo corrompido: ignora */ }
     }
@@ -48,6 +49,39 @@ export class Sessoes {
     return s;
   }
 
+  // Uso da assinatura (janelas de 5 h / 7 dias). Usa uma sessão viva; sem nenhuma, abre uma ociosa só para perguntar.
+  // A API do SDK é experimental: qualquer falha devolve null e a tela só esconde o medidor.
+  async uso({ forcar = false } = {}) {
+    if (!forcar && this.cacheUso && Date.now() - this.cacheUso.t < 60_000) return this.cacheUso.dados;
+    if (this.buscandoUso) return this.buscandoUso;
+    this.buscandoUso = (async () => {
+      const viva = [...this.mapa.values()].find((s) => s.q);
+      let q = viva?.q;
+      let fechar = null;
+      if (!q) {
+        let acordar;
+        const parado = (async function* () { await new Promise((r) => { acordar = r; }); })();
+        q = query({ prompt: parado, options: { settingSources: [], model: 'haiku' } });
+        fechar = () => { acordar?.(); try { q.close?.(); } catch { /* */ } };
+      }
+      try {
+        const u = await Promise.race([
+          q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }),
+          new Promise((_, falha) => setTimeout(() => falha(new Error('timeout')), 20_000)),
+        ]);
+        const dados = normalizarUso(u);
+        this.cacheUso = { t: Date.now(), dados };
+        return dados;
+      } catch {
+        return this.cacheUso?.dados || null;
+      } finally {
+        fechar?.();
+        this.buscandoUso = null;
+      }
+    })();
+    return this.buscandoUso;
+  }
+
   // ids do Claude Code das sessões da tela (para não repetir na lista "no terminal")
   claudeSids() { return new Set([...this.mapa.values()].map((s) => s.meta.claudeSid).filter(Boolean)); }
 
@@ -55,6 +89,31 @@ export class Sessoes {
 }
 
 export class Erro400 extends Error {}
+
+const ROTULO_LIMITE = { session: 'Sessão (5 h)', weekly_all: 'Semana', weekly_opus: 'Semana · Opus', weekly_sonnet: 'Semana · Sonnet' };
+function normalizarUso(u) {
+  if (!u) return null;
+  const rl = u.rate_limits;
+  const janelas = [];
+  if (rl?.limits?.length) {
+    for (const l of rl.limits) {
+      janelas.push({ tipo: l.kind, rotulo: ROTULO_LIMITE[l.kind] || l.kind.replace(/_/g, ' '), pct: l.percent_precise ?? l.percent,
+        reseta: l.resets_at, severidade: l.severity, ativa: !!l.is_active });
+    }
+  } else if (rl) {
+    for (const [k, rot] of [['five_hour', 'Sessão (5 h)'], ['seven_day', 'Semana'], ['seven_day_opus', 'Semana · Opus'], ['seven_day_sonnet', 'Semana · Sonnet']]) {
+      if (rl[k]?.utilization != null) janelas.push({ tipo: k, rotulo: rot, pct: rl[k].utilization_precise ?? rl[k].utilization, reseta: rl[k].resets_at });
+    }
+  }
+  return {
+    plano: u.subscription_type || null,
+    disponivel: !!u.rate_limits_available,
+    janelas,
+    divisao: (rl?.seven_day_breakdown?.rows || []).map((r) => ({ nome: r.display_name, pct: r.percent, pctDoLimite: r.percent_of_limit })),
+    extra: rl?.extra_usage ? { ativo: !!rl.extra_usage.is_enabled, usado: rl.extra_usage.used_credits, limite: rl.extra_usage.monthly_limit } : null,
+    atualizado: Date.now(),
+  };
+}
 
 class Sessao {
   constructor(gerente, meta) {
@@ -72,9 +131,10 @@ class Sessao {
   get arqMeta() { return path.join(this.g.dir, `${this.meta.id}.json`); }
 
   publica() {
-    const { id, pasta, titulo, modelo, modo, status, criada, atualizada, custo, arquivada, claudeSid } = this.meta;
-    return { id, pasta, titulo: titulo || path.basename(pasta), modelo, modo, status, criada, atualizada, custo, arquivada,
-      claudeSid, pendentes: this.pendentes.size };
+    const { id, pasta, titulo, modelo, modeloReal, modo, status, criada, atualizada, custo, arquivada, claudeSid, contexto } = this.meta;
+    return { id, pasta, titulo: titulo || path.basename(pasta), modelo, modeloReal, modo, status, criada, atualizada, custo, arquivada,
+      claudeSid, contexto: contexto || null, pendentes: this.pendentes.size,
+      agentes: this.meta.agentes || [], agentesAtivos: this.agentesAtivos() };
   }
 
   salvarMeta() { fs.writeFileSync(this.arqMeta, JSON.stringify(this.meta, null, 1)); }
@@ -164,7 +224,9 @@ class Sessao {
       this.q = null;
       for (const p of this.pendentes.values()) p.resolver({ behavior: 'deny', message: 'sessão encerrada' });
       this.pendentes.clear();
-      if (['trabalhando', 'esperando'].includes(this.meta.status)) this.mudar({ status: 'parada' });
+      // processo do Claude acabou: agente que ainda estava "rodando" morreu junto
+      for (const a of this.meta.agentes || []) if (a.status === 'rodando' || a.status === 'pausado') { a.status = 'interrompido'; a.fim = Date.now(); }
+      this.mudar(['trabalhando', 'esperando'].includes(this.meta.status) ? { status: 'parada' } : {});
     });
   }
 
@@ -176,6 +238,7 @@ class Sessao {
           if (msg.subtype === 'init') {
             if (msg.session_id && msg.session_id !== this.meta.claudeSid) this.mudar({ claudeSid: msg.session_id });
             if (!this.meta.modeloReal || this.meta.modeloReal !== msg.model) this.mudar({ modeloReal: msg.model });
+            setTimeout(() => this.atualizarContexto(), 1500).unref?.();
           }
           break;
         case 'stream_event': {
@@ -212,10 +275,105 @@ class Sessao {
           this.registrar({ k: 'fim', ok: msg.subtype === 'success', custo: msg.total_cost_usd, duracao: msg.duration_ms,
             erro: msg.subtype === 'success' ? undefined : (msg.errors || [msg.subtype]).join('; ') });
           this.mudar({ status: msg.subtype === 'success' ? 'pronta' : 'erro', custo: (this.meta.custo || 0) + (msg.total_cost_usd || 0) });
+          this.atualizarContexto();
+          this.g.aoTerminarTurno?.();
+          break;
+        case 'rate_limit_event':
+          this.g.aoLimite?.(msg.rate_limit_info);
+          break;
+        case 'tool_progress':
+          if (msg.task_id) this.mexerAgente(msg.task_id, { segundos: msg.elapsed_time_seconds });
           break;
         default:
           break;
       }
+      if (msg.type === 'system') this.aoSistema(msg);
+    }
+  }
+
+  // ---- agentes (subagentes e tarefas em segundo plano) ----------------------
+  aoSistema(msg) {
+    switch (msg.subtype) {
+      case 'task_started':
+        this.mexerAgente(msg.task_id, {
+          id: msg.task_id, ferramenta: msg.tool_use_id || null, descricao: msg.description,
+          tipo: String(msg.subagent_type || msg.task_type || 'agente').replace(/^dev-area:/, ''),
+          segundoPlano: !!msg.is_backgrounded, pai: msg.parent_task_id || null, status: 'rodando', inicio: Date.now(),
+        });
+        break;
+      case 'task_progress':
+        this.mexerAgente(msg.task_id, {
+          descricao: msg.description, tokens: msg.usage?.total_tokens, acoes: msg.usage?.tool_uses,
+          duracao: msg.usage?.duration_ms, ultima: msg.last_tool_name, resumo: msg.summary,
+        });
+        break;
+      case 'task_updated': {
+        const p = msg.patch || {};
+        const st = { running: 'rodando', pending: 'rodando', paused: 'pausado', completed: 'concluido', failed: 'falhou', killed: 'parado' }[p.status];
+        this.mexerAgente(msg.task_id, { ...(st ? { status: st } : {}), ...(p.description ? { descricao: p.description } : {}),
+          ...(p.is_backgrounded !== undefined ? { segundoPlano: p.is_backgrounded } : {}), ...(p.error ? { erro: p.error } : {}),
+          ...(p.end_time ? { fim: p.end_time } : {}) });
+        break;
+      }
+      case 'task_notification':
+        this.mexerAgente(msg.task_id, {
+          status: { completed: 'concluido', failed: 'falhou', stopped: 'parado' }[msg.status] || 'concluido',
+          resumo: msg.summary, fim: Date.now(), tokens: msg.usage?.total_tokens, acoes: msg.usage?.tool_uses, duracao: msg.usage?.duration_ms,
+        });
+        break;
+      default:
+        break;
+    }
+  }
+
+  // Atualiza um agente e publica (progresso no máximo 1x por segundo por conversa).
+  mexerAgente(id, campos) {
+    if (!id) return;
+    const lista = this.meta.agentes || (this.meta.agentes = []);
+    let a = lista.find((x) => x.id === id);
+    if (!a) {
+      if (!campos.id && !campos.descricao) return; // progresso de algo que não vimos começar
+      a = { id, status: 'rodando', inicio: Date.now(), tipo: 'agente' };
+      lista.push(a);
+    }
+    // o progresso do SDK às vezes manda "Running <descrição>": mantém só a descrição
+    if (typeof campos.descricao === 'string') campos = { ...campos, descricao: campos.descricao.replace(/^Running\s+/, '') };
+    for (const [k, v] of Object.entries(campos)) if (v !== undefined) a[k] = v;
+    a.t = Date.now();
+    // guarda só os rodando + os 15 últimos terminados
+    const rodando = lista.filter((x) => x.status === 'rodando' || x.status === 'pausado');
+    const feitos = lista.filter((x) => !rodando.includes(x)).sort((x, y) => (y.fim || y.t) - (x.fim || x.t)).slice(0, 15);
+    this.meta.agentes = [...rodando, ...feitos];
+    const terminal = campos.status && campos.status !== 'rodando';
+    if (terminal || campos.id || Date.now() - (this.ultimoAgente || 0) > 1000) {
+      this.ultimoAgente = Date.now();
+      this.mudar({});
+    } else {
+      clearTimeout(this.tAgente);
+      this.tAgente = setTimeout(() => this.mudar({}), 1000);
+      this.tAgente.unref?.();
+    }
+  }
+
+  agentesAtivos() { return (this.meta.agentes || []).filter((a) => a.status === 'rodando' || a.status === 'pausado').length; }
+
+  // ---- contexto (quanto da janela de contexto esta conversa já usa) --------
+  async atualizarContexto() {
+    if (!this.q) return this.meta.contexto || null;
+    try {
+      const c = await this.q.getContextUsage({ detail: 'summary' });
+      const contexto = {
+        usados: c.totalTokens, max: c.maxTokens, pct: Math.round(c.percentage * 10) / 10, modelo: c.model,
+        categorias: c.categories.filter((x) => x.kind === 'used' && x.tokens > 0)
+          .map((x) => ({ id: x.id, nome: x.name, tokens: x.tokens })).sort((a, b) => b.tokens - a.tokens),
+        livre: c.categories.filter((x) => x.kind === 'free').reduce((t, x) => t + x.tokens, 0),
+        reserva: c.categories.filter((x) => x.kind === 'buffer').reduce((t, x) => t + x.tokens, 0),
+        t: Date.now(),
+      };
+      this.mudar({ contexto });
+      return contexto;
+    } catch {
+      return this.meta.contexto || null;
     }
   }
 
@@ -290,7 +448,8 @@ class Sessao {
   agendarOcioso() {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
-      if (this.meta.status === 'trabalhando' || this.pendentes.size) return this.agendarOcioso();
+      // Nunca fecha com agente rodando em segundo plano: fechar o processo mataria o agente.
+      if (this.meta.status === 'trabalhando' || this.pendentes.size || this.agentesAtivos()) return this.agendarOcioso();
       this.encerrar();
     }, OCIOSA_MS);
     this.timer.unref?.();
