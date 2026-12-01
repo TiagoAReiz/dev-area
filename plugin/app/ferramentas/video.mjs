@@ -11,6 +11,14 @@ const MAX_QUADROS = 24;
 const alvo = process.argv[2];
 if (!alvo) { console.error('uso: node video.mjs <arquivo-ou-url> [pasta-de-saida]'); process.exit(2); }
 
+// Windows: ferramentas instaladas (winget) depois que a tela abriu só aparecem no PATH de processos novos.
+// Relê o PATH do usuário e da máquina para achá-las sem reiniciar nada.
+if (process.platform === 'win32') {
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-Command',
+    "[Environment]::GetEnvironmentVariable('Path','User') + ';' + [Environment]::GetEnvironmentVariable('Path','Machine')"], { encoding: 'utf8' });
+  if (r.status === 0 && r.stdout.trim()) process.env.PATH = `${r.stdout.trim()};${process.env.PATH}`;
+}
+
 const existe = (cmd) => spawnSync(process.platform === 'win32' ? 'where' : 'which', [cmd], { stdio: 'ignore' }).status === 0;
 const instalar = {
   ffmpeg: { win32: 'winget install --id Gyan.FFmpeg -e', darwin: 'brew install ffmpeg', linux: 'sudo apt install ffmpeg' },
@@ -26,11 +34,13 @@ const saida = path.resolve(process.argv[3] || path.join(os.homedir(), '.dev-area
 fs.mkdirSync(saida, { recursive: true });
 
 let arquivo = alvo;
+// O YouTube exige um runtime JS no yt-dlp; o Node já está aqui.
+const JS = ['--js-runtimes', `node:${process.execPath}`];
 const gerados = [];
 if (ehUrl) {
   if (!existe('yt-dlp')) faltando('yt-dlp');
   // legenda (manual ou automática), em pt ou en
-  spawnSync('yt-dlp', ['--skip-download', '--write-subs', '--write-auto-subs', '--sub-langs', 'pt.*,en.*', '--sub-format', 'vtt',
+  spawnSync('yt-dlp', [...JS, '--skip-download', '--write-subs', '--write-auto-subs', '--sub-langs', 'pt.*,en.*', '--sub-format', 'vtt',
     '-o', path.join(saida, 'legenda.%(ext)s'), alvo], { stdio: 'ignore' });
   for (const f of fs.readdirSync(saida).filter((f) => f.endsWith('.vtt'))) {
     const txt = limparVtt(fs.readFileSync(path.join(saida, f), 'utf8'));
@@ -42,7 +52,7 @@ if (ehUrl) {
     console.log(gerados.join('\n') || 'sem legenda disponível');
     faltando('ffmpeg');
   }
-  const r = spawnSync('yt-dlp', ['-f', 'worst[height>=360]/worst', '-o', path.join(saida, 'video.%(ext)s'), alvo], { encoding: 'utf8' });
+  const r = spawnSync('yt-dlp', [...JS, '-f', 'bv*[height<=720]/bv*/b', '-o', path.join(saida, 'video.%(ext)s'), alvo], { encoding: 'utf8' });
   arquivo = fs.readdirSync(saida).map((f) => path.join(saida, f)).find((f) => /video\.\w+$/.test(f));
   if (!arquivo) { console.log(`não consegui baixar o vídeo: ${(r.stderr || '').slice(-400)}`); process.exit(1); }
 } else {
