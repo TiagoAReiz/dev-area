@@ -58,6 +58,7 @@ com a conversa fechada.
 | PR | aprovado, CI verde/falhou/terminou, comentário novo, mergeado, fechado, mudou | zero (`gh`) |
 | CI | run ou próximo run da branch: terminou, sucesso, falhou (traz o log da falha) | zero (`gh`) |
 | Comando | sucesso, falha, saída contém X, saída mudou (health check, deploy, fila...) | zero |
+| Script contínuo | cada linha que o script imprime (com filtro regex) ou quando ele termina: `tail -n0 -f` de log, loop que emite eventos, build longo. É o Monitor do Claude Code, mas sem limite de 30 min e com a conversa fechada | zero |
 | Claude verifica | qualquer coisa sem API: thread do Slack/Teams, GMUD no Jira, uma página | ~US$ 0,02 por checagem (Haiku, a cada 10 min, só leitura) |
 
 Três jeitos de criar:

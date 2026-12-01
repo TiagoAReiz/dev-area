@@ -29,11 +29,20 @@ Não ofereça para coisa que termina em segundos, nem mais de uma vez pela mesma
 1. **pr**: `aprovado`, `ci-verde`, `ci-falhou`, `ci-terminou`, `comentario`, `mergeado`, `fechado`, `mudou`. Checa com `gh`, sem tokens.
 2. **ci**: `terminou`, `sucesso`, `falhou`, por `run` (id/URL) ou `branch` (vigia o próximo run). Se falhar, o final do log já vem junto.
 3. **comando**: `sucesso`, `falha`, `contem` (+ `texto`), `mudou`. Ex.: health check, status de deploy, fila, `kubectl rollout status`.
-4. **claude**: só para o que não tem API (Slack, Teams, WhatsApp, Jira, uma página logada). Uma checagem curta com Haiku
+4. **script** (contínuo): `linha` (cada linha do stdout que bate o `filtro` dispara; continua vigiando) ou `saiu` (dispara
+   quando o script termina, com o exit code e as últimas linhas). É o **Monitor do Claude Code, só que durável**: roda no
+   servidor da tela, sem limite de 30 min, e segue com a conversa fechada. Use para fluxo contínuo: log com
+   `Get-Content arquivo.log -Wait -Tail 0` / `tail -n0 -f arquivo.log`, um loop que imprime uma linha por evento novo, um
+   job longo (`npm run build` com `saiu`). Regras do Monitor valem aqui:
+   - o `filtro` (regex) cobre **sucesso e falha** (`Build succeeded|ERROR|FAILED|Traceback`): silêncio não é sucesso;
+   - nada de despejar log cru sem filtro (mais de 30 eventos/h pausa o vigia);
+   - comece logs do fim (`-Tail 0` / `-n0`): se o servidor reiniciar, o script reinicia e não repete linhas antigas;
+   - se o script terminar sozinho (quando=`linha`), o vigia encerra e avisa a conversa.
+5. **claude**: só para o que não tem API (Slack, Teams, WhatsApp, Jira, uma página logada). Uma checagem curta com Haiku
    pelo Chrome, **só leitura**, a cada 10 min (mínimo 5). Escreva `verificar` com o lugar exato (workspace, canal, thread, URL)
    e `condicao` objetiva ("Fulano respondeu na thread do deploy", "a GMUD 1234 mudou para Aprovada").
 
-Sempre que der, prefira `pr`/`ci`/`comando` a `claude`. "Aprovado e CI verde" = um vigia `pr/aprovado` com `entao` que
+Sempre que der, prefira `pr`/`ci`/`comando`/`script` a `claude`. "Aprovado e CI verde" = um vigia `pr/aprovado` com `entao` que
 começa conferindo o CI (o resumo do disparo já traz o estado do CI).
 
 ## Escrever o "então"
@@ -54,6 +63,7 @@ Vazio = só avisar.
   ```
 - Para algo que só importa **nesta sessão do terminal e nos próximos minutos**, os monitores nativos do Claude Code servem
   (ferramenta Monitor, ou `/loop`). Para qualquer coisa que pode levar horas, use o vigia: ele sobrevive à sessão fechada.
+  O mesmo script que você passaria ao Monitor serve como vigia `script` (sem o limite de 30 min do Monitor).
 
 Depois de criar, diga em uma linha: o que está vigiando, o que vai fazer, e que dá pra ver/cancelar na tela em "Vigiando".
 

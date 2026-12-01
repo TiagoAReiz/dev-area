@@ -140,6 +140,7 @@
       <button type="button" data-tipo="ci">CI / pipeline</button>
       <button type="button" data-tipo="comando">Comando</button>
       <button type="button" data-tipo="claude">Slack, Jira, página…</button>
+      <button type="button" data-tipo="script">Script contínuo</button>
     </div>
     <div class="vg-campos" data-para="pr">
       <label><span>PR (número ou URL)</span><input id="vg-pr"></label>
@@ -156,6 +157,12 @@
       <label class="largo"><span>O que olhar (onde)</span><input id="vg-verificar" placeholder="thread do deploy no canal #plataforma do Slack"></label>
       <label class="largo"><span>Quando disparar</span><input id="vg-condicao" placeholder="o João responder / aprovarem a GMUD 1234"></label>
       <small class="sub">Checagem curta com Haiku pelo Chrome, só leitura, a cada 10 min.</small>
+    </div>
+    <div class="vg-campos" data-para="script">
+      <label class="largo"><span>Script (roda direto na pasta do projeto; cada linha impressa é um evento)</span>
+        <textarea id="vg-script" class="mono" rows="4" spellcheck="false" placeholder="Get-Content build.log -Wait -Tail 0"></textarea></label>
+      <label class="largo"><span>Filtro (regex, opcional): só linhas que batem disparam</span><input id="vg-filtro" class="mono" placeholder="ERROR|FAILED|Build succeeded"></label>
+      <small class="sub">Como o Monitor do Claude Code, mas sem limite de tempo e continua com a conversa fechada. Inclua no filtro o sucesso e a falha: silêncio não quer dizer que deu certo. Use "tail -n0 -f" / "-Tail 0" para não repetir linhas antigas quando o servidor reiniciar.</small>
     </div>
     <label class="largo"><span>Quando</span><select id="vg-quando"></select></label>
     <label class="largo"><span>Então (o que o Claude faz). Vazio = só avisar</span>

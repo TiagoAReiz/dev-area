@@ -35,6 +35,7 @@ const QUANDO = {
   comentario: 'tiver comentário/review novo', mergeado: 'for mergeado', fechado: 'for fechado ou mergeado', mudou: 'qualquer coisa mudar',
   terminou: 'terminar (qualquer resultado)', sucesso: 'der certo', falhou: 'falhar', falha: 'falhar', contem: 'a saída mostrar o texto',
   condicao: 'a condição acontecer',
+  linha: 'imprimir uma linha (que bata o filtro)', saiu: 'o script terminar',
 };
 
 const estado = {
@@ -296,7 +297,7 @@ function itemVigia(v) {
     e.stopPropagation();
     api(metodo, `/api/vigias/${v.id}${rota}`).then(() => carregarTerminal()).catch((x) => toast(x.message));
   };
-  const proxima = v.estado === 'ativo' ? `checa ${quandoFuturo(v.proxima)}` : v.estado;
+  const proxima = v.estado !== 'ativo' ? v.estado : v.tipo === 'script' ? 'contínuo' : `checa ${quandoFuturo(v.proxima)}`;
   return clicavel({ class: `item vigia ${v.estado}`, title: `${v.situacao}${v.entao ? `\n\nEntão: ${v.entao}` : ''}`,
     onclick: () => { if (v.conversa && estado.sessoes.has(v.conversa)) abrirSessao(v.conversa); } },
   el('span', { class: 'olho', 'aria-hidden': 'true', textContent: ICONE_VIGIA[v.estado] || '◎' }),
@@ -327,7 +328,7 @@ let tipoVigia = 'pr';
 async function abrirModalVigia() {
   const s = estado.sessoes.get(estado.atual);
   if (!s) return;
-  for (const id of ['vg-pr', 'vg-branch', 'vg-run', 'vg-comando', 'vg-texto', 'vg-verificar', 'vg-condicao', 'vg-entao']) $(`#${id}`).value = '';
+  for (const id of ['vg-pr', 'vg-branch', 'vg-run', 'vg-comando', 'vg-texto', 'vg-verificar', 'vg-condicao', 'vg-script', 'vg-filtro', 'vg-entao']) $(`#${id}`).value = '';
   $('#vg-repetir').checked = false;
   escolherTipoVigia('pr');
   $('#modal-vigia').hidden = false;
@@ -347,6 +348,8 @@ function escolherTipoVigia(tipo) {
   const quandos = (estado.tiposVigia[tipo]?.quando) || [];
   opcoes($('#vg-quando'), quandos.length ? quandos.map((q) => [q, QUANDO[q] || q]) : [['', '—']], quandos[0] ?? '');
   $('#vg-quando').closest('label').hidden = tipo === 'claude';
+  // script contínuo: um evento por ocorrência, como o Monitor (desmarque para parar no primeiro)
+  $('#vg-repetir').checked = tipo === 'script';
   atualizarCampoTexto();
 }
 function atualizarCampoTexto() { $('#vg-texto-l').hidden = !(tipoVigia === 'comando' && $('#vg-quando').value === 'contem'); }
@@ -360,7 +363,8 @@ async function criarVigiaDoModal(e) {
       repetir: $('#vg-repetir').checked, conversa: estado.atual,
       alvo: { pr: $('#vg-pr').value.trim() || undefined, branch: $('#vg-run').value.trim() ? undefined : $('#vg-branch').value.trim() || undefined,
         run: $('#vg-run').value.trim() || undefined, comando: $('#vg-comando').value.trim() || undefined, texto: $('#vg-texto').value || undefined,
-        verificar: $('#vg-verificar').value.trim() || undefined, condicao: $('#vg-condicao').value.trim() || undefined },
+        verificar: $('#vg-verificar').value.trim() || undefined, condicao: $('#vg-condicao').value.trim() || undefined,
+        script: $('#vg-script').value.trim() || undefined, filtro: $('#vg-filtro').value.trim() || undefined },
     });
     fecharModalVigia();
     toast('Vigia criado');
