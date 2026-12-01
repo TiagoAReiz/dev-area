@@ -3,32 +3,48 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>dev-area</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23d97757'/><path d='M9 11l6 5-6 5M17 22h7' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%235b5bd6'/><path d='M9 11l6 5-6 5' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/><rect x='17' y='20' width='7' height='3' rx='1.5' fill='%23f5b84b'/></svg>">
 <link rel="stylesheet" href="/estilo.css">
 </head>
 <body>
+<a class="pular" href="#entrada">Pular para o compositor</a>
 <div id="app">
-  <aside id="lateral">
+  <aside id="lateral" aria-label="Conversas">
     <div class="marca">
-      <span class="logo">›_</span><b>dev-area</b>
-      <button id="btn-nova" class="primario pequeno" title="Nova conversa (Ctrl+K)">+ Nova</button>
+      <span class="logo" aria-hidden="true">›<i></i></span><b>dev-area</b>
+      <button id="btn-nova" class="primario pequeno" title="Nova conversa (Ctrl+K)">+ Nova <kbd>Ctrl K</kbd></button>
     </div>
-    <input id="filtro" type="search" placeholder="Buscar conversas…" autocomplete="off">
-    <nav id="lista"></nav>
-    <div class="rodape-lateral"><span id="conexao" class="ponto"></span><span id="versao"></span></div>
+    <div class="busca">
+      <input id="filtro" type="search" placeholder="Buscar conversas…" autocomplete="off" aria-label="Buscar conversas">
+    </div>
+    <button id="agentes-global" class="agentes-global" hidden></button>
+    <nav id="lista" aria-label="Lista de conversas"></nav>
+
+    <div id="uso" class="uso" hidden>
+      <button id="uso-resumo" class="uso-resumo" aria-haspopup="dialog" aria-expanded="false" aria-controls="pop-uso" title="Uso da assinatura (clique para detalhes)"></button>
+      <div id="pop-uso" class="popover pop-uso" role="dialog" aria-label="Uso da assinatura" hidden></div>
+    </div>
+    <div class="rodape-lateral">
+      <span id="conexao" class="conexao" role="status" aria-live="polite"><i></i><span>conectando…</span></span>
+      <span id="versao"></span>
+    </div>
   </aside>
+  <div id="veu" hidden></div>
 
   <main id="principal">
     <!-- Início: nova conversa -->
     <section id="inicio" class="visao">
+      <div class="barra-mini"><button class="fantasma pequeno btn-lateral" title="Mostrar conversas" aria-label="Mostrar conversas">☰</button></div>
       <div class="inicio-centro">
+        <p class="sobre">Nova conversa</p>
         <h1>O que vamos fazer?</h1>
-        <p class="sub">Peça do seu jeito. Pode colar print, arrastar vídeo, PDF ou arquivo, e mandar link.</p>
+        <p class="sub">Peça do seu jeito. Cole print (Ctrl+V), arraste vídeo, PDF ou arquivo, e mande link.</p>
         <div class="config-nova">
           <label class="campo-pasta">
             <span>Projeto</span>
-            <input id="nova-pasta" list="pastas" placeholder="C:\caminho\do\projeto" autocomplete="off" spellcheck="false">
+            <input id="nova-pasta" class="mono" list="pastas" placeholder="C:\caminho\do\projeto" autocomplete="off" spellcheck="false">
             <datalist id="pastas"></datalist>
           </label>
           <label><span>Modelo</span><select id="nova-modelo"></select></label>
@@ -42,33 +58,56 @@
     <!-- Conversa -->
     <section id="conversa" class="visao" hidden>
       <header id="cab">
+        <button class="fantasma pequeno btn-lateral" title="Mostrar conversas" aria-label="Mostrar conversas">☰</button>
         <div class="cab-titulo">
-          <input id="titulo" spellcheck="false">
-          <div class="cab-sub"><span id="cab-pasta"></span><span id="cab-status"></span><span id="cab-custo"></span></div>
+          <input id="titulo" spellcheck="false" aria-label="Título da conversa (editável)">
+          <div class="cab-sub"><span id="cab-status"></span><span id="cab-pasta" class="mono"></span><span id="cab-custo"></span></div>
         </div>
         <div class="cab-acoes">
-          <select id="cab-modelo" title="Modelo"></select>
-          <select id="cab-modo" title="Permissões"></select>
-          <button id="btn-vigiar" class="pequeno" title="Ficar de olho em algo e agir quando acontecer">👁 Vigiar<span id="n-vigias"></span></button>
-          <button id="btn-parar" class="perigo pequeno" hidden>■ Parar</button>
-          <button id="btn-menu" class="fantasma pequeno" title="Mais">⋯</button>
-          <div id="menu" class="menu" hidden>
-            <button data-acao="arquivar">Arquivar</button>
-            <button data-acao="copiar-pasta">Copiar caminho da pasta</button>
-            <button data-acao="apagar" class="texto-perigo">Apagar conversa</button>
+          <div id="ctx" class="ctx" hidden>
+            <button id="ctx-btn" class="ctx-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="pop-ctx"></button>
+            <div id="pop-ctx" class="popover pop-ctx" role="dialog" aria-label="Contexto da conversa" hidden></div>
+          </div>
+          <select id="cab-modelo" title="Modelo" aria-label="Modelo"></select>
+          <select id="cab-modo" title="Permissões" aria-label="Permissões"></select>
+          <button id="btn-vigiar" class="pequeno" title="Ficar de olho em algo e agir quando acontecer"><span aria-hidden="true">◎</span> Vigiar<span id="n-vigias"></span></button>
+          <button id="btn-parar" class="perigo pequeno" title="Parar (Esc)" hidden>■ Parar <kbd>Esc</kbd></button>
+          <button id="btn-menu" class="fantasma pequeno" title="Mais" aria-label="Mais opções" aria-haspopup="menu" aria-expanded="false">⋯</button>
+          <div id="menu" class="menu" role="menu" hidden>
+            <button data-acao="arquivar" role="menuitem">Arquivar</button>
+            <button data-acao="copiar-pasta" role="menuitem">Copiar caminho da pasta</button>
+            <button data-acao="apagar" role="menuitem" class="texto-perigo">Apagar conversa</button>
           </div>
         </div>
       </header>
-      <div id="linha"></div>
-      <div id="plano" hidden></div>
-      <div id="compositor-conversa-lugar"></div>
+      <div id="painel-agentes" class="painel-agentes" hidden></div>
+      <div id="linha" aria-live="off"></div>
+      <div class="pe-conversa">
+        <button id="ir-pendente" class="ir-pendente" hidden></button>
+        <div id="faixa-limite" class="faixa-limite" role="alert" hidden></div>
+        <div id="plano" hidden></div>
+        <div id="compositor-conversa-lugar"></div>
+      </div>
+    </section>
+
+    <!-- Todos os agentes de todas as conversas -->
+    <section id="agentes" class="visao" hidden>
+      <div class="barra-mini"><button class="fantasma pequeno btn-lateral" title="Mostrar conversas" aria-label="Mostrar conversas">☰</button></div>
+      <div class="inicio-centro largo">
+        <p class="sobre">Visão geral</p>
+        <h1>Agentes</h1>
+        <p class="sub">Subagentes e comandos em segundo plano de todas as conversas. Fechar esta janela <b>não para nada</b>: o servidor continua e os agentes seguem rodando.</p>
+        <div id="agentes-todos"></div>
+      </div>
     </section>
 
     <!-- Sessão do terminal (só leitura) -->
     <section id="terminal" class="visao" hidden>
+      <div class="barra-mini"><button class="fantasma pequeno btn-lateral" title="Mostrar conversas" aria-label="Mostrar conversas">☰</button></div>
       <div class="inicio-centro">
+        <p class="sobre">No terminal</p>
         <h2 id="term-titulo"></h2>
-        <p class="sub" id="term-sub"></p>
+        <p class="sub mono" id="term-sub"></p>
         <blockquote id="term-pedido"></blockquote>
         <p class="sub">Esta sessão está aberta no terminal. Para continuar por aqui, feche-a no terminal e clique abaixo.</p>
         <button id="btn-continuar" class="primario">Continuar esta sessão aqui</button>
@@ -79,24 +118,24 @@
 
 <!-- Compositor (movido entre o início e a conversa) -->
 <div id="compositor" class="compositor">
-  <div id="chips"></div>
+  <div id="chips" aria-label="Pedidos prontos"></div>
   <div class="caixa" id="caixa">
     <div id="anexos-pendentes"></div>
-    <textarea id="entrada" rows="1" placeholder="Escreva para o Claude…  (Enter envia, Shift+Enter quebra linha)"></textarea>
+    <textarea id="entrada" rows="1" aria-label="Mensagem para o Claude" placeholder="Escreva para o Claude…"></textarea>
     <div class="caixa-acoes">
-      <button id="btn-anexar" class="fantasma pequeno" title="Anexar arquivo, imagem, vídeo ou PDF">📎 Anexar</button>
+      <button id="btn-anexar" class="fantasma pequeno" title="Anexar arquivo, imagem, vídeo ou PDF"><span aria-hidden="true">⊕</span> Anexar</button>
       <input id="arquivo" type="file" multiple hidden>
-      <span class="dica">ou cole/arraste aqui</span>
-      <button id="btn-enviar" class="primario">Enviar</button>
+      <span class="dica"><kbd>Enter</kbd> envia · <kbd>Shift Enter</kbd> quebra linha · cole ou arraste arquivos</span>
+      <button id="btn-enviar" class="primario">Enviar <span aria-hidden="true">↵</span></button>
     </div>
   </div>
 </div>
 
 <div id="modal-vigia" class="modal" hidden>
-  <form class="modal-caixa" id="form-vigia" autocomplete="off">
-    <h3>👁 Ficar de olho</h3>
+  <form class="modal-caixa" id="form-vigia" autocomplete="off" role="dialog" aria-modal="true" aria-labelledby="vg-titulo">
+    <h3 id="vg-titulo"><span aria-hidden="true">◎</span> Ficar de olho</h3>
     <p class="sub">Quando acontecer, o Claude recebe a instrução nesta conversa e executa. Você é avisado.</p>
-    <div class="segmentos" id="vg-tipo">
+    <div class="segmentos" id="vg-tipo" role="group" aria-label="Tipo de vigia">
       <button type="button" data-tipo="pr">PR</button>
       <button type="button" data-tipo="ci">CI / pipeline</button>
       <button type="button" data-tipo="comando">Comando</button>
@@ -106,7 +145,7 @@
       <label><span>PR (número ou URL)</span><input id="vg-pr"></label>
     </div>
     <div class="vg-campos" data-para="ci">
-      <label><span>Branch</span><input id="vg-branch"></label>
+      <label><span>Branch</span><input id="vg-branch" class="mono"></label>
       <label><span>ou run (id/URL)</span><input id="vg-run"></label>
     </div>
     <div class="vg-campos" data-para="comando">
@@ -126,7 +165,7 @@
   </form>
 </div>
 <div id="soltar" hidden><div>Solte para anexar</div></div>
-<div id="toast" hidden></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
 <script src="/app.js" type="module"></script>
 </body>
 </html>

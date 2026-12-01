@@ -54,6 +54,19 @@ function anotarVigia(v, acao, resumo) {
   const s = v.conversa && sessoes.pegar(v.conversa);
   if (s) s.registrar({ k: 'vigia', acao, id: v.id, titulo: v.titulo, entao: v.entao, resumo });
 }
+// Uso da assinatura: atualiza ao fim de cada resposta (com folga), quando chega aviso de limite, e a cada 3 min com a tela aberta.
+let tUso;
+const publicarUso = (forcar = true) => {
+  clearTimeout(tUso);
+  tUso = setTimeout(async () => {
+    const uso = await sessoes.uso({ forcar }).catch(() => null);
+    if (uso) emitir(null, { k: 'uso', uso });
+  }, 2500);
+};
+sessoes.aoTerminarTurno = () => publicarUso();
+sessoes.aoLimite = (info) => { emitir(null, { k: 'limite', info }); publicarUso(); };
+setInterval(() => { if (clientes.size) publicarUso(false); }, 3 * 60_000).unref();
+
 vigias = new Vigias({ arquivo: path.join(APP, 'vigias.json'), pluginDir: PLUGIN, disparar: dispararVigia,
   emitir: (ev) => { emitir(null, ev); if (ev.acao === 'cancelado') anotarVigia(ev.vigia, 'cancelado'); } });
 
@@ -279,6 +292,7 @@ async function rotear(req, res) {
     return json(res, 200, { sessao: s.publica() });
   }
   if (p === '/api/contexto') return json(res, 200, await contexto(url.searchParams.get('pasta')));
+  if (p === '/api/uso') return json(res, 200, { uso: await sessoes.uso({ forcar: url.searchParams.has('forcar') }) });
   if (p === '/api/vigias' && req.method === 'GET') return json(res, 200, { vigias: vigias.todas(), tipos: TIPOS_VIGIA });
   if (p === '/api/vigias' && req.method === 'POST') {
     const b = await lerJson(req);
@@ -320,6 +334,7 @@ async function rotear(req, res) {
     }
     if (acao === 'responder' && req.method === 'POST') { s.responder(decodeURIComponent(m[3]), await lerJson(req)); return json(res, 200, { ok: true }); }
     if (acao === 'parar' && req.method === 'POST') { await s.parar(); return json(res, 200, { ok: true }); }
+    if (acao === 'contexto' && req.method === 'GET') return json(res, 200, { contexto: await s.atualizarContexto() });
   }
   return json(res, 404, { erro: 'rota não encontrada' });
 }
