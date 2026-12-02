@@ -1027,7 +1027,6 @@ function desenharCabecalho() {
     s.status === 'limite' ? el('span', { class: 'cab-limite' }, ` · volta às ${horaCurta(s.retomarEm)} `,
       el('button', { class: 'mini', textContent: 'Retomar agora', title: 'Tenta continuar já (se o limite ainda não voltou, volta a esperar)', onclick: () => acaoLimite(s.id, 'agora') }),
       el('button', { class: 'mini', textContent: 'Cancelar', title: 'Não continuar sozinho', onclick: () => acaoLimite(s.id, 'cancelar') })) : null);
-  $('#cab-custo').textContent = s.custo ? `US$ ${s.custo.toFixed(2)}` : '';
   if (document.activeElement !== $('#cab-modelo')) opcoes($('#cab-modelo'), MODELOS, s.modelo || '');
   if (document.activeElement !== $('#cab-effort')) opcoes($('#cab-effort'), EFFORTS, s.effort || '');
   if (document.activeElement !== $('#cab-modo')) opcoes($('#cab-modo'), MODOS, s.modo || 'default');
@@ -1444,7 +1443,7 @@ function desenharLinha({ rolar = true } = {}) {
       case 'fim':
         fecharGrupo();
         frag.append(el('div', { class: 'bloco' }, el('div', { class: `fim-turno${ev.ok ? '' : ' erro'}` },
-          ev.ok ? `✓ pronto em ${segundos(ev.duracao)}${ev.custo ? ` · US$ ${ev.custo.toFixed(3)}` : ''}` : `✗ ${ev.erro || 'erro'}`)));
+          ev.ok ? `✓ pronto em ${segundos(ev.duracao)}` : `✗ ${ev.erro || 'erro'}`)));
         break;
       case 'aviso':
         frag.append(el('div', { class: 'bloco' }, el('div', { class: `aviso${ev.nivel === 'erro' ? ' erro' : ''}`, textContent: ev.texto })));

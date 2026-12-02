@@ -40,7 +40,7 @@ Abra pelo atalho **dev-area** (ou peça ao Claude "abre a tela", ou `/dev-area:t
 - **Anexos:** cole print (Ctrl+V), arraste arquivos, PDF ou vídeo, ou mande link. Vídeo e link do YouTube viram quadros
   e transcrição para o Claude entender o passo a passo (precisa de `ffmpeg` e `yt-dlp`; o Claude oferece instalar).
 - **Acompanhar:** as ações do Claude aparecem resumidas, os subagentes aninhados com o que cada um faz, o plano como
-  checklist, e o custo de cada resposta. Permissões e perguntas viram botões. Notificação quando alguma conversa precisa de você.
+  checklist. Permissões e perguntas viram botões. Notificação quando alguma conversa precisa de você.
 - **Várias ao mesmo tempo:** a lateral mostra todas as conversas com status (trabalhando, precisa de você, pronta) e também
   as sessões abertas no terminal, que dá pra trazer pra tela.
 - Trocar modelo/permissões no meio da conversa, parar (botão ou Esc), arquivar, retomar depois (o histórico fica salvo).
