@@ -11,7 +11,7 @@ const TICK_MS = 15_000;
 const DIA = 24 * 3600 * 1000;
 
 export const TIPOS = {
-  pr: { quando: ['aprovado', 'ci-verde', 'ci-falhou', 'ci-terminou', 'comentario', 'mergeado', 'fechado', 'mudou'], intervalo: 60 },
+  pr: { quando: ['aprovado', 'ci-verde', 'ci-falhou', 'ci-terminou', 'comentario', 'mergeado', 'fechado', 'mudou', 'pronto-merge'], intervalo: 60 },
   ci: { quando: ['terminou', 'sucesso', 'falhou'], intervalo: 45 },
   comando: { quando: ['sucesso', 'falha', 'contem', 'mudou'], intervalo: 60 },
   claude: { quando: ['condicao'], intervalo: 600 },
@@ -74,12 +74,15 @@ export class Vigias {
     if (tipo === 'comando' && quando === 'contem' && !alvo.texto) throw new ErroVigia('informe o texto esperado');
     if (tipo === 'ci' && !alvo.run && !alvo.branch) throw new ErroVigia('informe o run (id ou URL) ou a branch');
     if (tipo === 'script' && !alvo.script) throw new ErroVigia('informe o script');
+    if (dados.acao && dados.acao !== 'merge') throw new ErroVigia(`ação desconhecida: ${dados.acao}`);
+    if (dados.acao === 'merge' && tipo !== 'pr') throw new ErroVigia('a ação merge só vale para vigia de PR');
+    if (dados.metodo && !['merge', 'squash', 'rebase'].includes(dados.metodo)) throw new ErroVigia('método de merge: merge, squash ou rebase');
     if (tipo === 'script' && alvo.filtro) { try { new RegExp(alvo.filtro); } catch (e) { throw new ErroVigia(`filtro inválido: ${e.message}`); } }
     const intervaloMin = tipo === 'claude' ? 300 : 30;
     const agora = Date.now();
     const v = {
       id: crypto.randomBytes(5).toString('hex'),
-      tipo, quando, alvo,
+      tipo, quando, alvo, acao: dados.acao || null, metodo: dados.metodo || 'merge',
       titulo: dados.titulo || tituloPadrao(tipo, quando, alvo),
       entao: dados.entao || '',
       conversa: dados.conversa || null,
@@ -161,6 +164,11 @@ export class Vigias {
       }
       v.falhas = 0;
       this.mudar(v, { checado: agora, proxima: agora + v.intervalo * 1000, situacao: r.situacao || v.situacao, ...(r.base !== undefined && !r.disparou ? { base: r.base } : {}) });
+      if (r.aviso && r.aviso.chave !== v.ultimoAviso) {
+        v.ultimoAviso = r.aviso.chave;
+        this.emitir({ k: 'vigia', vigia: this.publica(v), acao: 'disparou', resumo: r.aviso.texto });
+        try { await this.disparar(v, { semAcao: true, resumo: r.aviso.texto }); } catch { /* conversa indisponível */ }
+      }
       if (r.disparou) await this.aoDisparar(v, r);
     } finally {
       this.ocupados.delete(v.id);
@@ -168,6 +176,17 @@ export class Vigias {
   }
 
   async aoDisparar(v, r) {
+    if (v.acao === 'merge' && r.prontoMerge) {
+      const cwd = v.pasta && fs.existsSync(v.pasta) ? v.pasta : undefined;
+      const args = ['pr', 'merge', String(v.alvo.pr), `--${v.metodo || 'merge'}`];
+      if (v.alvo.repo) args.push('--repo', v.alvo.repo);
+      const m = await rodar('gh', args, { cwd });
+      if (m.codigo === 0) {
+        r = { ...r, resumo: `✅ Mergeei o PR #${v.alvo.pr} (${v.metodo || 'merge'}) assim que ficou pronto.\n${r.resumo}`, semAcao: !v.entao };
+      } else {
+        r = { ...r, resumo: `Tentei mergear o PR #${v.alvo.pr} e não deu: ${corta(m.erro || m.saida, 300)}`, semAcao: true };
+      }
+    }
     const quando = Date.now();
     v.disparos.push({ t: quando, resumo: r.resumo || r.situacao });
     if (v.repetir) {
@@ -259,7 +278,7 @@ export class Vigias {
   }
 
   async checarPr(v, cwd) {
-    const args = ['pr', 'view', String(v.alvo.pr), '--json', 'number,title,url,state,reviewDecision,statusCheckRollup,comments,reviews,mergeable'];
+    const args = ['pr', 'view', String(v.alvo.pr), '--json', 'number,title,url,state,reviewDecision,statusCheckRollup,comments,reviews,mergeable,mergeStateStatus,headRefOid'];
     if (v.alvo.repo) args.push('--repo', v.alvo.repo);
     const r = await rodar('gh', args, { cwd });
     if (r.codigo !== 0) return { erro: corta(r.erro || r.saida, 300) };
@@ -278,6 +297,7 @@ export class Vigias {
     const assinatura = hash(`${pr.state}|${pr.reviewDecision}|${estadoCi}|${interacoes}`);
     let disparou = false;
     let resumo = situacao;
+    const extra = {};
     switch (v.quando) {
       case 'aprovado': disparou = pr.reviewDecision === 'APPROVED'; resumo = `PR #${pr.number} aprovado (${estadoCi})`; break;
       case 'ci-verde': disparou = ciTerminou && !falhas.length; resumo = `CI do PR #${pr.number} passou`; break;
@@ -287,10 +307,19 @@ export class Vigias {
       case 'mergeado': disparou = pr.state === 'MERGED'; resumo = `PR #${pr.number} foi mergeado`; break;
       case 'fechado': disparou = pr.state !== 'OPEN'; resumo = `PR #${pr.number} foi ${pr.state === 'MERGED' ? 'mergeado' : 'fechado'}`; break;
       case 'mudou': disparou = v.base != null && assinatura !== v.base; resumo = `PR #${pr.number} mudou: ${situacao}`; break;
+      case 'pronto-merge': {
+        const ms = String(pr.mergeStateStatus || '').toUpperCase();
+        if (pr.state === 'MERGED') { disparou = true; extra.semAcao = true; resumo = `PR #${pr.number} já foi mergeado (por outra pessoa ou à mão).`; break; }
+        if (pr.state === 'CLOSED') { disparou = true; extra.semAcao = true; resumo = `PR #${pr.number} foi fechado sem merge; desliguei o auto merge.`; break; }
+        if ((ms === 'CLEAN' || ms === 'HAS_HOOKS') && !falhas.length && !pendentes.length) { disparou = true; extra.prontoMerge = true; resumo = `PR #${pr.number} pronto para merge (${decisao} · ${estadoCi})`; break; }
+        const problema = falhas.length ? `o CI falhou (${falhas.map((f) => f.nome).join(', ')})` : ms === 'DIRTY' ? 'tem conflito com a base' : pr.reviewDecision === 'CHANGES_REQUESTED' ? 'pediram mudanças no review' : null;
+        if (problema) extra.aviso = { chave: hash(`${problema}|${pr.headRefOid}`), texto: `Auto merge do PR #${pr.number} parado: ${problema}. Continuo de olho e mergeio quando ficar pronto.\n${pr.url}` };
+        break;
+      }
       default: break;
     }
     const base = v.quando === 'comentario' ? interacoes : v.quando === 'mudou' ? assinatura : undefined;
-    return { disparou, situacao, resumo: `${resumo}\n${pr.url}`, base };
+    return { disparou, situacao, resumo: `${resumo}\n${pr.url}`, base, ...extra };
   }
 
   async checarCi(v, cwd) {
@@ -393,7 +422,7 @@ export class ErroVigia extends Error {}
 function tituloPadrao(tipo, quando, alvo) {
   if (tipo === 'pr') {
     const n = String(alvo.pr).match(/(\d+)\/?$/)?.[1] || alvo.pr;
-    const q = { aprovado: 'ser aprovado', 'ci-verde': 'CI passar', 'ci-falhou': 'CI falhar', 'ci-terminou': 'CI terminar', comentario: 'novo comentário', mergeado: 'ser mergeado', fechado: 'ser fechado', mudou: 'qualquer mudança' }[quando];
+    const q = { aprovado: 'ser aprovado', 'ci-verde': 'CI passar', 'ci-falhou': 'CI falhar', 'ci-terminou': 'CI terminar', comentario: 'novo comentário', mergeado: 'ser mergeado', fechado: 'ser fechado', mudou: 'qualquer mudança', 'pronto-merge': 'auto merge quando aprovar' }[quando];
     return `PR #${n}: ${q}`;
   }
   if (tipo === 'ci') return `CI ${alvo.run ? `#${String(alvo.run).match(/(\d+)\/?$/)?.[1] || alvo.run}` : `da branch ${alvo.branch}`}: ${{ terminou: 'terminar', sucesso: 'passar', falhou: 'falhar' }[quando]}`;

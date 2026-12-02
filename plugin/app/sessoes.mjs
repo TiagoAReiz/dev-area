@@ -5,6 +5,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { resumirFerramenta, resumirResultado } from './resumo.mjs';
+import { criarWorktree, raizDoRepo, scriptDeSetup, diffDesde, descartarArquivo, removerWorktree, ErroGit } from './git.mjs';
+import { execFile } from 'node:child_process';
 
 const OCIOSA_MS = 30 * 60 * 1000; // fecha o processo do Claude depois de 30 min parado (retoma sozinho)
 
@@ -34,7 +36,7 @@ export class Sessoes {
 
   pegar(id) { return this.mapa.get(id); }
 
-  criar({ pasta, modelo, modo, titulo, retomar }) {
+  async criar({ pasta, modelo, modo, titulo, retomar, worktree }) {
     if (!pasta || !fs.existsSync(pasta) || !fs.statSync(pasta).isDirectory()) throw new Erro400(`pasta não existe: ${pasta}`);
     const id = crypto.randomBytes(6).toString('hex');
     const agora = Date.now();
@@ -42,10 +44,25 @@ export class Sessoes {
       id, pasta: path.resolve(pasta), titulo: titulo || '', modelo: modelo || '', modo: modo || 'default',
       status: 'nova', criada: agora, atualizada: agora, custo: 0, claudeSid: retomar || null, arquivada: false,
     };
+    // Worktree: a conversa trabalha numa cópia isolada do repo, numa branch própria.
+    if (worktree && !retomar) {
+      try {
+        const wt = await criarWorktree(pasta, titulo || 'conversa');
+        meta.pasta = wt.pasta;
+        meta.worktree = wt;
+      } catch (e) {
+        throw new Erro400(`não consegui criar a worktree: ${e.message}`);
+      }
+    } else {
+      // Sem worktree: as "mudanças" da conversa são medidas a partir do commit atual.
+      const raiz = await raizDoRepo(meta.pasta);
+      if (raiz) meta.baseSha = await new Promise((ok) => execFile('git', ['rev-parse', 'HEAD'], { cwd: raiz, windowsHide: true }, (e, out) => ok(e ? null : String(out).trim())));
+    }
     const s = new Sessao(this, meta);
     this.mapa.set(id, s);
     s.salvarMeta();
     this.emitir(id, { k: 'meta', meta: s.publica() });
+    if (meta.worktree) s.rodarSetup();
     return s;
   }
 
@@ -134,7 +151,9 @@ class Sessao {
     const { id, pasta, titulo, modelo, modeloReal, modo, status, criada, atualizada, custo, arquivada, claudeSid, contexto } = this.meta;
     return { id, pasta, titulo: titulo || path.basename(pasta), modelo, modeloReal, modo, status, criada, atualizada, custo, arquivada,
       claudeSid, contexto: contexto || null, pendentes: this.pendentes.size,
-      agentes: this.meta.agentes || [], agentesAtivos: this.agentesAtivos() };
+      agentes: this.meta.agentes || [], agentesAtivos: this.agentesAtivos(),
+      worktree: this.meta.worktree ? { branch: this.meta.worktree.branch, base: this.meta.worktree.base, raiz: this.meta.worktree.raiz, removida: !!this.meta.worktree.removida } : null,
+      temGit: !!(this.meta.worktree || this.meta.baseSha), pr: this.meta.pr || null };
   }
 
   salvarMeta() { fs.writeFileSync(this.arqMeta, JSON.stringify(this.meta, null, 1)); }
@@ -162,8 +181,13 @@ class Sessao {
   // ---- entrada do usuário -------------------------------------------------
   enviar({ texto, conteudo, anexos, origem }) {
     if (!this.meta.titulo && texto && !origem) this.meta.titulo = texto.replace(/\s+/g, ' ').trim().slice(0, 70);
-    this.registrar({ k: 'user', texto, anexos: anexos || [], origem });
-    this.fila.push({ type: 'user', parent_tool_use_id: null, session_id: '',
+    const uuid = crypto.randomUUID();
+    this.registrar({ k: 'user', texto, anexos: anexos || [], origem, uuid });
+    if (this.notaPendente) {
+      conteudo = [{ type: 'text', text: this.notaPendente }, ...(Array.isArray(conteudo) ? conteudo : [{ type: 'text', text: String(conteudo) }])];
+      this.notaPendente = null;
+    }
+    this.fila.push({ type: 'user', parent_tool_use_id: null, session_id: '', uuid,
       message: { role: 'user', content: conteudo } });
     this.mudar({ status: 'trabalhando' });
     if (!this.q) this.iniciar();
@@ -187,6 +211,7 @@ class Sessao {
       settingSources: ['user', 'project', 'local'],
       systemPrompt: { type: 'preset', preset: 'claude_code', append: instrucoesDaTela(this.g.pluginDir) },
       includePartialMessages: true,
+      enableFileCheckpointing: true,
       permissionMode: m.modo,
       // Perguntas (AskUserQuestion) vão por hook: o canUseTool não é chamado no modo Liberado (bypassPermissions).
       canUseTool: (ferramenta, input, extra) => (ferramenta === 'AskUserQuestion'
@@ -217,7 +242,7 @@ class Sessao {
     if (m.modelo) opcoes.model = m.modelo;
     if (m.claudeSid) opcoes.resume = m.claudeSid;
     this.q = query({ prompt: this.entrada(), options: opcoes });
-    this.consumir(this.q).catch((e) => {
+    this.terminou = this.consumir(this.q).catch((e) => {
       this.registrar({ k: 'aviso', nivel: 'erro', texto: `O Claude parou com erro: ${e.message}` });
       this.mudar({ status: 'erro' });
     }).finally(() => {
@@ -356,6 +381,65 @@ class Sessao {
   }
 
   agentesAtivos() { return (this.meta.agentes || []).filter((a) => a.status === 'rodando' || a.status === 'pausado').length; }
+
+  // ---- git: setup da worktree, diff, descartar, voltar no tempo -------------
+  rodarSetup() {
+    const arq = scriptDeSetup(this.meta.worktree.caminho);
+    this.registrar({ k: 'aviso', texto: `Worktree criada na branch ${this.meta.worktree.branch} (a partir de ${this.meta.worktree.base}).${arq ? ' Rodando o setup do projeto…' : ' Sem .dev-area/setup no projeto: nada para preparar.'}` });
+    if (!arq) return;
+    const win = process.platform === 'win32';
+    const [cmd, args] = arq.endsWith('.ps1') ? ['powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', arq]]
+      : arq.endsWith('.cmd') ? ['cmd.exe', ['/c', arq]] : [win ? 'bash' : '/bin/bash', [arq]];
+    execFile(cmd, args, { cwd: this.meta.worktree.caminho, timeout: 15 * 60_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (e, out, err) => {
+      const fim = String(`${out || ''}${err || ''}`).trim().split('\n').slice(-12).join('\n');
+      this.registrar({ k: 'aviso', nivel: e ? 'erro' : undefined, texto: e ? `O setup falhou (exit ${e.code}):\n${fim}` : 'Setup do projeto concluído.' });
+    });
+  }
+
+  baseDoDiff() { return this.meta.worktree?.baseSha || this.meta.baseSha || null; }
+
+  async diff() {
+    if (this.meta.worktree?.removida) return { repo: false, removida: true };
+    return diffDesde(this.meta.pasta, this.baseDoDiff());
+  }
+
+  async descartar(caminho) {
+    const base = this.baseDoDiff();
+    if (!base) throw new Erro400('esta conversa não tem um ponto de partida no git');
+    await descartarArquivo(this.meta.pasta, base, caminho).catch((e) => { throw new Erro400(e.message); });
+    this.registrar({ k: 'aviso', texto: `Descartei as mudanças em ${caminho}.` });
+    this.notaPendente = `(Nota da tela: o usuário descartou as suas mudanças em ${caminho}; o arquivo voltou ao estado original.)`;
+  }
+
+  // Volta os arquivos para como estavam antes de uma mensagem (checkpoint nativo do Claude Code).
+  async voltar(uuid, { simular = false } = {}) {
+    const ev = this.eventos().find((e) => e.k === 'user' && e.uuid === uuid);
+    if (!ev) throw new Erro400('mensagem não encontrada');
+    if (!this.q) this.iniciar();
+    // a simulação traz a lista de arquivos e as contagens; o rewind de verdade não devolve isso
+    const previa = await this.q.rewindFiles(uuid, { dryRun: true }).catch((e) => ({ canRewind: false, error: e.message }));
+    if (!previa.canRewind) throw new Erro400(`não dá para voltar: ${previa.error || 'sem checkpoint para essa mensagem (só arquivos editados pelo Claude têm checkpoint)'}`);
+    if (simular) return previa;
+    const real = await this.q.rewindFiles(uuid).catch((e) => ({ canRewind: false, error: e.message }));
+    if (!real.canRewind) throw new Erro400(`não consegui voltar: ${real.error || 'erro desconhecido'}`);
+    const r = { ...previa, ...real, filesChanged: previa.filesChanged, insertions: previa.insertions, deletions: previa.deletions };
+    const nomes = (r.filesChanged || []).map((f) => path.relative(this.meta.pasta, f) || f);
+    this.registrar({ k: 'aviso', texto: `↶ Voltei ${nomes.length} arquivo${nomes.length === 1 ? '' : 's'} (${nomes.join(', ')}) para antes de "${String(ev.texto || '').slice(0, 60)}".` });
+    this.notaPendente = `(Nota da tela: o usuário voltou os arquivos para o estado de antes da mensagem "${String(ev.texto || '').slice(0, 120)}". Arquivos restaurados: ${nomes.join(', ') || 'nenhum'}. Considere o código atual, não o que você editou depois disso.)`;
+    return r;
+  }
+
+  async removerWorktree() {
+    const wt = this.meta.worktree;
+    if (!wt || wt.removida) throw new Erro400('esta conversa não tem worktree');
+    // espera o processo do Claude sair: no Windows ele segura os arquivos da pasta
+    if (this.q) { this.encerrar(); await Promise.race([this.terminou, new Promise((ok) => setTimeout(ok, 15_000))]); }
+    const r = await removerWorktree(wt).catch((e) => { throw new Erro400(e.message); });
+    wt.removida = true;
+    this.mudar({ worktree: wt, arquivada: true });
+    this.registrar({ k: 'aviso', texto: `Worktree removida.${r.branchApagada ? ` Branch ${wt.branch} apagada.` : ` A branch ${wt.branch} ficou (tem commits que só existem nela ou no PR).`}` });
+    return r;
+  }
 
   // ---- contexto (quanto da janela de contexto esta conversa já usa) --------
   async atualizarContexto() {

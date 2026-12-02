@@ -51,6 +51,8 @@
           <label><span>Modelo</span><select id="nova-modelo"></select></label>
           <label><span>Permissões</span><select id="nova-modo"></select></label>
         </div>
+        <label class="check nova-wt" id="nova-wt-l" hidden><input type="checkbox" id="nova-wt">
+          <span><b>Isolar em branch própria</b> <small class="sub">(worktree: uma cópia do repo só desta conversa; rode várias no mesmo projeto sem uma pisar na outra)</small></span></label>
         <div id="compositor-inicio-lugar"></div>
         <div id="recentes"></div>
       </div>
@@ -62,7 +64,7 @@
         <button class="fantasma pequeno btn-lateral" title="Mostrar conversas" aria-label="Mostrar conversas">☰</button>
         <div class="cab-titulo">
           <input id="titulo" spellcheck="false" aria-label="Título da conversa (editável)">
-          <div class="cab-sub"><span id="cab-status"></span><span id="cab-pasta" class="mono"></span><span id="cab-custo"></span></div>
+          <div class="cab-sub"><span id="cab-status"></span><span id="cab-branch" class="mono cab-branch"></span><span id="cab-pasta" class="mono"></span><span id="cab-custo"></span></div>
         </div>
         <div class="cab-acoes">
           <div id="ctx" class="ctx" hidden>
@@ -71,12 +73,15 @@
           </div>
           <select id="cab-modelo" title="Modelo" aria-label="Modelo"></select>
           <select id="cab-modo" title="Permissões" aria-label="Permissões"></select>
+          <button id="btn-mudancas" class="pequeno" hidden title="Ver e revisar o que esta conversa mudou"><span aria-hidden="true">±</span> Mudanças<span id="n-mudancas"></span></button>
+          <button id="btn-automerge" class="pequeno" hidden title="Mergeia o PR agora se estiver pronto; senão mergeia sozinho quando aprovarem e o CI passar"><span aria-hidden="true">⇢</span> Auto merge</button>
           <button id="btn-vigiar" class="pequeno" title="Ficar de olho em algo e agir quando acontecer"><span aria-hidden="true">◎</span> Vigiar<span id="n-vigias"></span></button>
           <button id="btn-parar" class="perigo pequeno" title="Parar (Esc)" hidden>■ Parar <kbd>Esc</kbd></button>
           <button id="btn-menu" class="fantasma pequeno" title="Mais" aria-label="Mais opções" aria-haspopup="menu" aria-expanded="false">⋯</button>
           <div id="menu" class="menu" role="menu" hidden>
             <button data-acao="arquivar" role="menuitem">Arquivar</button>
             <button data-acao="copiar-pasta" role="menuitem">Copiar caminho da pasta</button>
+            <button data-acao="remover-worktree" role="menuitem" class="texto-perigo" hidden>Remover worktree</button>
             <button data-acao="apagar" role="menuitem" class="texto-perigo">Apagar conversa</button>
           </div>
         </div>
@@ -172,6 +177,21 @@
     <div class="botoes"><button type="button" id="vg-cancelar">Cancelar</button><button class="primario" id="vg-criar">Criar vigia</button></div>
   </form>
 </div>
+<aside id="gaveta-diff" class="gaveta-diff" hidden role="dialog" aria-label="Mudanças da conversa">
+  <header class="gd-cab">
+    <div><b>Mudanças</b> <span id="gd-totais" class="sub"></span><div id="gd-base" class="sub mono"></div></div>
+    <div class="gd-acoes">
+      <button id="gd-enviar" class="primario pequeno" hidden>Enviar comentários</button>
+      <button id="gd-atualizar" class="pequeno" title="Atualizar">↻</button>
+      <button id="gd-fechar" class="fantasma pequeno" aria-label="Fechar">✕</button>
+    </div>
+  </header>
+  <div class="gd-corpo">
+    <nav id="gd-arquivos" class="gd-arquivos"></nav>
+    <div id="gd-diff" class="gd-diff"></div>
+  </div>
+  <footer id="gd-rodape" class="gd-rodape"></footer>
+</aside>
 <div id="modal-celular" class="modal" hidden>
   <div class="modal-caixa" role="dialog" aria-modal="true" aria-labelledby="cel-titulo">
     <h3 id="cel-titulo"><span aria-hidden="true">📱</span> Celular na rede local</h3>

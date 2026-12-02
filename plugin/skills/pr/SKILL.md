@@ -26,6 +26,8 @@ Responda com o link do PR.
 
 ## 4. Depois
 - **Ofereça um vigia** (skill `vigiar`), com AskUserQuestion: quando o CI passar / aprovarem, faço ___ (testes, GMUD, aviso).
+  Inclua a opção **"Auto merge"**: mergeia sozinho quando ficar pronto (vigia `pr`, quando `pronto-merge`, acao `merge`,
+  método do perfil ou `merge`). Só ligue o auto merge com o "sim" do usuário (ou se ele pediu "abre e mergeia").
 - Ofereça: acompanhar (`pr-acompanhar`), abrir GMUD (`gmud`) ou avisar alguém (`responder`).
 - Se o usuário corrigiu o texto/formato, ofereça gravar como preferência (`adaptar`).
 - Atualize `estado-atual.md` da memória do projeto com o PR aberto, se houver memória.

@@ -140,6 +140,7 @@ function conectar() {
     if (sid !== estado.atual) return;
     if (ev.k === 'delta') { estado.delta = ev.texto; desenharDelta(); return; }
     if (ev.k === 'texto' || ev.k === 'fim') estado.delta = '';
+    if (ev.k === 'fim' || (ev.k === 'aviso' && /Descartei|Voltei|Worktree/.test(ev.texto || ''))) atualizarDiff(sid);
     if (ev.k === 'permissao' || ev.k === 'pergunta') estado.pendentes.add(ev.id);
     if (ev.k === 'resposta') estado.pendentes.delete(ev.id);
     estado.eventos.push(ev);
@@ -380,6 +381,219 @@ async function criarVigiaDoModal(e) {
   }
 }
 
+// ---------------------------------------------------------------- mudanças (diff), checkpoints, worktree, auto merge
+estado.diffs = estado.diffs || {};       // id da conversa -> último diff
+estado.comentarios = [];                 // [{arquivo, linha, trecho, texto}]
+
+async function atualizarDiff(id = estado.atual) {
+  const s = estado.sessoes.get(id);
+  if (!s?.temGit) return null;
+  try {
+    const { diff } = await api('GET', `/api/sessoes/${id}/diff`);
+    estado.diffs[id] = diff;
+    if (id === estado.atual) { desenharBotaoMudancas(); if (!$('#gaveta-diff').hidden) desenharGaveta(); }
+    return diff;
+  } catch { return null; }
+}
+function desenharBotaoMudancas() {
+  const s = estado.sessoes.get(estado.atual);
+  const d = estado.diffs[estado.atual];
+  $('#btn-mudancas').hidden = !s?.temGit || s?.worktree?.removida;
+  const n = d?.totais?.arquivos || 0;
+  trocar($('#n-mudancas'), n ? el('span', { class: 'n-mud' }, el('b', { textContent: String(n) }),
+    el('span', { class: 'add', textContent: ` +${d.totais.add}` }), el('span', { class: 'del', textContent: ` −${d.totais.del}` })) : null);
+}
+
+// diff unificado -> [{caminho, linhas:[{tipo:'ctx'|'add'|'del'|'hunk'|'info', velho, novo, texto}]}]
+function parseDiff(texto) {
+  const arquivos = [];
+  let atual = null; let velho = 0; let novo = 0;
+  for (const linha of String(texto || '').split('\n')) {
+    if (linha.startsWith('diff --git ')) {
+      const m = linha.match(/^diff --git a\/(.*) b\/(.*)$/);
+      atual = { caminho: m ? m[2] : linha.slice(11), linhas: [] };
+      arquivos.push(atual);
+      continue;
+    }
+    if (!atual) continue;
+    if (linha.startsWith('+++ ')) { const c = linha.slice(4).replace(/^b\//, ''); if (c !== '/dev/null') atual.caminho = c; continue; }
+    if (linha.startsWith('--- ') || /^(index |new file|deleted file|similarity|rename |old mode|new mode)/.test(linha)) continue;
+    if (linha.startsWith('Binary files')) { atual.linhas.push({ tipo: 'info', texto: 'arquivo binário' }); continue; }
+    const h = linha.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/);
+    if (h) { velho = Number(h[1]); novo = Number(h[2]); atual.linhas.push({ tipo: 'hunk', texto: linha }); continue; }
+    if (linha.startsWith('+')) atual.linhas.push({ tipo: 'add', novo: novo++, texto: linha.slice(1) });
+    else if (linha.startsWith('-')) atual.linhas.push({ tipo: 'del', velho: velho++, texto: linha.slice(1) });
+    else if (linha.startsWith(' ')) atual.linhas.push({ tipo: 'ctx', velho: velho++, novo: novo++, texto: linha.slice(1) });
+    else if (linha.startsWith('\\')) atual.linhas.push({ tipo: 'info', texto: linha.slice(2) });
+  }
+  return arquivos;
+}
+
+async function abrirGaveta() {
+  $('#gaveta-diff').hidden = false;
+  document.body.classList.add('com-gaveta');
+  desenharGaveta();
+  await atualizarDiff();
+  $('#gd-fechar').focus();
+}
+function fecharGaveta() { $('#gaveta-diff').hidden = true; document.body.classList.remove('com-gaveta'); $('#btn-mudancas').focus(); }
+
+function desenharGaveta() {
+  const s = estado.sessoes.get(estado.atual);
+  const d = estado.diffs[estado.atual];
+  $('#gd-totais').textContent = d?.totais ? `${d.totais.arquivos} arquivo${d.totais.arquivos === 1 ? '' : 's'} · +${d.totais.add} −${d.totais.del}` : 'carregando…';
+  $('#gd-base').textContent = s?.worktree ? `${s.worktree.branch} ← ${s.worktree.base}` : d?.base ? `desde ${d.base.slice(0, 8)} (início da conversa)` : '';
+  const nCom = estado.comentarios.length;
+  $('#gd-enviar').hidden = !nCom;
+  $('#gd-enviar').textContent = `Enviar ${nCom} comentário${nCom === 1 ? '' : 's'} pro Claude`;
+  const arquivos = d?.repo ? parseDiff(d.texto) : [];
+  // lista lateral
+  trocar($('#gd-arquivos'), ...(d?.arquivos || []).map((f) => el('div', { class: 'gd-arq' },
+    el('button', { class: 'gd-arq-nome', title: f.caminho, onclick: () => document.getElementById(`gd-f-${cssId(f.caminho)}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }) },
+      el('span', { class: `gd-st st-${f.status === '?' ? 'A' : f.status}`, textContent: f.status === '?' ? 'A' : f.status }),
+      el('span', { class: 'mono', textContent: f.caminho }),
+      el('span', { class: 'gd-n' }, el('span', { class: 'add', textContent: `+${f.add || 0}` }), ' ', el('span', { class: 'del', textContent: `−${f.del || 0}` }))),
+    botaoConfirmar('Descartar', `Descartar mudanças em ${f.caminho}?`, async () => {
+      const r = await api('POST', `/api/sessoes/${estado.atual}/descartar`, { caminho: f.caminho });
+      estado.diffs[estado.atual] = r.diff; desenharGaveta(); desenharBotaoMudancas(); toast(`${f.caminho}: mudanças descartadas`);
+    }))));
+  if (d && !d.arquivos?.length) trocar($('#gd-arquivos'), el('p', { class: 'sub', textContent: d.removida ? 'Worktree removida.' : 'Nada mudou ainda.' }));
+  // diffs
+  trocar($('#gd-diff'), ...arquivos.map((a) => el('section', { class: 'gd-file', id: `gd-f-${cssId(a.caminho)}` },
+    el('h4', { class: 'mono', textContent: a.caminho }),
+    el('table', { class: 'gd-tab' }, el('tbody', {}, ...a.linhas.map((l) => linhaDiff(a.caminho, l)))))),
+  d?.truncado ? el('p', { class: 'sub', textContent: 'Diff grande demais: mostrando só o começo.' }) : null,
+  d?.novosOmitidos ? el('p', { class: 'sub', textContent: `+${d.novosOmitidos} arquivos novos sem conteúdo aqui.` }) : null);
+  // rodapé
+  trocar($('#gd-rodape'),
+    el('span', { class: 'sub', textContent: 'Clique numa linha para comentar. Os comentários vão juntos pro Claude.' }),
+    el('span', { class: 'gd-acoes' },
+      el('button', { class: 'pequeno', textContent: 'Abrir PR', onclick: () => enviarTexto('Abre um PR com estas mudanças.') }),
+      el('button', { class: 'pequeno', textContent: '⇢ Auto merge', onclick: autoMerge }),
+      s?.worktree && !s.worktree.removida ? botaoConfirmar('Remover worktree', 'Remover a worktree? (a branch fica se tiver commits)', removerWorktree) : null));
+}
+const cssId = (s) => String(s).replace(/[^a-zA-Z0-9_-]/g, '_');
+
+function linhaDiff(arquivo, l) {
+  if (l.tipo === 'hunk' || l.tipo === 'info') return el('tr', { class: `gd-${l.tipo}` }, el('td', { colSpan: 3, class: 'mono', textContent: l.texto }));
+  const num = l.novo ?? l.velho;
+  const coment = estado.comentarios.filter((c) => c.arquivo === arquivo && c.linha === num && c.tipo === l.tipo);
+  const tr = el('tr', { class: `gd-${l.tipo}${coment.length ? ' com-coment' : ''}`, title: 'Clique para comentar esta linha', tabIndex: 0,
+    onclick: () => abrirComentario(tr, arquivo, l),
+    onkeydown: (e) => { if (e.key === 'Enter') abrirComentario(tr, arquivo, l); } },
+  el('td', { class: 'gd-num', textContent: l.velho ?? '' }), el('td', { class: 'gd-num', textContent: l.novo ?? '' }),
+  el('td', { class: 'gd-cod mono', textContent: `${l.tipo === 'add' ? '+' : l.tipo === 'del' ? '−' : ' '} ${l.texto}` }));
+  if (!coment.length) return tr;
+  const frag = document.createDocumentFragment();
+  frag.append(tr, ...coment.map((c) => el('tr', { class: 'gd-coment' }, el('td', { colSpan: 3 }, el('div', { class: 'gd-c' },
+    el('span', { textContent: `💬 ${c.texto}` }),
+    el('button', { class: 'fantasma pequeno', textContent: '✕', 'aria-label': 'Remover comentário', onclick: () => { estado.comentarios.splice(estado.comentarios.indexOf(c), 1); desenharGaveta(); } }))))));
+  return frag;
+}
+function abrirComentario(tr, arquivo, l) {
+  if (tr.nextElementSibling?.classList.contains('gd-editor')) { tr.nextElementSibling.querySelector('textarea').focus(); return; }
+  const ta = el('textarea', { rows: 2, placeholder: 'O que mudar aqui? (Enter salva, Esc cancela)' });
+  const salvar = () => {
+    const texto = ta.value.trim();
+    if (texto) estado.comentarios.push({ arquivo, linha: l.novo ?? l.velho, tipo: l.tipo, trecho: l.texto.trim().slice(0, 120), texto });
+    desenharGaveta();
+  };
+  ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); salvar(); } if (e.key === 'Escape') { e.stopPropagation(); desenharGaveta(); } };
+  const ed = el('tr', { class: 'gd-editor' }, el('td', { colSpan: 3 }, ta,
+    el('div', { class: 'botoes' }, el('button', { class: 'primario pequeno', textContent: 'Comentar', onclick: salvar }),
+      el('button', { class: 'pequeno', textContent: 'Cancelar', onclick: () => desenharGaveta() }))));
+  tr.after(ed);
+  ta.focus();
+}
+async function enviarComentarios() {
+  if (!estado.comentarios.length) return;
+  const linhas = estado.comentarios.map((c) => `- \`${c.arquivo}\` linha ${c.linha}${c.tipo === 'del' ? ' (removida)' : ''} — \`${c.trecho}\`: ${c.texto}`);
+  await enviarTexto(`Revisei as mudanças. Ajuste isto:\n${linhas.join('\n')}`);
+  estado.comentarios = [];
+  fecharGaveta();
+}
+async function enviarTexto(texto) {
+  await api('POST', `/api/sessoes/${estado.atual}/mensagens`, { texto, anexos: [] }).catch((e) => toast(e.message, 5000));
+}
+
+// botão com confirmação em 2 cliques (sem diálogo do navegador)
+function botaoConfirmar(rotulo, pergunta, acao) {
+  const b = el('button', { class: 'perigo pequeno', textContent: rotulo, title: pergunta });
+  b.onclick = async (e) => {
+    e.stopPropagation();
+    if (b.dataset.armado) {
+      delete b.dataset.armado; b.disabled = true;
+      try { await acao(); } catch (x) { toast(x.message, 5000); } finally { b.disabled = false; b.textContent = rotulo; }
+      return;
+    }
+    b.dataset.armado = '1'; b.textContent = 'Confirmar?';
+    setTimeout(() => { if (b.isConnected) { delete b.dataset.armado; b.textContent = rotulo; } }, 4000);
+  };
+  return b;
+}
+
+async function autoMerge() {
+  const metodo = localStorage.getItem('metodoMerge') || 'merge';
+  try {
+    const r = await api('POST', `/api/sessoes/${estado.atual}/automerge`, { metodo });
+    if (r.semPr) toast('Ainda não tem PR: pedi pro Claude abrir e ligar o auto merge.', 6000);
+    else if (r.estado === 'disparou') toast(`PR #${r.pr}: ${r.situacao.split('\n')[0]}`, 7000);
+    else toast(`Auto merge ligado no PR #${r.pr}: mergeio sozinho quando aprovarem e o CI passar.`, 7000);
+  } catch (e) { toast(e.message, 6000); }
+}
+async function removerWorktree() {
+  const r = await api('DELETE', `/api/sessoes/${estado.atual}/worktree`);
+  toast(r.branchApagada ? 'Worktree e branch removidas' : 'Worktree removida (a branch ficou: tem commits próprios)', 6000);
+  fecharGaveta();
+}
+
+// ↶ voltar os arquivos para antes de uma mensagem (1º clique simula e mostra o que muda; 2º executa)
+// O estado "armado" fica em estado.voltarArmado (e não no botão): a linha do tempo é redesenhada
+// a cada evento, e o botão novo precisa continuar armado entre o 1º e o 2º clique.
+function botaoVoltar(ev) {
+  const armado = estado.voltarArmado?.uuid === ev.uuid && estado.voltarArmado.expira > Date.now() ? estado.voltarArmado : null;
+  const b = el('button', { class: 'btn-voltar fantasma pequeno', 'aria-label': 'Voltar os arquivos para antes desta mensagem',
+    textContent: armado ? `↶ voltar ${armado.n} arquivo${armado.n === 1 ? '' : 's'}? clique de novo` : '↶',
+    title: armado ? armado.arquivos.join('\n') : 'Voltar os arquivos para antes desta mensagem' });
+  if (armado) b.dataset.armado = '1';
+  b.onclick = async (e) => {
+    e.stopPropagation();
+    const rota = `/api/sessoes/${estado.atual}/voltar/${encodeURIComponent(ev.uuid)}`;
+    try {
+      if (estado.voltarArmado?.uuid === ev.uuid && estado.voltarArmado.expira > Date.now()) {
+        estado.voltarArmado = null;
+        b.disabled = true;
+        await api('POST', rota, {});
+        toast('Arquivos voltaram para antes dessa mensagem');
+        atualizarDiff();
+        return;
+      }
+      const { resultado } = await api('POST', rota, { simular: true });
+      const arquivos = (resultado.filesChanged || []).map((f) => f.split(/[\\/]/).pop());
+      if (!arquivos.length) { toast('Nada para voltar a partir dessa mensagem'); return; }
+      estado.voltarArmado = { uuid: ev.uuid, n: arquivos.length, arquivos, expira: Date.now() + 8000 };
+      desenharLinha({ rolar: false });
+      setTimeout(() => { if (estado.voltarArmado?.uuid === ev.uuid) { estado.voltarArmado = null; desenharLinha({ rolar: false }); } }, 8000);
+    } catch (x) { toast(x.message, 6000); }
+  };
+  return b;
+}
+
+// nova conversa: oferece worktree quando a pasta é um repo git
+let tWt;
+function checarWorktree() {
+  clearTimeout(tWt);
+  tWt = setTimeout(async () => {
+    const pasta = $('#nova-pasta').value.trim();
+    if (!pasta) { $('#nova-wt-l').hidden = true; return; }
+    try {
+      const ctx = await api('GET', `/api/contexto?pasta=${encodeURIComponent(pasta)}`);
+      $('#nova-wt-l').hidden = !ctx.branch;
+      if (ctx.branch) $('#nova-wt').checked = localStorage.getItem('ultimoWorktree') !== '0';
+    } catch { $('#nova-wt-l').hidden = true; }
+  }, 350);
+}
+
 // ---------------------------------------------------------------- celular (acesso pela rede local)
 async function abrirCelular() {
   $('#modal-celular').hidden = false;
@@ -463,6 +677,8 @@ async function abrirSessao(id, { manterRolagem = false, depois } = {}) {
   desenharCabecalho();
   desenharAgentes();
   desenharLinha({ rolar: !manterRolagem });
+  if (trocou) { estado.comentarios = []; if (!$('#gaveta-diff').hidden) fecharGaveta(); }
+  atualizarDiff(id);
   history.replaceState(null, '', `#${id}`);
   if (trocou || !manterRolagem) $('#entrada').focus();
   depois?.();
@@ -513,6 +729,12 @@ function desenharCabecalho() {
   const nv = [...estado.vigias.values()].filter((v) => v.conversa === s.id && v.estado === 'ativo').length;
   $('#n-vigias').textContent = nv ? String(nv) : '';
   $('#menu [data-acao=arquivar]').textContent = s.arquivada ? 'Desarquivar' : 'Arquivar';
+  const wt = s.worktree && !s.worktree.removida ? s.worktree : null;
+  $('#cab-branch').textContent = wt ? `⑂ ${wt.branch} ← ${wt.base}` : '';
+  $('#cab-branch').title = wt ? `Worktree isolada: branch ${wt.branch}, criada a partir de ${wt.base}` : '';
+  $('#btn-automerge').hidden = !s.temGit || !!s.worktree?.removida;
+  $('#menu [data-acao=remover-worktree]').hidden = !wt;
+  desenharBotaoMudancas();
   desenharCtx();
 }
 
@@ -839,7 +1061,7 @@ function desenharLinha({ rolar = true } = {}) {
           ? el('a', { href: a.url, target: '_blank' }, el('img', { src: a.url, alt: a.nome }))
           : el('a', { class: 'arquivo-chip', href: a.url, target: '_blank', textContent: `${iconeTipo(a.tipo)} ${a.nome}` })));
         frag.append(el('div', { class: 'bloco' },
-          ev.texto ? el('div', { class: 'msg-user' }, el('div', { class: 'balao', textContent: ev.texto })) : null,
+          ev.texto ? el('div', { class: 'msg-user' }, ev.uuid ? botaoVoltar(ev) : null, el('div', { class: 'balao', textContent: ev.texto })) : null,
           mini.length ? el('div', { class: 'miniaturas' }, mini) : null));
         break;
       }
@@ -1085,7 +1307,10 @@ async function enviar() {
     if (!id) {
       const pasta = $('#nova-pasta').value.trim();
       if (!pasta) { toast('Escolha a pasta do projeto.'); $('#nova-pasta').focus(); return; }
-      const { sessao } = await api('POST', '/api/sessoes', { pasta, modelo: $('#nova-modelo').value, modo: $('#nova-modo').value });
+      const worktree = !$('#nova-wt-l').hidden && $('#nova-wt').checked;
+      if (worktree) toast('Criando a worktree…');
+      const { sessao } = await api('POST', '/api/sessoes', { pasta, modelo: $('#nova-modelo').value, modo: $('#nova-modo').value, worktree });
+      if (!$('#nova-wt-l').hidden) localStorage.setItem('ultimoWorktree', worktree ? '1' : '0');
       localStorage.setItem('ultimaPasta', pasta);
       localStorage.setItem('ultimoModelo', $('#nova-modelo').value);
       localStorage.setItem('ultimoModo', $('#nova-modo').value);
@@ -1254,6 +1479,14 @@ function iniciar() {
   $('#btn-parar').onclick = () => api('POST', `/api/sessoes/${estado.atual}/parar`).catch((x) => toast(x.message));
   $('#btn-vigiar').onclick = abrirModalVigia;
   $('#btn-celular').onclick = abrirCelular;
+  $('#btn-mudancas').onclick = abrirGaveta;
+  $('#btn-automerge').onclick = autoMerge;
+  $('#gd-fechar').onclick = fecharGaveta;
+  $('#gd-atualizar').onclick = () => atualizarDiff();
+  $('#gd-enviar').onclick = enviarComentarios;
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#gaveta-diff').hidden && !e.defaultPrevented) fecharGaveta(); });
+  $('#nova-pasta').addEventListener('input', checarWorktree);
+  $('#nova-pasta').addEventListener('change', checarWorktree);
   $('#cel-ativo').onchange = alternarRede;
   $('#cel-novo').onclick = gerarQr;
   $('#cel-ip').onchange = gerarQr;
@@ -1310,6 +1543,7 @@ function iniciar() {
     if (acao !== 'apagar') $('#menu').hidden = true;
     try {
       if (acao === 'arquivar') await api('PATCH', `/api/sessoes/${s.id}`, { arquivada: !s.arquivada });
+      if (acao === 'remover-worktree') { await abrirGaveta(); toast('Confira as mudanças e use "Remover worktree" no rodapé.'); }
       if (acao === 'copiar-pasta') navigator.clipboard.writeText(s.pasta).then(() => toast('Caminho copiado'));
       if (acao === 'apagar' && confirmarApagar(s)) { await api('DELETE', `/api/sessoes/${s.id}`); estado.sessoes.delete(s.id); irInicio(); }
     } catch (x) { toast(x.message); }
