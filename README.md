@@ -76,6 +76,14 @@ Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). 
   da janela configurada; para 75% num modelo de 1M use `783000` (o `/dev-area:setup` oferece). Obs.: a variável
   `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` não teve efeito nos testes; use a janela.
 
+## Outras IAs (Codex e Gemini)
+
+- **🔑 Contas** (pé da lateral): mostra se o Claude, o Codex e o Gemini estão instalados e logados; **Instalar** (npm, global) e **Fazer login** (abre um terminal com o login do próprio CLI: conta ou chave de API). O dev-area nunca guarda chave.
+- **Conversa com outra IA:** em *Nova conversa*, campo **IA**. Cada mensagem roda o CLI (`codex exec` / `gemini -p`) na pasta da conversa e continua a sessão dele; ações e arquivos aparecem na linha do tempo como no Claude. Permissões: "Só planeja" = só leitura; os outros modos deixam editar na pasta. Worktree, diff, preview, quadro e voz funcionam igual. Só no Claude: voltar no tempo, medidor de contexto, subagentes e effort.
+- **Quadro:** "2 versões · Claude × Codex" e "3 versões · Claude × Codex × Gemini" no melhor de N.
+- **Delegar:** o Claude manda tarefas para o Codex ou o Gemini com a skill `delegar` (`plugin/scripts/agente.mjs`).
+- Próximas fases: MCP do dev-area e instruções (perfil, memória, padrões) nos outros CLIs; chat com streaming e permissões via ACP.
+
 ## Voz
 
 - **🎙 Ditado** (ou Alt+V): o texto aparece no compositor enquanto você fala; Enter manda. Usa o reconhecimento de voz do Chrome/Edge (o áudio vai para o serviço de fala do navegador).
@@ -167,7 +175,7 @@ Você não precisa decorar: peça normalmente e o Claude escolhe o padrão. Para
 | `/dev-area:gmud` | montar a GMUD e preencher no Jira pelo Chrome (para antes de enviar) |
 | `/dev-area:responder` | Slack, Teams, WhatsApp Web, Google Chat pelo Chrome, no seu tom |
 | `/dev-area:memoria` / `kickoff` | memória do projeto (arquitetura, decisões, estado atual, roadmap) |
-| `/dev-area:delegar-codex` | mandar tarefa independente para um agente do Codex |
+| `/dev-area:delegar` | mandar tarefa independente para o Codex ou o Gemini (outras contas) |
 | `/dev-area:vigiar` | ficar de olho em PR, CI, comando ou conversa e agir quando acontecer |
 | `/dev-area:tela` | abrir a tela |
 | `/dev-area:adaptar` | ensinar seu jeito a um padrão |

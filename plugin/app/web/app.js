@@ -16,6 +16,8 @@ const el = (tag, attrs = {}, ...filhos) => {
   return e;
 };
 
+const IAS_OPCOES = [['claude', 'Claude'], ['codex', 'Codex'], ['gemini', 'Gemini']];
+const NOME_IA = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
 const MODELOS = [['', 'Modelo padrão'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']];
 const MODOS = [['default', 'Pede permissão'], ['acceptEdits', 'Aceita edições'], ['plan', 'Só planeja'], ['bypassPermissions', 'Liberado (sem perguntar)']];
 const STATUS = { nova: 'nova', trabalhando: 'trabalhando', esperando: 'precisa de você', pronta: 'pronta', parada: 'parada', erro: 'erro', limite: 'esperando o limite' };
@@ -621,6 +623,8 @@ const VERSOES = [
   ['1', '1 versão'],
   ['2', '2 versões · Opus × Sonnet'],
   ['3', '3 versões · Opus × Sonnet × Haiku'],
+  ['2ia', '2 versões · Claude × Codex'],
+  ['3ia', '3 versões · Claude × Codex × Gemini'],
   ['2m', '2 versões · mesmo modelo'],
 ];
 
@@ -722,11 +726,12 @@ function acoesDoCard(t) {
 }
 
 async function iniciarTarefa(t, escolha) {
-  const versoes = escolha === '2m' ? 2 : Number(escolha) || 1;
+  const versoes = escolha === '2m' ? 2 : escolha === '2ia' ? 2 : escolha === '3ia' ? 3 : Number(escolha) || 1;
   const modelos = escolha === '2' ? ['opus', 'sonnet'] : escolha === '3' ? ['opus', 'sonnet', 'haiku'] : [];
+  const ias = escolha === '2ia' ? ['claude', 'codex'] : escolha === '3ia' ? ['claude', 'codex', 'gemini'] : [];
   toast(versoes > 1 ? `Iniciando ${versoes} versões (uma worktree cada)…` : 'Iniciando…');
   try {
-    await api('POST', `/api/tarefas/${t.id}/iniciar`, { versoes, modelos, modo: localStorage.getItem('ultimoModo') || 'acceptEdits' });
+    await api('POST', `/api/tarefas/${t.id}/iniciar`, { versoes, modelos, ias, modo: localStorage.getItem('ultimoModo') || 'acceptEdits' });
     await carregarTerminal();
   } catch (x) { toast(x.message, 6000); }
 }
@@ -1038,6 +1043,10 @@ function desenharCabecalho() {
       el('button', { class: 'mini', textContent: 'Cancelar', title: 'Não continuar sozinho', onclick: () => acaoLimite(s.id, 'cancelar') })) : null);
   if (document.activeElement !== $('#cab-modelo')) opcoes($('#cab-modelo'), MODELOS, s.modelo || '');
   if (document.activeElement !== $('#cab-effort')) opcoes($('#cab-effort'), EFFORTS, s.effort || '');
+  const outra = s.ia && s.ia !== 'claude';
+  $('#cab-modelo').hidden = outra; $('#cab-effort').hidden = outra;
+  document.body.classList.toggle('outra-ia', !!outra);
+  $('#cab-ia').hidden = !outra; $('#cab-ia').textContent = outra ? NOME_IA[s.ia] : '';
   if (document.activeElement !== $('#cab-modo')) opcoes($('#cab-modo'), MODOS, s.modo || 'default');
   $('#btn-parar').hidden = !['trabalhando', 'esperando'].includes(s.status);
   const nv = [...estado.vigias.values()].filter((v) => v.conversa === s.id && v.estado === 'ativo').length;
@@ -1653,7 +1662,8 @@ async function enviar() {
       if (!pasta) { toast('Escolha a pasta do projeto.'); $('#nova-pasta').focus(); return; }
       const worktree = !$('#nova-wt-l').hidden && $('#nova-wt').checked;
       if (worktree) toast('Criando a worktree…');
-      const { sessao } = await api('POST', '/api/sessoes', { pasta, modelo: $('#nova-modelo').value, modo: $('#nova-modo').value, worktree, effort: $('#nova-effort').value });
+      const { sessao } = await api('POST', '/api/sessoes', { pasta, ia: $('#nova-ia').value, modelo: $('#nova-ia').value === 'claude' ? $('#nova-modelo').value : '', modo: $('#nova-modo').value, worktree, effort: $('#nova-ia').value === 'claude' ? $('#nova-effort').value : '' });
+      localStorage.setItem('ultimaIa', $('#nova-ia').value);
       localStorage.setItem('ultimoEffort', $('#nova-effort').value);
       if (!$('#nova-wt-l').hidden) localStorage.setItem('ultimoWorktree', worktree ? '1' : '0');
       localStorage.setItem('ultimaPasta', pasta);
@@ -1750,6 +1760,8 @@ function md(texto) {
 function iniciar() {
   opcoes($('#nova-modelo'), MODELOS, localStorage.getItem('ultimoModelo') || '');
   opcoes($('#nova-effort'), EFFORTS, localStorage.getItem('ultimoEffort') || '');
+  opcoes($('#nova-ia'), IAS_OPCOES, localStorage.getItem('ultimaIa') || 'claude');
+  ajustarNovaIa();
   opcoes($('#nova-modo'), MODOS, localStorage.getItem('ultimoModo') || 'default');
   trocar($('#chips'), ...CHIPS.map(([rot, txt]) => el('button', { textContent: rot, onclick: () => {
     const e = $('#entrada'); e.value = txt; e.focus(); e.setSelectionRange(txt.length, txt.length); ajustarAltura();
@@ -1827,6 +1839,11 @@ function iniciar() {
   $('#btn-parar').onclick = () => api('POST', `/api/sessoes/${estado.atual}/parar`).catch((x) => toast(x.message));
   $('#btn-vigiar').onclick = abrirModalVigia;
   $('#btn-celular').onclick = abrirCelular;
+  $('#btn-contas').onclick = abrirContas;
+  $('#ct-fechar').onclick = () => { $('#modal-contas').hidden = true; };
+  $('#ct-atualizar').onclick = () => desenharContas();
+  $('#modal-contas').addEventListener('mousedown', (e) => { if (e.target === $('#modal-contas')) $('#modal-contas').hidden = true; });
+  $('#nova-ia').onchange = ajustarNovaIa;
   $('#btn-quadro').onclick = irQuadro;
   $('#btn-paleta').onclick = abrirPaleta;
   $('#btn-preview').onclick = alternarPopPreview;
@@ -2052,4 +2069,34 @@ function seletorProjeto({ valor = '', todos = false, aoEscolher }) {
   };
   raiz.append(botao);
   return raiz;
+}
+
+// ---- outras IAs: contas e criação de conversa -------------------------------------------------
+function ajustarNovaIa() {
+  const claude = ($('#nova-ia').value || 'claude') === 'claude';
+  $('#nova-modelo-l').hidden = !claude; $('#nova-effort-l').hidden = !claude;
+}
+async function abrirContas() { $('#modal-contas').hidden = false; await desenharContas(); }
+async function desenharContas() {
+  trocar($('#ct-lista'), el('p', { class: 'sub', textContent: 'Verificando os CLIs…' }));
+  try {
+    const { contas } = await api('GET', '/api/contas');
+    trocar($('#ct-lista'), ...['claude', 'codex', 'gemini'].map((id) => {
+      const c = contas[id];
+      const st = !c.instalado ? ['parada', 'não instalado'] : c.logado ? ['pronta', `conectado${c.como ? ` · ${c.como}` : ''}`] : ['esperando', 'instalado, falta login'];
+      const acoes = [];
+      if (id !== 'claude' && !c.instalado) acoes.push(el('button', { class: 'pequeno', textContent: 'Instalar', onclick: async (e) => {
+        e.target.disabled = true; e.target.textContent = 'Instalando (npm)…';
+        try { await api('POST', `/api/contas/${id}/instalar`); toast(`${c.nome} instalado`); } catch (x) { toast(x.message, 6000); }
+        desenharContas();
+      } }));
+      if (id !== 'claude' && c.instalado) acoes.push(el('button', { class: c.logado ? 'pequeno' : 'primario pequeno', textContent: c.logado ? 'Trocar conta' : 'Fazer login', onclick: async () => {
+        try { await api('POST', `/api/contas/${id}/login`); toast('Abri um terminal com o login. Depois clique em Atualizar.', 6000); } catch (x) { toast(x.message, 5000); }
+      } }));
+      return el('div', { class: 'ct-item' },
+        el('span', { class: `ponto ${st[0]}`, 'aria-hidden': 'true' }),
+        el('div', { class: 'ct-txt' }, el('b', { textContent: c.nome }), el('small', { textContent: `${st[1]}${c.versao ? ` · v${c.versao}` : ''}` })),
+        el('div', { class: 'ct-acoes' }, ...acoes));
+    }));
+  } catch (x) { trocar($('#ct-lista'), el('p', { class: 'sub', textContent: x.message })); }
 }
