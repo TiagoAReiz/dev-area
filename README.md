@@ -78,9 +78,10 @@ Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). 
 
 ## Voz
 
-- **🎙 Ditado** (ou Alt+V): fala e o texto aparece no compositor enquanto você fala; Enter manda. Usa o reconhecimento de voz do Chrome/Edge (o áudio vai para o serviço de fala do navegador).
-- **🔊 Ler respostas:** as respostas do Claude são lidas com a voz pt-BR do sistema (no Windows, Microsoft Maria/Daniel, offline). Código vira "trecho de código na tela". Esc para de falar.
-- **🗣 Conversa por voz:** escuta, manda sozinho depois de ~1,7 s de pausa, responde falando e volta a ouvir. Avisa em voz quando há pergunta ou permissão na tela.
+- **🎙 Ditado** (ou Alt+V): o texto aparece no compositor enquanto você fala; Enter manda. Usa o reconhecimento de voz do Chrome/Edge (o áudio vai para o serviço de fala do navegador).
+- **🗣 Conversa por voz:** escuta, manda sozinho depois de ~1,7 s de pausa e **responde falando enquanto a resposta chega** (frase a frase). O Claude recebe a instrução de responder curto e falado; código, listas e detalhes vão depois de uma linha `---` e ficam só na tela. **Fale por cima para interromper** (use fone se a caixa de som der eco). Avisa em voz quando há pergunta ou permissão na tela.
+- **🔊 Ler respostas:** lê as respostas mesmo fora do modo conversa. Esc para de falar.
+- **Voz natural (Piper, local e offline):** `node <plugin>/app/ferramentas/voz-instalar.mjs` baixa o Piper (GitHub, ~22 MB) e a voz `pt_BR-faber-medium` (Hugging Face, ~63 MB) para `~/.dev-area/voz`. Com ele instalado a tela usa essa voz; sem ele, a voz do sistema (no Windows, Microsoft Maria/Daniel).
 - No celular pela rede local o microfone não funciona (o navegador exige HTTPS fora do localhost).
 
 ## Effort e limite da assinatura
