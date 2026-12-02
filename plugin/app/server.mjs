@@ -15,6 +15,7 @@ import { ErroGit, raizDoRepo } from './git.mjs';
 import { Tarefas, ErroTarefa } from './tarefas.mjs';
 import { Previews, ErroPreview, sugerirComando } from './preview.mjs';
 import { Projetos, workfolderPadrao } from './projetos.mjs';
+import { Voz, NOTA_VOZ } from './voz.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.resolve(AQUI, '..');
@@ -270,6 +271,7 @@ function reposConhecidos() {
   cacheRepos = { t: Date.now(), lista: [...achados] };
   return cacheRepos.lista;
 }
+const voz = new Voz(AREA);
 const projetos = new Projetos({
   // worktrees das conversas ficam de fora: vale o repo principal
   pastasLocais: () => [...sessoes.lista().map((s) => s.worktree?.raiz || s.pasta), ...tarefas.todas().map((t) => t.pasta),
@@ -376,6 +378,14 @@ async function rotear(req, res) {
   if (p === '/api/estado' && req.method === 'GET') {
     return json(res, 200, { local: ehLocal(req.socket.remoteAddress), versao: VERSAO, sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, tarefas: tarefas.todas(), config: sessoes.config(), home: os.homedir() });
   }
+  if (p === '/api/voz' && req.method === 'GET') return json(res, 200, voz.estado());
+  if (p === '/api/voz/falar' && req.method === 'POST') {
+    try {
+      const wav = await voz.falar((await lerJson(req)).texto);
+      res.writeHead(200, { 'content-type': 'audio/wav', 'content-length': wav.length, 'cache-control': 'no-store' });
+      return res.end(wav);
+    } catch (e) { return json(res, 400, { erro: e.message }); }
+  }
   if (p === '/api/projetos' && req.method === 'GET') return json(res, 200, await projetos.listar({ forcar: url.searchParams.has('forcar') }));
   if (p === '/api/projetos/clonar' && req.method === 'POST') {
     try { return json(res, 200, await projetos.clonar((await lerJson(req)).repo)); } catch (e) { return json(res, 400, { erro: e.message }); }
@@ -470,6 +480,7 @@ async function rotear(req, res) {
     if (acao === 'mensagens' && req.method === 'POST') {
       const b = await lerJson(req);
       const { conteudo, anexos } = montarConteudo(s, b.texto, b.anexos);
+      if (b.voz) s.notaPendente = [s.notaPendente, NOTA_VOZ].filter(Boolean).join('\n\n');
       s.enviar({ texto: b.texto, conteudo, anexos });
       return json(res, 200, { ok: true });
     }

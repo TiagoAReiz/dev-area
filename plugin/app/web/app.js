@@ -144,7 +144,7 @@ function conectar() {
     if (ev.k === 'config') { estado.config = ev.config; return; }
     if (ev.k === 'preview') { estado.previews[sid] = { ...(estado.previews[sid] || {}), preview: ev.preview }; if (sid === estado.atual) desenharBotaoPreview(); return; }
     if (sid !== estado.atual) return;
-    if (ev.k === 'delta') { estado.delta = ev.texto; desenharDelta(); return; }
+    if (ev.k === 'delta') { estado.delta = ev.texto; desenharDelta(); voz?.aoDelta(ev.texto); return; }
     if (ev.k === 'texto' || ev.k === 'fim') estado.delta = '';
     if (ev.k === 'fim' || (ev.k === 'aviso' && /Descartei|Voltei|Worktree/.test(ev.texto || ''))) atualizarDiff(sid);
     if (ev.k === 'permissao' || ev.k === 'pergunta') estado.pendentes.add(ev.id);
@@ -1669,7 +1669,7 @@ async function enviar() {
         { 'content-type': a.arquivo.type || 'application/octet-stream', 'x-nome': encodeURIComponent(a.arquivo.name) });
       ids.push(anexo.id);
     }
-    await api('POST', `/api/sessoes/${id}/mensagens`, { texto, anexos: ids });
+    await api('POST', `/api/sessoes/${id}/mensagens`, { texto, anexos: ids, voz: voz?.emConversa() || undefined });
     $('#entrada').value = ''; estado.anexos = []; desenharAnexos(); ajustarAltura();
   } catch (e) {
     toast(e.message, 4000);
@@ -1759,7 +1759,7 @@ function iniciar() {
   $('#agentes-global').onclick = irAgentes;
   $('#filtro').oninput = (e) => { estado.filtro = e.target.value; desenharLista(); };
   $('#btn-enviar').onclick = enviar;
-  voz = criarVoz({ entrada: $('#entrada'), enviar, toast, botaoMic: $('#btn-mic'), botaoConversa: $('#btn-conversa-voz'), botaoLer: $('#btn-ler') });
+  voz = criarVoz({ entrada: $('#entrada'), enviar, toast, api, botaoMic: $('#btn-mic'), botaoConversa: $('#btn-conversa-voz'), botaoLer: $('#btn-ler') });
   $('#entrada').addEventListener('input', ajustarAltura);
   $('#entrada').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); enviar(); }

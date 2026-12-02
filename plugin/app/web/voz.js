@@ -1,36 +1,75 @@
-// Voz na tela: ditado (reconhecimento de fala do navegador) e respostas faladas (vozes do sistema, offline).
-// Modo conversa = escuta → manda sozinho depois de uma pausa → lê a resposta → volta a escutar.
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+// Voz na tela: ditado (reconhecimento de fala do navegador) e respostas faladas.
+// Modo conversa = escuta → manda sozinho depois de uma pausa → fala a resposta enquanto ela chega → volta a escutar.
+// Fala por cima interrompe (barge-in). Voz: Piper local (neural, se instalado) ou as vozes do sistema.
+const SR = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
 const PAUSA_ENVIO_MS = 1700;
+const CORTE_TELA = /^\s*---\s*$/m; // o que vem depois de uma linha "---" fica só na tela
 
-export function criarVoz({ entrada, enviar, toast, botaoMic, botaoConversa, botaoLer }) {
+const normalizar = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9\s]/g, ' ');
+const palavras = (s) => normalizar(s).split(/\s+/).filter((w) => w.length > 1);
+
+export function limparParaFala(md) {
+  return String(md || '')
+    .replace(/```[\s\S]*?```/g, ' (trecho de código na tela) ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, 'link')
+    .replace(/^\s{0,3}(#{1,6}|[-*+]|\d+\.)\s+/gm, '')
+    .replace(/[*_~|>#]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Do texto parcial, a parte nova que já fecha frase (até o último . ! ? … ou quebra de linha), sem entrar em código.
+export function proximoTrecho(texto, desde) {
+  let fim = texto.length;
+  const corte = texto.search(CORTE_TELA);
+  if (corte >= 0) fim = Math.min(fim, corte);
+  const cerca = texto.indexOf('```', desde);
+  if (cerca >= 0) fim = Math.min(fim, cerca);
+  const resto = texto.slice(desde, fim);
+  const m = resto.match(/^[\s\S]*[.!?…:](?=\s)|^[\s\S]*\n/);
+  return m ? { trecho: m[0], ate: desde + m[0].length } : null;
+}
+
+export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa, botaoLer }) {
   const st = {
-    ouvindo: false, querOuvir: false, falando: false, fila: [],
+    ouvindo: false, querOuvir: false, falando: false, fila: [], geracao: 0, tocando: false,
     conversa: localStorage.getItem('vozConversa') === '1',
     ler: localStorage.getItem('vozLer') === '1',
+    interromper: localStorage.getItem('vozInterromper') !== '0',
     rec: null, base: '', final: '', timer: null, voz: null, turnoAcabou: true,
+    falado: 0, piper: false, audio: null,
   };
+  const lendo = () => st.ler || st.conversa;
+  api('GET', '/api/voz').then((r) => { st.piper = !!r.piper; }).catch(() => {});
 
   // ---------------------------------------------------------------- ouvir
-  if (!SR) {
-    for (const b of [botaoMic, botaoConversa]) { b.disabled = true; b.title = 'Este navegador não tem reconhecimento de voz (use Chrome ou Edge)'; }
-  }
-  function ouvir() {
+  if (!SR) for (const b of [botaoMic, botaoConversa]) { b.disabled = true; b.title = 'Este navegador não tem reconhecimento de voz (use Chrome ou Edge)'; }
+
+  function ouvir({ manterFala = false } = {}) {
     if (!SR || st.ouvindo) return;
-    calar();
+    if (!manterFala) calar();
     const rec = new SR();
     rec.lang = 'pt-BR'; rec.continuous = true; rec.interimResults = true;
     st.base = entrada.value ? `${entrada.value.replace(/\s+$/, '')} ` : '';
     st.final = '';
     rec.onresult = (e) => {
-      let parcial = '';
+      let parcial = ''; let novoFinal = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
-        if (r.isFinal) st.final += `${r[0].transcript.trim()} `;
-        else parcial += r[0].transcript;
+        if (r.isFinal) novoFinal += `${r[0].transcript.trim()} `; else parcial += r[0].transcript;
       }
+      // enquanto ela fala: ignora o eco da própria voz; fala de verdade por cima interrompe
+      if (st.falando) {
+        const ouvido = (novoFinal + parcial).trim();
+        if (!st.interromper || ehEco(ouvido) || palavras(ouvido).length < 2) return;
+        calar();
+      }
+      st.final += novoFinal;
       entrada.value = st.base + st.final + parcial;
-      entrada.dispatchEvent(new Event('input')); // ajusta a altura do compositor
+      entrada.dispatchEvent(new Event('input'));
       if (st.conversa) {
         clearTimeout(st.timer);
         st.timer = setTimeout(() => { if ((st.final + parcial).trim()) mandar(); }, PAUSA_ENVIO_MS);
@@ -44,15 +83,18 @@ export function criarVoz({ entrada, enviar, toast, botaoMic, botaoConversa, bota
         : `Voz: ${e.error}`, 6000);
     };
     // o Chrome encerra sozinho depois de um tempo em silêncio: se ainda queremos ouvir, reabre
-    rec.onend = () => { st.ouvindo = false; st.rec = null; desenhar(); if (st.querOuvir) setTimeout(ouvir, 150); };
+    rec.onend = () => { st.ouvindo = false; st.rec = null; desenhar(); if (st.querOuvir) setTimeout(() => ouvir({ manterFala: true }), 150); };
     try { rec.start(); } catch { return; }
     st.rec = rec; st.ouvindo = true; st.querOuvir = true;
     desenhar();
   }
-  function pararDeOuvir() {
-    st.querOuvir = false; clearTimeout(st.timer);
-    st.rec?.stop();
+  function ehEco(ouvido) {
+    const falando = new Set(palavras(st.fila.map((f) => f.texto).join(' ') + ' ' + (st.ultimoFalado || '')));
+    const p = palavras(ouvido);
+    if (!p.length) return true;
+    return p.filter((w) => falando.has(w)).length / p.length >= 0.6;
   }
+  function pararDeOuvir() { st.querOuvir = false; clearTimeout(st.timer); st.rec?.stop(); }
   function mandar() {
     clearTimeout(st.timer);
     pararDeOuvir();
@@ -60,64 +102,104 @@ export function criarVoz({ entrada, enviar, toast, botaoMic, botaoConversa, bota
     if (entrada.value.trim()) enviar();
   }
 
-  // ---------------------------------------------------------------- falar
+  // ---------------------------------------------------------------- falar (fila: Piper local ou voz do sistema)
   function escolherVoz() {
     const vozes = speechSynthesis.getVoices().filter((v) => /^pt[-_]BR/i.test(v.lang));
-    const nota = (v) => (/natural|online|neural/i.test(v.name) ? 4 : 0) + (/francisca|thalita|antonio|maria/i.test(v.name) ? 2 : 0) + (v.localService ? 1 : 0);
+    const nota = (v) => (/natural|neural/i.test(v.name) ? 4 : 0) + (/francisca|thalita|antonio|maria/i.test(v.name) ? 2 : 0) + (v.localService ? 1 : 0);
     st.voz = vozes.sort((a, b) => nota(b) - nota(a))[0] || null;
   }
   if ('speechSynthesis' in window) { escolherVoz(); speechSynthesis.onvoiceschanged = escolherVoz; }
-  else botaoLer.hidden = true;
 
-  function limpar(md) {
-    return String(md || '')
-      .replace(/```[\s\S]*?```/g, ' (trecho de código na tela) ')
-      .replace(/`([^`]+)`/g, '$1')
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(/https?:\/\/\S+/g, 'link')
-      .replace(/^\s{0,3}(#{1,6}|[-*+]|\d+\.)\s+/gm, '')
-      .replace(/[*_~|>#]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
+  const velocidade = () => Number(localStorage.getItem('vozVelocidade') || 1.08);
+  function audioPiper(item) {
+    item.audio ||= fetch('/api/voz/falar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto: item.texto }) })
+      .then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+    return item.audio;
   }
-  function frases(t) {
-    const partes = t.match(/[^.!?…]+[.!?…]*\s*/g) || [t];
-    const out = [];
-    for (const p of partes) {
-      const ult = out[out.length - 1];
-      if (ult && (ult + p).length < 220) out[out.length - 1] = ult + p; else out.push(p);
+  function tocarSistema(texto, g) {
+    return new Promise((ok) => {
+      if (!('speechSynthesis' in window) || g !== st.geracao) return ok();
+      const u = new SpeechSynthesisUtterance(texto);
+      u.lang = 'pt-BR'; if (st.voz) u.voice = st.voz; u.rate = velocidade();
+      u.onend = u.onerror = () => ok();
+      speechSynthesis.speak(u);
+    });
+  }
+  async function tocar(item, g) {
+    if (st.piper) {
+      if (st.fila[1]) audioPiper(st.fila[1]); // já gera a próxima frase enquanto esta toca
+      const blob = await audioPiper(item);
+      if (g !== st.geracao) return;
+      if (blob) {
+        await new Promise((ok) => {
+          const a = new Audio(URL.createObjectURL(blob));
+          a.playbackRate = velocidade();
+          st.audio = a;
+          a.onended = a.onerror = () => { URL.revokeObjectURL(a.src); ok(); };
+          a.play().catch(() => ok());
+        });
+        st.audio = null;
+        return;
+      }
     }
-    return out.map((s) => s.trim()).filter(Boolean);
+    await tocarSistema(item.texto, g);
+  }
+  async function processarFila() {
+    if (st.tocando) return;
+    st.tocando = true;
+    const g = st.geracao;
+    while (st.fila.length && g === st.geracao) {
+      const item = st.fila[0];
+      st.ultimoFalado = item.texto;
+      await tocar(item, g);
+      if (g === st.geracao) st.fila.shift();
+    }
+    st.tocando = false;
+    if (g === st.geracao) aoTerminarFala();
   }
   function falar(md) {
-    if (!('speechSynthesis' in window)) return;
-    for (const f of frases(limpar(md))) {
-      const u = new SpeechSynthesisUtterance(f);
-      u.lang = 'pt-BR'; if (st.voz) u.voice = st.voz; u.rate = Number(localStorage.getItem('vozVelocidade') || 1.08);
-      u.onend = u.onerror = () => { st.fila.shift(); if (!st.fila.length) aoTerminarFala(); };
-      st.fila.push(u);
-      speechSynthesis.speak(u);
+    const t = limparParaFala(md);
+    if (!t) return;
+    st.fila.push({ texto: t });
+    if (!st.falando) {
+      st.falando = true; desenhar();
+      // conversa com interrupção: o microfone fica aberto enquanto ela fala
+      if (st.conversa && st.interromper) ouvir({ manterFala: true });
     }
-    st.falando = st.fila.length > 0; desenhar();
+    processarFila();
   }
   function calar() {
-    if (!('speechSynthesis' in window)) return;
-    st.fila = []; speechSynthesis.cancel(); st.falando = false; desenhar();
+    st.geracao++;
+    st.fila = []; st.tocando = false;
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    if (st.audio) { st.audio.pause(); st.audio = null; }
+    st.falando = false; desenhar();
   }
   function aoTerminarFala() {
     st.falando = false; desenhar();
-    if (st.conversa && st.turnoAcabou) ouvir();
+    if (st.conversa && st.turnoAcabou) ouvir({ manterFala: true });
   }
 
   // ---------------------------------------------------------------- eventos da conversa atual
+  function aoDelta(texto) {
+    if (!lendo()) return;
+    if (texto.length < st.falado) st.falado = 0; // começou outro bloco
+    let p;
+    while ((p = proximoTrecho(texto, st.falado))) { falar(p.trecho); st.falado = p.ate; }
+  }
   function aoEvento(ev) {
-    if (ev.k === 'texto' && (st.ler || st.conversa)) falar(ev.texto);
+    if (ev.k === 'texto') {
+      if (lendo()) {
+        const corte = ev.texto.search(CORTE_TELA);
+        falar(ev.texto.slice(st.falado, corte >= 0 ? corte : undefined));
+      }
+      st.falado = 0;
+    }
     if (ev.k === 'pergunta' && st.conversa) falar('Tenho uma pergunta na tela pra você.');
     if (ev.k === 'permissao' && st.conversa) falar('Preciso da sua permissão na tela.');
     if (ev.k === 'fim') {
-      st.turnoAcabou = true;
-      if (st.conversa && !st.falando && !st.fila.length) ouvir();
+      st.turnoAcabou = true; st.falado = 0;
+      if (st.conversa && !st.falando && !st.fila.length) ouvir({ manterFala: true });
     }
   }
 
@@ -128,8 +210,9 @@ export function criarVoz({ entrada, enviar, toast, botaoMic, botaoConversa, bota
     botaoMic.title = st.ouvindo ? 'Parar de ouvir (Alt+V)' : 'Falar em vez de digitar (Alt+V)';
     botaoConversa.classList.toggle('ativo', st.conversa);
     botaoConversa.setAttribute('aria-pressed', String(st.conversa));
-    botaoLer.classList.toggle('ativo', st.ler || st.conversa);
-    botaoLer.setAttribute('aria-pressed', String(st.ler || st.conversa));
+    botaoConversa.title = st.conversa ? 'Sair da conversa por voz' : 'Conversa por voz: fala, pausa, ela responde falando e volta a ouvir (fale por cima para interromper)';
+    botaoLer.classList.toggle('ativo', lendo());
+    botaoLer.setAttribute('aria-pressed', String(lendo()));
     botaoLer.textContent = st.falando ? '⏹' : '🔊';
     botaoLer.title = st.falando ? 'Parar de falar (Esc)' : st.ler ? 'Não ler as respostas em voz alta' : 'Ler as respostas em voz alta';
   }
@@ -137,14 +220,16 @@ export function criarVoz({ entrada, enviar, toast, botaoMic, botaoConversa, bota
   botaoConversa.onclick = () => {
     st.conversa = !st.conversa;
     localStorage.setItem('vozConversa', st.conversa ? '1' : '0');
-    if (st.conversa) { falar('Pode falar.'); toast('Conversa por voz: fale, faça uma pausa e eu mando. Respondo falando e volto a ouvir.', 5000); st.turnoAcabou = true; if (!('speechSynthesis' in window)) ouvir(); } // ouve quando o 'Pode falar' terminar
-    else { pararDeOuvir(); calar(); }
+    if (st.conversa) {
+      st.turnoAcabou = true;
+      toast('Conversa por voz: fale e faça uma pausa. Ela responde falando; fale por cima para interromper (use fone se der eco).', 6000);
+      falar('Pode falar.'); // este clique libera o áudio no Chrome; quando terminar, começa a ouvir
+    } else { pararDeOuvir(); calar(); }
     desenhar();
   };
   botaoLer.onclick = () => {
     if (st.falando) return calar();
     st.ler = !st.ler; localStorage.setItem('vozLer', st.ler ? '1' : '0'); desenhar();
-    // o Chrome só deixa falar depois de um clique na página: este clique já libera as próximas falas
     if (st.ler) falar('Ok, vou ler as respostas.');
   };
   document.addEventListener('keydown', (e) => {
@@ -152,5 +237,5 @@ export function criarVoz({ entrada, enviar, toast, botaoMic, botaoConversa, bota
     else if (e.key === 'Escape' && st.falando) calar();
   });
   desenhar();
-  return { aoEvento, calar, pararDeOuvir, ouvir, estado: st };
+  return { aoEvento, aoDelta, calar, pararDeOuvir, ouvir, estado: st, emConversa: () => st.conversa };
 }
