@@ -14,7 +14,8 @@
   <aside id="lateral" aria-label="Conversas">
     <div class="marca">
       <span class="logo" aria-hidden="true">›<i></i></span><b>dev-area</b>
-      <button id="btn-nova" class="primario pequeno" title="Nova conversa (Ctrl+K)">+ Nova <kbd>Ctrl K</kbd></button>
+      <button id="btn-nova" class="primario pequeno" title="Nova conversa">+ Nova</button>
+      <button id="btn-paleta" class="fantasma pequeno" title="Buscar e fazer qualquer coisa (Ctrl+K)"><kbd>Ctrl K</kbd></button>
     </div>
     <div class="busca">
       <input id="filtro" type="search" placeholder="Buscar conversas…" autocomplete="off" aria-label="Buscar conversas">
@@ -76,6 +77,8 @@
           <select id="cab-modo" title="Permissões" aria-label="Permissões"></select>
           <button id="btn-mudancas" class="pequeno" hidden title="Ver e revisar o que esta conversa mudou"><span aria-hidden="true">±</span> Mudanças<span id="n-mudancas"></span></button>
           <button id="btn-automerge" class="pequeno" hidden title="Mergeia o PR agora se estiver pronto; senão mergeia sozinho quando aprovarem e o CI passar"><span aria-hidden="true">⇢</span> Auto merge</button>
+          <div class="preview-box"><button id="btn-preview" class="pequeno" title="Subir o servidor de dev desta conversa numa porta própria"><span aria-hidden="true">▶</span> Preview</button>
+            <div id="pop-preview" class="popover pop-preview" role="dialog" aria-label="Preview" hidden></div></div>
           <button id="btn-vigiar" class="pequeno" title="Ficar de olho em algo e agir quando acontecer"><span aria-hidden="true">◎</span> Vigiar<span id="n-vigias"></span></button>
           <button id="btn-parar" class="perigo pequeno" title="Parar (Esc)" hidden>■ Parar <kbd>Esc</kbd></button>
           <button id="btn-menu" class="fantasma pequeno" title="Mais" aria-label="Mais opções" aria-haspopup="menu" aria-expanded="false">⋯</button>
@@ -228,6 +231,13 @@
     <button type="button" id="is-buscar" class="pequeno">Buscar issues abertas</button>
     <div id="is-lista" class="is-lista"></div>
     <div class="botoes"><button type="button" id="is-cancelar">Cancelar</button><button type="button" class="primario" id="is-importar" disabled>Importar</button></div>
+  </div>
+</div>
+<div id="paleta" class="modal paleta" hidden>
+  <div class="paleta-caixa" role="dialog" aria-modal="true" aria-label="Paleta de comandos">
+    <input id="paleta-busca" placeholder="Conversa, tarefa, ação… ou procure no histórico" autocomplete="off" spellcheck="false" aria-controls="paleta-lista">
+    <div id="paleta-lista" class="paleta-lista" role="listbox"></div>
+    <div class="paleta-dica sub"><kbd>↑</kbd><kbd>↓</kbd> navegar · <kbd>Enter</kbd> abrir · <kbd>Esc</kbd> fechar</div>
   </div>
 </div>
 <div id="modal-celular" class="modal" hidden>

@@ -13,6 +13,7 @@ import { execFile } from 'node:child_process';
 import { Rede, ehLocal, ehPrivado, nomeDoAparelho, ipsDaRede } from './rede.mjs';
 import { ErroGit, raizDoRepo } from './git.mjs';
 import { Tarefas, ErroTarefa } from './tarefas.mjs';
+import { Previews, ErroPreview, sugerirComando } from './preview.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.resolve(AQUI, '..');
@@ -75,6 +76,7 @@ sessoes.aoLimite = (info) => { emitir(null, { k: 'limite', info }); publicarUso(
 setInterval(() => { if (clientes.size) publicarUso(false); }, 3 * 60_000).unref();
 
 tarefas = new Tarefas({ arquivo: path.join(APP, 'tarefas.json'), emitir: (ev) => emitir(null, ev) });
+const previews = new Previews({ arquivoConfig: path.join(APP, 'preview.json'), emitir });
 
 // Inicia um card: 1 conversa, ou N versões (melhor de N), cada uma em worktree própria quando o projeto é git.
 async function iniciarTarefa(t, { versoes = 1, modelos = [], modo } = {}) {
@@ -374,6 +376,7 @@ async function rotear(req, res) {
     return json(res, 200, { sessao: s.publica() });
   }
   if (p === '/api/contexto') return json(res, 200, await contexto(url.searchParams.get('pasta')));
+  if (p === '/api/busca') return json(res, 200, { resultados: sessoes.buscar(url.searchParams.get('q') || '') });
   if (p === '/api/tarefas' && req.method === 'GET') return json(res, 200, { tarefas: tarefas.todas() });
   if (p === '/api/tarefas' && req.method === 'POST') { const b = await lerJson(req); return json(res, 200, { tarefa: tarefas.criar({ ...b, pasta: b.pasta && path.resolve(b.pasta.replace(/^~/, os.homedir())) }) }); }
   if (p === '/api/issues') {
@@ -437,6 +440,7 @@ async function rotear(req, res) {
     json(res, 200, { ok: true });
     sessoes.encerrarTodas();
     vigias.encerrar();
+    previews.pararTodos();
     setTimeout(() => process.exit(0), 300);
     return;
   }
@@ -447,7 +451,7 @@ async function rotear(req, res) {
     if (!s) return json(res, 404, { erro: 'sessão não encontrada' });
     const acao = m[2];
     if (!acao && req.method === 'GET') return json(res, 200, { sessao: s.publica(), eventos: s.eventos(), pendentes: [...s.pendentes.keys()] });
-    if (!acao && req.method === 'DELETE') { s.apagar(); return json(res, 200, { ok: true }); }
+    if (!acao && req.method === 'DELETE') { previews.parar(s.meta.id); s.apagar(); return json(res, 200, { ok: true }); }
     if (!acao && req.method === 'PATCH') { await s.configurar(await lerJson(req)); return json(res, 200, { sessao: s.publica() }); }
     if (acao === 'anexos' && req.method === 'POST') return json(res, 200, { anexo: await salvarAnexo(s, req) });
     if (acao === 'mensagens' && req.method === 'POST') {
@@ -462,7 +466,22 @@ async function rotear(req, res) {
     if (acao === 'diff' && req.method === 'GET') return json(res, 200, { diff: await s.diff() });
     if (acao === 'descartar' && req.method === 'POST') { await s.descartar((await lerJson(req)).caminho); return json(res, 200, { diff: await s.diff() }); }
     if (acao === 'voltar' && req.method === 'POST') { const b = await lerJson(req); return json(res, 200, { resultado: await s.voltar(decodeURIComponent(m[3] || ''), { simular: !!b.simular }) }); }
-    if (acao === 'worktree' && req.method === 'DELETE') return json(res, 200, await s.removerWorktree());
+    if (acao === 'worktree' && req.method === 'DELETE') { previews.parar(s.meta.id); return json(res, 200, await s.removerWorktree()); }
+    if (acao === 'preview' && req.method === 'GET') {
+      const raiz = (await raizDoRepo(s.meta.worktree?.raiz || s.meta.pasta)) || s.meta.pasta;
+      return json(res, 200, { preview: previews.estado(s.meta.id), salvo: previews.comandoSalvo(raiz), sugerido: sugerirComando(s.meta.pasta) });
+    }
+    if (acao === 'preview' && req.method === 'POST') {
+      const b = await lerJson(req);
+      const raiz = (await raizDoRepo(s.meta.worktree?.raiz || s.meta.pasta)) || s.meta.pasta;
+      const comando = String(b.comando || previews.comandoSalvo(raiz) || sugerirComando(s.meta.pasta) || '').trim();
+      const est = await previews.iniciar(s.meta.id, { pasta: s.meta.pasta, comando });
+      previews.salvarComando(raiz, comando);
+      s.notaPendente = `(Nota da tela: o preview desta conversa está rodando em ${est.url} (comando: ${comando}). Use essa URL para testar no navegador.)`;
+      s.registrar({ k: 'aviso', texto: `▶ Preview subindo em ${est.url} (${comando.replaceAll('{porta}', String(est.porta))})` });
+      return json(res, 200, { preview: est });
+    }
+    if (acao === 'preview' && req.method === 'DELETE') { previews.parar(s.meta.id); return json(res, 200, { ok: true }); }
     if (acao === 'automerge' && req.method === 'POST') { const b = await lerJson(req); return json(res, 200, await autoMerge(s, b.metodo || 'merge')); }
   }
   return json(res, 404, { erro: 'rota não encontrada' });
@@ -473,7 +492,7 @@ function atender(req, res) {
   const de = req.socket.remoteAddress;
   if (!ehLocal(de) && (!rede.cfg.ativo || !ehPrivado(de))) { res.writeHead(403); return res.end(); }
   rotear(req, res).catch((e) => {
-    const status = e instanceof Erro400 || e instanceof ErroVigia || e instanceof ErroGit || e instanceof ErroTarefa ? 400 : 500;
+    const status = e instanceof Erro400 || e instanceof ErroVigia || e instanceof ErroGit || e instanceof ErroTarefa || e instanceof ErroPreview ? 400 : 500;
     if (status === 500) console.error(e);
     if (!res.headersSent) json(res, status, { erro: e.message });
     else res.end();
@@ -502,4 +521,4 @@ if (rede.cfg.ativo) ligarRede();
 
 servidor.listen(PORTA, '127.0.0.1', () => console.log(`dev-area tela ${VERSAO} em http://127.0.0.1:${PORTA} (pid ${process.pid})`));
 servidor.on('error', (e) => { console.error(e.message); process.exit(1); });
-for (const sinal of ['SIGINT', 'SIGTERM']) process.on(sinal, () => { sessoes.encerrarTodas(); vigias.encerrar(); process.exit(0); });
+for (const sinal of ['SIGINT', 'SIGTERM']) process.on(sinal, () => { sessoes.encerrarTodas(); vigias.encerrar(); previews.pararTodos(); process.exit(0); });

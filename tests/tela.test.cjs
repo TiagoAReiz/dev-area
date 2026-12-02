@@ -118,6 +118,13 @@ test('servidor: acesso, pastas, sessão e anexo', { skip: !temSdk && 'rode npm i
     assert.equal((await mv.json()).tarefa.coluna, 'feito');
     for (const x of [tf, tf2]) assert.equal((await fetch(`${B}/api/tarefas/${x.id}`, { method: 'DELETE', headers: H })).status, 200);
 
+    // busca no histórico: curta demais devolve vazio; preview sem comando é recusado
+    assert.deepEqual((await (await fetch(`${B}/api/busca?q=a`, { headers: H })).json()).resultados, []);
+    const pv = (await (await post('/api/sessoes', { pasta: proj })).json()).sessao;
+    const pvInfo = await (await fetch(`${B}/api/sessoes/${pv.id}/preview`, { headers: H })).json();
+    assert.equal(pvInfo.preview, null);
+    assert.equal((await post(`/api/sessoes/${pv.id}/preview`, { comando: '' })).status, 400, 'preview sem comando');
+
     // rede local: começa desligada e não pareia desligada
     const rede = await (await fetch(`${B}/api/rede`, { headers: H })).json();
     assert.equal(rede.rede.ativo, false);
