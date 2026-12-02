@@ -59,6 +59,20 @@ test('servidor: acesso, pastas, sessão e anexo', { skip: !temSdk && 'rode npm i
     assert.ok(!an.anexo.nome.includes('/'), 'nome do anexo sanitizado');
     assert.equal(await (await fetch(`${B}${an.anexo.url}`, { headers: H })).text(), 'oi');
 
+    // effort: criar com effort, trocar e recusar valor inválido
+    const ef = (await (await fetch(`${B}/api/sessoes`, { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ pasta: proj, effort: 'low' }) })).json()).sessao;
+    assert.equal(ef.effort, 'low');
+    const efPatch = (b) => fetch(`${B}/api/sessoes/${ef.id}`, { method: 'PATCH', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify(b) });
+    assert.equal((await (await efPatch({ effort: 'xhigh' })).json()).sessao.effort, 'xhigh');
+    assert.equal((await efPatch({ effort: 'turbo' })).status, 400, 'effort inválido');
+    // limite: só aceita retomar/cancelar quando a conversa está esperando o limite
+    assert.equal((await fetch(`${B}/api/sessoes/${ef.id}/limite`, { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ acao: 'agora' }) })).status, 400);
+    // config de compactação: padrão 75%, limita a faixa e aceita desligar
+    assert.equal((await (await fetch(`${B}/api/config`, { headers: H })).json()).config.compactarEm, 75);
+    const cfg = (b) => fetch(`${B}/api/config`, { method: 'PATCH', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify(b) }).then((r) => r.json());
+    assert.equal((await cfg({ compactarEm: 120 })).config.compactarEm, 95);
+    assert.equal((await cfg({ compactarEm: 0 })).config.compactarEm, 0);
+
     const p = await fetch(`${B}/api/sessoes/${sessao.id}`, { method: 'PATCH', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ titulo: 'Teste', arquivada: true }) });
     assert.equal((await p.json()).sessao.arquivada, true);
 
@@ -138,4 +152,33 @@ test('servidor: acesso, pastas, sessão e anexo', { skip: !temSdk && 'rode npm i
   } finally {
     srv.kill();
   }
+});
+
+test('limite da assinatura: espera o reset, sobrevive a reinício e cancela', { skip: !temSdk && 'rode npm install em plugin/app' }, async () => {
+  const { Sessoes } = await import('../plugin/app/sessoes.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lim-'));
+  const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'proj-'));
+  const g = new Sessoes({ dir, pluginDir: path.join(__dirname, '..', 'plugin'), emitir: () => {} });
+  const s = await g.criar({ pasta: proj });
+  const reset = Math.floor(Date.now() / 1000) + 3600;
+  s.limiteInfo = { status: 'rejected', resetsAt: reset };
+  s.aguardarLimite();
+  assert.equal(s.meta.status, 'limite');
+  assert.ok(s.meta.retomarEm > reset * 1000 && s.meta.retomarEm < reset * 1000 + 5 * 60 * 1000);
+  assert.equal(s.publica().retomarEm, s.meta.retomarEm);
+  clearTimeout(s.timerLimite);
+  // reinício do servidor: continua esperando e reagenda
+  const g2 = new Sessoes({ dir, pluginDir: path.join(__dirname, '..', 'plugin'), emitir: () => {} });
+  const s2 = g2.pegar(s.meta.id);
+  assert.equal(s2.meta.status, 'limite');
+  assert.ok(s2.timerLimite, 'reagendou a retomada');
+  s2.cancelarRetomada();
+  assert.equal(s2.meta.status, 'pronta');
+  assert.equal(s2.publica().retomarEm, null);
+  // sem horário de reset: tenta de novo em ~15 min
+  s2.limiteInfo = null;
+  s2.aguardarLimite();
+  const falta = s2.meta.retomarEm - Date.now();
+  assert.ok(falta > 14 * 60 * 1000 && falta <= 15 * 60 * 1000);
+  s2.cancelarRetomada();
 });

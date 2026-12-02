@@ -51,6 +51,7 @@
             <datalist id="pastas"></datalist>
           </label>
           <label><span>Modelo</span><select id="nova-modelo"></select></label>
+          <label><span>Effort</span><select id="nova-effort"></select></label>
           <label><span>Permissões</span><select id="nova-modo"></select></label>
         </div>
         <label class="check nova-wt" id="nova-wt-l" hidden><input type="checkbox" id="nova-wt">
@@ -74,6 +75,7 @@
             <div id="pop-ctx" class="popover pop-ctx" role="dialog" aria-label="Contexto da conversa" hidden></div>
           </div>
           <select id="cab-modelo" title="Modelo" aria-label="Modelo"></select>
+          <select id="cab-effort" title="Effort: quanto o modelo pensa (vale a partir da próxima resposta)" aria-label="Effort"></select>
           <select id="cab-modo" title="Permissões" aria-label="Permissões"></select>
           <button id="btn-mudancas" class="pequeno" hidden title="Ver e revisar o que esta conversa mudou"><span aria-hidden="true">±</span> Mudanças<span id="n-mudancas"></span></button>
           <button id="btn-automerge" class="pequeno" hidden title="Mergeia o PR agora se estiver pronto; senão mergeia sozinho quando aprovarem e o CI passar"><span aria-hidden="true">⇢</span> Auto merge</button>

@@ -44,5 +44,10 @@ saida="$(node "$raiz/tests/hooks-ler-logs.cjs" "$DEV_AREA_HOME/sessoes" 2>&1)"
 mkdir -p "$DEV_AREA_HOME/dados/perfil" && echo "REGRA-DO-PERFIL" > "$DEV_AREA_HOME/dados/perfil/geral.md"
 echo '{"session_id":"p1"}' | bash "$H/inicio.sh" | grep -q REGRA-DO-PERFIL && ok "injeta perfil geral" || nok "injeta perfil geral"
 
+# Depois de compactar (source=compact), reinjeta o ponto de retomada da sessão; no início normal, não
+mkdir -p "$DEV_AREA_HOME/retomada" && echo "PONTO-DE-RETOMADA-X" > "$DEV_AREA_HOME/retomada/p1.md"
+echo '{"session_id":"p1","source":"compact"}' | bash "$H/inicio.sh" | grep -q PONTO-DE-RETOMADA-X && ok "reinjeta retomada após compactar" || nok "reinjeta retomada após compactar"
+echo '{"session_id":"p1","source":"startup"}' | bash "$H/inicio.sh" | grep -q PONTO-DE-RETOMADA-X && nok "não injeta no início normal" || ok "não injeta no início normal"
+
 rm -rf "$DEV_AREA_HOME"
 [ "$falhas" -eq 0 ] && echo "tudo ok" || { echo "$falhas falha(s)"; exit 1; }
