@@ -7,6 +7,24 @@
 <title>dev-area</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%235b5bd6'/><path d='M9 11l6 5-6 5' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/><rect x='17' y='20' width='7' height='3' rx='1.5' fill='%23f5b84b'/></svg>">
 <link rel="stylesheet" href="/estilo.css">
+<link rel="stylesheet" href="/tema-neon.css">
+<script>
+  // tema antes de pintar (sem piscar o clássico); abertura neon 1x por aba
+  (function () {
+    var t = localStorage.getItem('devarea-tema') || 'neon';
+    document.documentElement.dataset.tema = t;
+    if (t === 'neon' && !sessionStorage.getItem('devarea-abertura') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      sessionStorage.setItem('devarea-abertura', '1');
+      document.addEventListener('DOMContentLoaded', function () {
+        var a = document.createElement('div');
+        a.className = 'neon-abertura'; a.setAttribute('aria-hidden', 'true');
+        a.innerHTML = '<span class="sol"></span><b>dev·area</b>';
+        document.body.appendChild(a);
+        setTimeout(function () { a.remove(); }, 2100);
+      });
+    }
+  })();
+</script>
 </head>
 <body>
 <a class="pular" href="#entrada">Pular para o compositor</a>
@@ -15,6 +33,7 @@
     <div class="marca">
       <span class="logo" aria-hidden="true">›<i></i></span><b>dev-area</b>
       <button id="btn-nova" class="primario pequeno" title="Nova conversa">+ Nova</button>
+      <button id="btn-tema" class="fantasma pequeno" title="Trocar tema (neon / clássico)" aria-label="Trocar tema">◐</button>
       <button id="btn-paleta" class="fantasma pequeno" title="Buscar e fazer qualquer coisa (Ctrl+K)"><kbd>Ctrl K</kbd></button>
     </div>
     <div class="busca">

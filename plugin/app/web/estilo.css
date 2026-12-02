@@ -594,3 +594,5 @@ h2 { font-size: 22px; letter-spacing: -.02em; margin: 0 0 4px; }
 .ponto.limite { background: var(--ambar-vivo); border-radius: 50%; opacity: .75; animation: chama 3s ease-in-out infinite; }
 .cab-limite { display: inline-flex; align-items: center; gap: 6px; color: var(--ambar-vivo); }
 .cab-limite button.mini { font-size: 11px; padding: 2px 8px; }
+.marca button + button { margin-left: 0; }
+.marca b { white-space: nowrap; }
