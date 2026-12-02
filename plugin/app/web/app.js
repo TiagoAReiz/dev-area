@@ -638,7 +638,9 @@ function contarQuadro() {
 
 function desenharQuadro() {
   contarQuadro();
-  const todas = [...estado.tarefas.values()].sort((a, b) => (a.ordem ?? a.criada) - (b.ordem ?? b.criada));
+  montarSeletorQuadro();
+  const filtro = localStorage.getItem('projetoQuadro') || '';
+  const todas = [...estado.tarefas.values()].filter((t) => !filtro || mesmaPasta(t.pasta, filtro)).sort((a, b) => (a.ordem ?? a.criada) - (b.ordem ?? b.criada));
   const cols = COLUNAS_QUADRO.map(([id, nome]) => {
     const cards = todas.filter((t) => t.coluna === id);
     const col = el('section', { class: `qd-col qd-${id}`, 'aria-label': nome },
@@ -729,7 +731,9 @@ async function iniciarTarefa(t, escolha) {
 // nova tarefa
 function abrirNovaTarefa() {
   $('#tf-titulo').value = ''; $('#tf-desc').value = '';
-  $('#tf-pasta').value = localStorage.getItem('ultimaPasta') || '';
+  const pastaTf = localStorage.getItem('projetoQuadro') || localStorage.getItem('ultimaPasta') || '';
+  $('#tf-pasta').value = pastaTf;
+  trocar($('#tf-projeto'), seletorProjeto({ valor: pastaTf, aoEscolher: (p) => { $('#tf-pasta').value = p.pasta; } }));
   opcoes($('#tf-modelo'), MODELOS, localStorage.getItem('ultimoModelo') || '');
   $('#modal-tarefa').hidden = false;
   $('#tf-titulo').focus();
@@ -748,7 +752,9 @@ async function criarTarefa(iniciar) {
 
 // importar issues
 async function abrirIssues() {
-  $('#is-pasta').value = localStorage.getItem('ultimaPasta') || '';
+  const pastaIs = localStorage.getItem('projetoQuadro') || localStorage.getItem('ultimaPasta') || '';
+  $('#is-pasta').value = pastaIs;
+  trocar($('#is-projeto'), seletorProjeto({ valor: pastaIs, aoEscolher: (p) => { $('#is-pasta').value = p.pasta; localStorage.setItem('ultimaPasta', p.pasta); buscarIssues(); } }));
   trocar($('#is-lista'));
   $('#is-importar').disabled = true;
   $('#modal-issues').hidden = false;
@@ -1950,3 +1956,96 @@ $('#btn-tema')?.addEventListener('click', () => {
   localStorage.setItem('devarea-tema', novo);
   toast(novo === 'neon' ? 'Tema neon ligado' : 'Tema clássico');
 });
+
+// ---- seletor de projeto: repos do GitHub (gh) + o que já está no computador -------------------
+const proj = { lista: null, carregando: null, gh: null };
+const mesmaPasta = (a, b) => String(a || '').replace(/[\\/]+$/, '').toLowerCase() === String(b || '').replace(/[\\/]+$/, '').toLowerCase();
+async function carregarProjetos(forcar) {
+  if (proj.lista && !forcar) return proj.lista;
+  if (!proj.carregando || forcar) {
+    proj.carregando = api('GET', `/api/projetos${forcar ? '?forcar=1' : ''}`).then((r) => { proj.lista = r.projetos; proj.gh = r.gh; return r.projetos; })
+      .finally(() => { proj.carregando = null; });
+  }
+  return proj.carregando;
+}
+function nomeDoProjeto(pasta) {
+  const p = (proj.lista || []).find((x) => x.pasta && mesmaPasta(x.pasta, pasta));
+  return p ? (p.repo || p.nome) : nomePasta(pasta);
+}
+function montarSeletorQuadro() {
+  const box = $('#qd-projeto');
+  if (!box || box.dataset.montado) return;
+  box.dataset.montado = '1';
+  trocar(box, seletorProjeto({ valor: localStorage.getItem('projetoQuadro') || '', todos: true, aoEscolher: (p) => {
+    if (p.pasta) localStorage.setItem('projetoQuadro', p.pasta); else localStorage.removeItem('projetoQuadro');
+    desenharQuadro();
+  } }));
+}
+function seletorProjeto({ valor = '', todos = false, aoEscolher }) {
+  const raiz = el('div', { class: 'proj-sel' });
+  const botao = el('button', { type: 'button', class: 'proj-botao', 'aria-haspopup': 'listbox', 'aria-expanded': 'false' });
+  const rotulo = () => trocar(botao, el('span', { class: 'proj-ic', 'aria-hidden': 'true', textContent: valor ? '◆' : '▦' }),
+    el('span', { class: 'proj-nome', textContent: valor ? nomeDoProjeto(valor) : todos ? 'Todos os projetos' : 'Escolher projeto…' }),
+    el('span', { class: 'proj-seta', 'aria-hidden': 'true', textContent: '▾' }));
+  rotulo();
+  if (valor && !proj.lista) carregarProjetos().then(rotulo).catch(() => {});
+  let pop = null;
+  const fora = (e) => { if (!raiz.contains(e.target)) fechar(); };
+  const fechar = () => { pop?.remove(); pop = null; botao.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', fora); };
+  const escolher = async (p) => {
+    if (p.todos) { valor = ''; fechar(); rotulo(); return aoEscolher({ pasta: '' }); }
+    if (!p.pasta) {
+      trocar(pop.querySelector('.proj-lista'), el('p', { class: 'sub proj-msg', textContent: `Clonando ${p.repo} com o gh…` }));
+      try {
+        const r = await api('POST', '/api/projetos/clonar', { repo: p.repo });
+        p = { ...p, pasta: r.pasta, local: true };
+        toast(r.clonado ? `Clonado em ${r.pasta}` : `Já estava em ${r.pasta}`);
+        carregarProjetos(true).then(rotulo).catch(() => {});
+      } catch (x) { toast(x.message, 6000); fechar(); return; }
+    }
+    valor = p.pasta; fechar(); rotulo(); aoEscolher(p);
+  };
+  botao.onclick = async () => {
+    if (pop) return fechar();
+    botao.setAttribute('aria-expanded', 'true');
+    const busca = el('input', { type: 'search', class: 'proj-busca', placeholder: 'Buscar repo ou colar caminho…', 'aria-label': 'Buscar projeto', autocomplete: 'off' });
+    const lista = el('div', { class: 'proj-lista', role: 'listbox' }, el('p', { class: 'sub proj-msg', textContent: 'Carregando repos do GitHub…' }));
+    let itens = []; let sel = 0;
+    const marcar = () => lista.querySelectorAll('.proj-item').forEach((b, i) => { b.classList.toggle('sel', i === sel); b.setAttribute('aria-selected', String(i === sel)); });
+    const desenhar = () => {
+      const bruto = busca.value.trim();
+      const q = bruto.toLowerCase();
+      itens = (proj.lista || []).filter((p) => !q || `${p.repo || ''} ${p.nome} ${p.pasta || ''} ${p.descricao || ''}`.toLowerCase().includes(q)).slice(0, 60);
+      if (/^([a-z]:[\\/]|[\\/]|~)/i.test(bruto)) itens.unshift({ nome: bruto, pasta: bruto, local: true, caminho: true });
+      if (todos && !q) itens.unshift({ todos: true, local: true });
+      sel = Math.min(sel, Math.max(0, itens.length - 1));
+      const aviso = proj.gh && !proj.gh.ok ? el('p', { class: 'sub proj-msg', textContent: `${proj.gh.erro} · mostrando só o que está no computador` }) : null;
+      if (!itens.length) return trocar(lista, aviso || el('p', { class: 'sub proj-msg', textContent: 'Nada encontrado.' }));
+      trocar(lista, aviso, ...itens.map((p, i) => el('button', { type: 'button', role: 'option', class: `proj-item${i === sel ? ' sel' : ''}${p.local ? ' local' : ' nuvem'}`,
+        'aria-selected': String(i === sel), onmouseenter: () => { sel = i; marcar(); }, onclick: () => escolher(p) },
+      el('span', { class: 'proj-ic', 'aria-hidden': 'true', textContent: p.todos ? '▦' : p.caminho ? '📁' : p.local ? '●' : '☁' }),
+      el('span', { class: 'proj-txt' },
+        el('b', { textContent: p.todos ? 'Todos os projetos' : p.caminho ? `Usar a pasta ${p.pasta}` : (p.repo || p.nome) }),
+        el('small', { textContent: p.todos ? 'sem filtro' : p.caminho ? '' : [p.pasta || 'no GitHub · clona ao escolher', p.descricao].filter(Boolean).join(' · ') })),
+      p.privado ? el('span', { class: 'proj-tag', textContent: 'privado' }) : null)));
+    };
+    const rodape = el('div', { class: 'proj-rodape' }, el('span', { class: 'sub', textContent: '● no computador · ☁ só no GitHub' }),
+      el('button', { type: 'button', class: 'fantasma pequeno', textContent: '↻ Atualizar', onclick: async () => { await carregarProjetos(true).catch(() => {}); if (pop) desenhar(); } }));
+    pop = el('div', { class: 'proj-pop popover' }, busca, lista, rodape);
+    raiz.append(pop);
+    document.addEventListener('mousedown', fora);
+    busca.focus();
+    busca.oninput = () => { sel = 0; desenhar(); };
+    busca.onkeydown = (e) => {
+      const mover = (d) => { e.preventDefault(); sel = Math.max(0, Math.min(sel + d, itens.length - 1)); marcar(); lista.querySelectorAll('.proj-item')[sel]?.scrollIntoView({ block: 'nearest' }); };
+      if (e.key === 'ArrowDown') mover(1);
+      else if (e.key === 'ArrowUp') mover(-1);
+      else if (e.key === 'Enter') { e.preventDefault(); if (itens[sel]) escolher(itens[sel]); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar(); botao.focus(); }
+    };
+    if (proj.lista) desenhar();
+    try { await carregarProjetos(); if (pop) desenhar(); } catch (x) { trocar(lista, el('p', { class: 'sub proj-msg', textContent: x.message })); }
+  };
+  raiz.append(botao);
+  return raiz;
+}
