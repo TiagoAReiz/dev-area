@@ -20,7 +20,11 @@ if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
   } >> "$CLAUDE_ENV_FILE" 2>/dev/null || true
 fi
 
-cat 2>/dev/null | bash "$raiz/hooks/evento.sh" inicio >/dev/null 2>&1 || true
+entrada="$(cat 2>/dev/null || true)"
+printf '%s' "$entrada" | bash "$raiz/hooks/evento.sh" inicio >/dev/null 2>&1 || true
+# voltou de uma compactação? (o hook PreCompact salvou o ponto de retomada desta sessão)
+origem="$(printf '%s' "$entrada" | grep -oE '"source"[[:space:]]*:[[:space:]]*"[a-z]+"' | head -n 1 | sed -E 's/.*"([a-z]+)"$/\1/')"
+sid="$(printf '%s' "$entrada" | grep -oE '"session_id"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 | sed -E 's/.*"([^"]+)"$/\1/' | tr -cd 'A-Za-z0-9_-')"
 
 cat <<EOF
 [dev-area] ativo. Plugin: $raiz_n | Seus dados (perfil + memória dos projetos): $dados_n
@@ -34,5 +38,10 @@ if [ -f "$dados/perfil/geral.md" ]; then
   cat "$dados/perfil/geral.md"
 else
   printf '\nPerfil ainda não configurado. Na primeira oportunidade (uma vez só), sugira rodar /dev-area:setup.\n'
+fi
+
+if [ "$origem" = "compact" ] && [ -n "$sid" ] && [ -f "$AREA/retomada/$sid.md" ]; then
+  printf '\n--- A conversa acabou de ser compactada. Ponto de retomada salvo logo antes: ---\n'
+  cat "$AREA/retomada/$sid.md"
 fi
 exit 0

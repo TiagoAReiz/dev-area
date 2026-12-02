@@ -16,7 +16,7 @@ const el = (tag, attrs = {}, ...filhos) => {
 
 const MODELOS = [['', 'Modelo padrão'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']];
 const MODOS = [['default', 'Pede permissão'], ['acceptEdits', 'Aceita edições'], ['plan', 'Só planeja'], ['bypassPermissions', 'Liberado (sem perguntar)']];
-const STATUS = { nova: 'nova', trabalhando: 'trabalhando', esperando: 'precisa de você', pronta: 'pronta', parada: 'parada', erro: 'erro' };
+const STATUS = { nova: 'nova', trabalhando: 'trabalhando', esperando: 'precisa de você', pronta: 'pronta', parada: 'parada', erro: 'erro', limite: 'esperando o limite' };
 const STATUS_AG = { rodando: 'rodando', pausado: 'pausado', concluido: 'concluído', falhou: 'falhou', parado: 'parado', interrompido: 'interrompido' };
 const CHIPS = [
   ['Implementar', 'Implementa '],
@@ -30,6 +30,7 @@ const CHIPS = [
   ['Vídeo / link', 'Assiste e me explica o passo a passo: '],
   ['Ficar de olho', 'Fica de olho em '],
 ];
+const EFFORTS = [['', 'Effort padrão'], ['low', 'Effort low'], ['medium', 'Effort medium'], ['high', 'Effort high'], ['xhigh', 'Effort xhigh'], ['max', 'Effort max']];
 const QUANDO = {
   aprovado: 'for aprovado', 'ci-verde': 'o CI passar', 'ci-falhou': 'o CI falhar', 'ci-terminou': 'o CI terminar (qualquer resultado)',
   comentario: 'tiver comentário/review novo', mergeado: 'for mergeado', fechado: 'for fechado ou mergeado', mudou: 'qualquer coisa mudar',
@@ -138,6 +139,7 @@ function conectar() {
     if (ev.k === 'apagada') { estado.sessoes.delete(sid); if (estado.atual === sid) irInicio(); desenharLista(); return; }
     if (ev.k === 'vigia') { aoMudarVigia(ev); return; }
     if (ev.k === 'tarefa') { aoMudarTarefa(ev); return; }
+    if (ev.k === 'config') { estado.config = ev.config; return; }
     if (ev.k === 'preview') { estado.previews[sid] = { ...(estado.previews[sid] || {}), preview: ev.preview }; if (sid === estado.atual) desenharBotaoPreview(); return; }
     if (sid !== estado.atual) return;
     if (ev.k === 'delta') { estado.delta = ev.texto; desenharDelta(); return; }
@@ -161,6 +163,7 @@ async function carregarEstado() {
   estado.terminal = j.terminal;
   estado.vigias = new Map((j.vigias || []).map((v) => [v.id, v]));
   estado.tarefas = new Map((j.tarefas || []).map((x) => [x.id, x]));
+  estado.config = j.config || { compactarEm: 75 };
   contarQuadro();
   estado.tiposVigia = j.tiposVigia || {};
   desenharLista(); desenharRecentes(); atualizarTitulo();
@@ -202,21 +205,26 @@ function atualizarMeta(meta) {
   }
   atualizarTitulo();
 }
+async function acaoLimite(id, acao) {
+  try { await api('POST', `/api/sessoes/${id}/limite`, { acao }); } catch (e) { toast(e.message); }
+}
 function atualizarTitulo() {
   const n = [...estado.sessoes.values()].filter((s) => s.status === 'esperando').length;
   document.title = n ? `(${n}) dev-area` : 'dev-area';
 }
 function avisarMudanca(meta) {
-  if (!['esperando', 'pronta', 'erro'].includes(meta.status)) return;
+  if (!['esperando', 'pronta', 'erro', 'limite'].includes(meta.status)) return;
   if (!document.hidden && meta.id === estado.atual) return;
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const n = new Notification(meta.titulo || 'dev-area', {
     body: meta.status === 'esperando' ? 'Precisa de você (permissão ou pergunta)' : meta.status === 'erro' ? 'Parou com erro'
+      : meta.status === 'limite' ? `Limite da assinatura: continua sozinha às ${horaCurta(meta.retomarEm)}`
       : meta.agentesAtivos ? `Respondeu; ${meta.agentesAtivos} agente(s) seguem rodando` : 'Terminou',
     tag: meta.id,
   });
   n.onclick = () => { window.focus(); abrirSessao(meta.id); n.close(); };
 }
+function horaCurta(ms) { return ms ? new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '?'; }
 function pedirNotificacao() {
   if (estado.notifPedida || !('Notification' in window) || Notification.permission !== 'default') return;
   estado.notifPedida = true;
@@ -1015,9 +1023,13 @@ function desenharCabecalho() {
   const st = $('#cab-status');
   st.className = s.status;
   trocar(st, el('span', { class: `ponto ${s.status}`, 'aria-hidden': 'true' }), STATUS[s.status] || s.status,
-    ag ? el('span', { class: 'ag-tag', style: 'color:var(--ciano)', textContent: `· ${ag} agente${ag > 1 ? 's' : ''} rodando` }) : null);
+    ag ? el('span', { class: 'ag-tag', style: 'color:var(--ciano)', textContent: `· ${ag} agente${ag > 1 ? 's' : ''} rodando` }) : null,
+    s.status === 'limite' ? el('span', { class: 'cab-limite' }, ` · volta às ${horaCurta(s.retomarEm)} `,
+      el('button', { class: 'mini', textContent: 'Retomar agora', title: 'Tenta continuar já (se o limite ainda não voltou, volta a esperar)', onclick: () => acaoLimite(s.id, 'agora') }),
+      el('button', { class: 'mini', textContent: 'Cancelar', title: 'Não continuar sozinho', onclick: () => acaoLimite(s.id, 'cancelar') })) : null);
   $('#cab-custo').textContent = s.custo ? `US$ ${s.custo.toFixed(2)}` : '';
   if (document.activeElement !== $('#cab-modelo')) opcoes($('#cab-modelo'), MODELOS, s.modelo || '');
+  if (document.activeElement !== $('#cab-effort')) opcoes($('#cab-effort'), EFFORTS, s.effort || '');
   if (document.activeElement !== $('#cab-modo')) opcoes($('#cab-modo'), MODOS, s.modo || 'default');
   $('#btn-parar').hidden = !['trabalhando', 'esperando'].includes(s.status);
   const nv = [...estado.vigias.values()].filter((v) => v.conversa === s.id && v.estado === 'ativo').length;
@@ -1078,7 +1090,25 @@ function desenharPopCtx() {
         el('span', { class: 'mono', textContent: tokens(c.livre) }), el('span', { class: 'mono', textContent: pctDe(c.livre) })) : null),
     nv ? el('div', { class: `ctx-alerta ${nv}`, textContent: nv === 'n90'
       ? '! Acima de 90%: a conversa vai ser compactada a qualquer momento. Para um assunto novo, comece outra conversa.'
-      : '▲ Passou de 70%: perto de compactar. Detalhes antigos podem ser resumidos.' }) : null);
+      : '▲ Passou de 70%: perto de compactar. Detalhes antigos podem ser resumidos.' }) : null,
+    controleCompactacao());
+}
+
+// Compactação controlada: limite global (padrão 75%), compactar agora, e o que acontece na compactação.
+function controleCompactacao() {
+  const limite = estado.config?.compactarEm ?? 75;
+  const sel = el('select', { class: 'pequeno', 'aria-label': 'Compactar sozinho em', onchange: async (e) => {
+    const r = await api('PATCH', '/api/config', { compactarEm: Number(e.target.value) }).catch((x) => { toast(x.message); return null; });
+    if (r) { estado.config = r.config; toast(r.config.compactarEm ? `Compacta sozinho em ${r.config.compactarEm}%` : 'Compactação automática da tela desligada'); }
+  } });
+  opcoes(sel, [['60', '60%'], ['70', '70%'], ['75', '75%'], ['80', '80%'], ['90', '90%'], ['0', 'desligado (só o Claude Code)']], String(limite));
+  const s = estado.sessoes.get(estado.atual);
+  const ocupado = ['trabalhando', 'esperando'].includes(s?.status);
+  return el('div', { class: 'ctx-compactar' },
+    el('div', { class: 'linha' }, el('span', { textContent: 'Compactar sozinho em' }), sel),
+    el('button', { class: 'pequeno', textContent: '🗜 Compactar agora', disabled: ocupado, title: ocupado ? 'Espere a resposta terminar' : 'Resume a conversa agora e segue de onde parou',
+      onclick: async () => { await api('POST', `/api/sessoes/${estado.atual}/compactar`).catch((x) => toast(x.message)); $('#pop-ctx').hidden = true; } }),
+    el('p', { class: 'sub', textContent: 'Compacta entre uma resposta e outra (nunca no meio), espera agentes em segundo plano terminarem, e salva um ponto de retomada antes: pedido, plano, arquivos, git e próximo passo voltam pro Claude logo depois.' }));
 }
 async function atualizarCtx() {
   const id = estado.atual;
@@ -1339,6 +1369,14 @@ function desenharLinha({ rolar = true } = {}) {
 
   estado.eventos.forEach((ev) => {
     switch (ev.k) {
+      case 'compactou':
+        fecharGrupo();
+        frag.append(el('div', { class: 'bloco' }, el('div', { class: 'evento-compactou' },
+          el('span', { 'aria-hidden': 'true', textContent: '🗜 ' }), el('b', { textContent: 'Conversa compactada' }),
+          ev.antes ? ` · ${tokens(ev.antes)} → ${tokens(ev.depois || 0)} tokens` : '',
+          ev.trigger === 'auto' ? ' · automática do Claude Code' : '',
+          el('span', { class: 'sub', textContent: ' · o ponto de retomada foi reinjetado; o Claude continua de onde parou' }))));
+        break;
       case 'vigia':
         fecharGrupo();
         frag.append(el('div', { class: 'bloco' }, el('div', { class: 'evento-vigia' },
@@ -1347,6 +1385,10 @@ function desenharLinha({ rolar = true } = {}) {
         break;
       case 'user': {
         fecharGrupo();
+        if (ev.origem === 'limite') {
+          frag.append(el('div', { class: 'bloco' }, el('div', { class: 'msg-vigia' }, el('span', { class: 'selo', textContent: '⏳ Retomada automática' }), 'O limite da assinatura voltou: continuando de onde parou.')));
+          break;
+        }
         if (ev.origem === 'vigia') {
           frag.append(el('div', { class: 'bloco' }, el('div', { class: 'msg-vigia' }, el('span', { class: 'selo', textContent: '◎ Mensagem do vigia' }), ev.texto)));
           break;
@@ -1603,7 +1645,8 @@ async function enviar() {
       if (!pasta) { toast('Escolha a pasta do projeto.'); $('#nova-pasta').focus(); return; }
       const worktree = !$('#nova-wt-l').hidden && $('#nova-wt').checked;
       if (worktree) toast('Criando a worktree…');
-      const { sessao } = await api('POST', '/api/sessoes', { pasta, modelo: $('#nova-modelo').value, modo: $('#nova-modo').value, worktree });
+      const { sessao } = await api('POST', '/api/sessoes', { pasta, modelo: $('#nova-modelo').value, modo: $('#nova-modo').value, worktree, effort: $('#nova-effort').value });
+      localStorage.setItem('ultimoEffort', $('#nova-effort').value);
       if (!$('#nova-wt-l').hidden) localStorage.setItem('ultimoWorktree', worktree ? '1' : '0');
       localStorage.setItem('ultimaPasta', pasta);
       localStorage.setItem('ultimoModelo', $('#nova-modelo').value);
@@ -1698,6 +1741,7 @@ function md(texto) {
 // ---------------------------------------------------------------- eventos da página
 function iniciar() {
   opcoes($('#nova-modelo'), MODELOS, localStorage.getItem('ultimoModelo') || '');
+  opcoes($('#nova-effort'), EFFORTS, localStorage.getItem('ultimoEffort') || '');
   opcoes($('#nova-modo'), MODOS, localStorage.getItem('ultimoModo') || 'default');
   trocar($('#chips'), ...CHIPS.map(([rot, txt]) => el('button', { textContent: rot, onclick: () => {
     const e = $('#entrada'); e.value = txt; e.focus(); e.setSelectionRange(txt.length, txt.length); ajustarAltura();
@@ -1768,6 +1812,7 @@ function iniciar() {
   // cabeçalho
   $('#titulo').addEventListener('change', (e) => api('PATCH', `/api/sessoes/${estado.atual}`, { titulo: e.target.value }));
   $('#titulo').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+  $('#cab-effort').onchange = (e) => api('PATCH', `/api/sessoes/${estado.atual}`, { effort: e.target.value }).then(() => toast(e.target.value ? `Effort ${e.target.value} a partir da próxima resposta` : 'Effort padrão do modelo')).catch((x) => toast(x.message));
   $('#cab-modelo').onchange = (e) => api('PATCH', `/api/sessoes/${estado.atual}`, { modelo: e.target.value }).then(() => toast('Modelo trocado')).catch((x) => toast(x.message));
   $('#cab-modo').onchange = (e) => api('PATCH', `/api/sessoes/${estado.atual}`, { modo: e.target.value }).then(() => toast('Permissões trocadas')).catch((x) => toast(x.message));
   $('#btn-parar').onclick = () => api('POST', `/api/sessoes/${estado.atual}/parar`).catch((x) => toast(x.message));

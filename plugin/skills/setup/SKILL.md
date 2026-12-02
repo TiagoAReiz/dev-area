@@ -30,7 +30,14 @@ Depois, uma conversa curta (agrupe as perguntas, proponha os padrões da base co
 Grave as respostas nos arquivos do perfil, mostrando o diff. O que ficar sem resposta continua com a base:
 cada padrão aprende mais no primeiro uso (`/dev-area:adaptar`).
 
-## 3. Ambiente (só verifica, não instala sem perguntar)
+## 3. Compactação no terminal
+
+O Claude Code compacta 33 mil tokens antes do fim da janela de autocompact. Ofereça (com "ok") compactar em 75% no
+terminal: em `~/.claude/settings.json`, `"autoCompactWindow": 783000` para modelos de 1M (ajuste a conta se o usuário usa
+janela de 200k: `183000`). Faça backup do arquivo antes. A tela já controla isso sozinha (medidor de contexto).
+O ponto de retomada (hook PreCompact) funciona nos dois casos, sem configurar nada.
+
+## 4. Ambiente (só verifica, não instala sem perguntar)
 
 - `git --version`, `git config --global user.name/user.email`
 - `gh auth status` (PRs): se faltar, peça para o usuário rodar `! gh auth login`
@@ -38,7 +45,7 @@ cada padrão aprende mais no primeiro uso (`/dev-area:adaptar`).
 - Claude in Chrome (GMUD e mensagens): tente carregar as ferramentas `mcp__claude-in-chrome__*` com o ToolSearch
   e chamar `tabs_context_mcp`. Sem extensão: indique https://claude.ai/chrome e que é só para os padrões de navegador.
 
-## 4. Fechar
+## 5. Fechar
 
 1. Abra a tela e crie o atalho: `node "$DEV_AREA_PLUGIN/app/abrir.mjs" --atalho` (a tela é o jeito principal de usar o dev-area no dia a dia).
 2. Resumo: o que foi criado, o que ficou pendente, e "use o atalho dev-area na área de trabalho".

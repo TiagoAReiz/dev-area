@@ -8,6 +8,8 @@ import { resumirFerramenta, resumirResultado } from './resumo.mjs';
 import { criarWorktree, raizDoRepo, scriptDeSetup, diffDesde, descartarArquivo, removerWorktree, ErroGit } from './git.mjs';
 import { execFile } from 'node:child_process';
 
+const MARGEM_LIMITE_MS = 90 * 1000;     // espera um pouco além do reset antes de retomar
+const SEM_HORARIO_MS = 15 * 60 * 1000;  // sem horário de reset conhecido: tenta de novo a cada 15 min
 const OCIOSA_MS = 30 * 60 * 1000; // fecha o processo do Claude depois de 30 min parado (retoma sozinho)
 
 export class Sessoes {
@@ -25,7 +27,9 @@ export class Sessoes {
         // Pendências não sobrevivem a um reinício: a sessão volta parada.
         if (['trabalhando', 'esperando'].includes(meta.status)) meta.status = 'parada';
         for (const a of meta.agentes || []) if (a.status === 'rodando' || a.status === 'pausado') { a.status = 'interrompido'; a.fim = Date.now(); }
-        this.mapa.set(meta.id, new Sessao(this, meta));
+        const ses = new Sessao(this, meta);
+        this.mapa.set(meta.id, ses);
+        if (meta.status === 'limite') ses.agendarRetomada(); // volta sozinha mesmo depois de reiniciar o servidor
       } catch { /* arquivo corrompido: ignora */ }
     }
   }
@@ -36,12 +40,24 @@ export class Sessoes {
 
   pegar(id) { return this.mapa.get(id); }
 
-  async criar({ pasta, modelo, modo, titulo, retomar, worktree }) {
+  get arqConfig() { return path.join(path.dirname(this.dir), 'config.json'); }
+  config() {
+    try { return { compactarEm: 75, ...JSON.parse(fs.readFileSync(this.arqConfig, 'utf8')) }; } catch { return { compactarEm: 75 }; }
+  }
+  salvarConfig(campos) {
+    const c = { ...this.config(), ...campos };
+    if (c.compactarEm !== 0) c.compactarEm = Math.max(3, Math.min(95, Number(c.compactarEm) || 75));
+    fs.writeFileSync(this.arqConfig, JSON.stringify(c, null, 1));
+    return c;
+  }
+  limiteCompactar() { return this.config().compactarEm; }
+
+  async criar({ pasta, modelo, modo, titulo, retomar, worktree, effort }) {
     if (!pasta || !fs.existsSync(pasta) || !fs.statSync(pasta).isDirectory()) throw new Erro400(`pasta não existe: ${pasta}`);
     const id = crypto.randomBytes(6).toString('hex');
     const agora = Date.now();
     const meta = {
-      id, pasta: path.resolve(pasta), titulo: titulo || '', modelo: modelo || '', modo: modo || 'default',
+      id, pasta: path.resolve(pasta), titulo: titulo || '', modelo: modelo || '', modo: modo || 'default', effort: EFFORTS.includes(effort) ? effort : '',
       status: 'nova', criada: agora, atualizada: agora, custo: 0, claudeSid: retomar || null, arquivada: false,
     };
     // Worktree: a conversa trabalha numa cópia isolada do repo, numa branch própria.
@@ -125,6 +141,7 @@ export class Sessoes {
 }
 
 export class Erro400 extends Error {}
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 const ROTULO_LIMITE = { session: 'Sessão (5 h)', weekly_all: 'Semana', weekly_opus: 'Semana · Opus', weekly_sonnet: 'Semana · Sonnet' };
 function normalizarUso(u) {
@@ -167,8 +184,8 @@ class Sessao {
   get arqMeta() { return path.join(this.g.dir, `${this.meta.id}.json`); }
 
   publica() {
-    const { id, pasta, titulo, modelo, modeloReal, modo, status, criada, atualizada, custo, arquivada, claudeSid, contexto } = this.meta;
-    return { id, pasta, titulo: titulo || path.basename(pasta), modelo, modeloReal, modo, status, criada, atualizada, custo, arquivada,
+    const { id, pasta, titulo, modelo, modeloReal, modo, effort, status, criada, atualizada, custo, arquivada, claudeSid, contexto, retomarEm } = this.meta;
+    return { id, pasta, titulo: titulo || path.basename(pasta), modelo, modeloReal, modo, effort: effort || '', status, retomarEm: status === 'limite' ? retomarEm || null : null, criada, atualizada, custo, arquivada,
       claudeSid, contexto: contexto || null, pendentes: this.pendentes.size,
       agentes: this.meta.agentes || [], agentesAtivos: this.agentesAtivos(),
       worktree: this.meta.worktree ? { branch: this.meta.worktree.branch, base: this.meta.worktree.base, raiz: this.meta.worktree.raiz, removida: !!this.meta.worktree.removida } : null,
@@ -200,6 +217,7 @@ class Sessao {
   // ---- entrada do usuário -------------------------------------------------
   enviar({ texto, conteudo, anexos, origem }) {
     if (!this.meta.titulo && texto && !origem) this.meta.titulo = texto.replace(/\s+/g, ' ').trim().slice(0, 70);
+    if (this.meta.status === 'limite') this.cancelarRetomada({ silencioso: true });
     const uuid = crypto.randomUUID();
     this.registrar({ k: 'user', texto, anexos: anexos || [], origem, uuid });
     if (this.notaPendente) {
@@ -250,7 +268,9 @@ class Sessao {
       },
       env: { ...process.env, DEV_AREA_TELA: '1', DEV_AREA_CONVERSA: m.id },
       // Sem isso o SDK não liga o Claude in Chrome (GMUD, mensagens e vigias de Slack dependem dele)
-      extraArgs: { chrome: null },
+      // janela de autocompact: a do limite (75%) se já sabemos o tamanho real do modelo; senão uma enorme, que o
+      // Claude Code limita ao máximo do modelo e assim revela o tamanho real (a config global do usuário distorce isso)
+      extraArgs: { chrome: null, settings: JSON.stringify({ autoCompactWindow: this.janelaAutocompact() || 100_000_000 }) },
     };
     const extras = this.g.mcp ? this.g.mcp(this) : null;
     if (extras) {
@@ -259,7 +279,9 @@ class Sessao {
     }
     if (m.modo === 'bypassPermissions') opcoes.allowDangerouslySkipPermissions = true;
     if (m.modelo) opcoes.model = m.modelo;
+    if (m.effort) opcoes.effort = m.effort;
     if (m.claudeSid) opcoes.resume = m.claudeSid;
+    this.sondando = !this.janelaAutocompact();
     this.q = query({ prompt: this.entrada(), options: opcoes });
     this.terminou = this.consumir(this.q).catch((e) => {
       this.registrar({ k: 'aviso', nivel: 'erro', texto: `O Claude parou com erro: ${e.message}` });
@@ -294,6 +316,7 @@ class Sessao {
           break;
         }
         case 'assistant': {
+          if (msg.error === 'rate_limit' && !msg.parent_tool_use_id) this.bateuLimite = true;
           const pai = msg.parent_tool_use_id || null;
           for (const c of msg.message.content || []) {
             if (c.type === 'text' && c.text.trim()) {
@@ -316,13 +339,22 @@ class Sessao {
         }
         case 'result':
           textoParcial = '';
+          if (this.bateuLimite || (msg.is_error && this.limiteInfo?.status === 'rejected')) {
+            this.bateuLimite = false;
+            this.registrar({ k: 'fim', ok: false, custo: msg.total_cost_usd, duracao: msg.duration_ms, erro: 'limite da assinatura' });
+            this.meta.custo = (this.meta.custo || 0) + (msg.total_cost_usd || 0);
+            this.aguardarLimite();
+            this.g.aoTerminarTurno?.();
+            break;
+          }
           this.registrar({ k: 'fim', ok: msg.subtype === 'success', custo: msg.total_cost_usd, duracao: msg.duration_ms,
             erro: msg.subtype === 'success' ? undefined : (msg.errors || [msg.subtype]).join('; ') });
           this.mudar({ status: msg.subtype === 'success' ? 'pronta' : 'erro', custo: (this.meta.custo || 0) + (msg.total_cost_usd || 0) });
-          this.atualizarContexto();
+          this.atualizarContexto().then((c) => this.talvezCompactar(c));
           this.g.aoTerminarTurno?.();
           break;
         case 'rate_limit_event':
+          this.limiteInfo = msg.rate_limit_info;
           this.g.aoLimite?.(msg.rate_limit_info);
           break;
         case 'tool_progress':
@@ -331,6 +363,7 @@ class Sessao {
         default:
           break;
       }
+      if (msg.type === 'system' && msg.subtype === 'compact_boundary') this.aoCompactar(msg.compact_metadata || {});
       if (msg.type === 'system') this.aoSistema(msg);
     }
   }
@@ -389,6 +422,7 @@ class Sessao {
     const feitos = lista.filter((x) => !rodando.includes(x)).sort((x, y) => (y.fim || y.t) - (x.fim || x.t)).slice(0, 15);
     this.meta.agentes = [...rodando, ...feitos];
     const terminal = campos.status && campos.status !== 'rodando';
+    if (terminal && this.compactarPendente && !this.agentesAtivos()) { this.compactarPendente = false; setTimeout(() => this.talvezCompactar(this.meta.contexto), 500); }
     if (terminal || campos.id || Date.now() - (this.ultimoAgente || 0) > 1000) {
       this.ultimoAgente = Date.now();
       this.mudar({});
@@ -470,8 +504,14 @@ class Sessao {
     if (!this.q) return this.meta.contexto || null;
     try {
       const c = await this.q.getContextUsage({ detail: 'summary' });
+      // tamanho real da janela do modelo: aprendido quando o processo subiu com a janela enorme ("sondando")
+      const janelas = this.meta.janelas || {};
+      if (this.sondando && c.rawMaxTokens && c.model) janelas[c.model] = c.rawMaxTokens;
+      this.meta.janelas = janelas;
+      const real = janelas[c.model] || c.rawMaxTokens || c.maxTokens;
       const contexto = {
-        usados: c.totalTokens, max: c.maxTokens, pct: Math.round(c.percentage * 10) / 10, modelo: c.model,
+        usados: c.totalTokens, max: real, pct: Math.round((c.totalTokens / real) * 1000) / 10, modelo: c.model,
+        compactaEm: this.g.limiteCompactar?.() || 0, limiteCli: c.autoCompactThreshold || null,
         categorias: c.categories.filter((x) => x.kind === 'used' && x.tokens > 0)
           .map((x) => ({ id: x.id, nome: x.name, tokens: x.tokens })).sort((a, b) => b.tokens - a.tokens),
         livre: c.categories.filter((x) => x.kind === 'free').reduce((t, x) => t + x.tokens, 0),
@@ -483,6 +523,49 @@ class Sessao {
     } catch {
       return this.meta.contexto || null;
     }
+  }
+
+  // ---- compactação controlada ------------------------------------------------
+  // Janela de autocompact do Claude Code que faz ele compactar sozinho no limite (rede de segurança
+  // para turnos longos). O Claude Code compacta 33 mil tokens antes do fim da janela configurada.
+  janelaAutocompact() {
+    const limite = this.g.limiteCompactar?.() || 0;
+    const real = this.meta.janelas?.[this.meta.contexto?.modelo] || null;
+    if (!limite || !real) return null;
+    return Math.min(real, Math.round((real * limite) / 100) + 33_000);
+  }
+
+  // Chamado no fim de cada resposta. Só compacta entre turnos: sem permissão/pergunta pendente,
+  // sem mensagem na fila e sem agente em segundo plano (esses esperam e a compactação vem depois).
+  talvezCompactar(c) {
+    const limite = this.g.limiteCompactar?.() || 0;
+    if (!c || !limite || !this.q || this.compactando || c.pct < limite) return;
+    if (this.pendentes.size || this.fila.length || this.meta.status === 'trabalhando') return;
+    if (this.agentesAtivos()) {
+      if (!this.compactarPendente) this.registrar({ k: 'aviso', texto: `Contexto em ${c.pct}% (limite ${limite}%): compacto assim que os agentes em segundo plano terminarem.` });
+      this.compactarPendente = true;
+      return;
+    }
+    this.compactar(`automático: ${c.pct}% do contexto (limite ${limite}%)`);
+  }
+
+  compactar(motivo = 'manual') {
+    if (this.compactando) throw new Erro400('já está compactando');
+    this.compactando = true;
+    this.compactarPendente = false;
+    this.registrar({ k: 'aviso', texto: `🗜 Compactando a conversa (${motivo}). O ponto de retomada é salvo antes e reinjetado depois.` });
+    const instr = 'Ao resumir, preserve com precisão: o pedido atual do usuário e os critérios; o plano/checklist (o que está feito e o que falta); '
+      + 'os arquivos alterados e por quê; decisões tomadas e alternativas descartadas; comandos/testes rodados e o resultado; '
+      + 'agentes ou tarefas em segundo plano ainda rodando; erros em aberto; e o próximo passo exato.';
+    this.fila.push({ type: 'user', parent_tool_use_id: null, session_id: '', message: { role: 'user', content: `/compact ${instr}` } });
+    this.mudar({ status: 'trabalhando' });
+    if (!this.q) this.iniciar(); else if (this.acordar) this.acordar();
+  }
+
+  aoCompactar(meta) {
+    this.compactando = false;
+    this.registrar({ k: 'compactou', trigger: meta.trigger, antes: meta.pre_tokens, depois: meta.post_tokens, duracao: meta.duration_ms });
+    setTimeout(() => this.atualizarContexto(), 1000).unref?.();
   }
 
   // ---- permissões e perguntas ---------------------------------------------
@@ -527,6 +610,45 @@ class Sessao {
     this.mudar({ status: this.pendentes.size ? 'esperando' : 'trabalhando' });
   }
 
+  // ---- limite da assinatura: trava e volta sozinha quando o limite reseta ------
+  aguardarLimite() {
+    const info = this.limiteInfo?.status === 'rejected' ? this.limiteInfo : null;
+    const resetMs = info?.resetsAt ? info.resetsAt * 1000 : null;
+    const retomarEm = resetMs && resetMs > Date.now() ? resetMs + MARGEM_LIMITE_MS : Date.now() + SEM_HORARIO_MS;
+    const hora = new Date(retomarEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    this.registrar({ k: 'aviso', texto: resetMs
+      ? `⏳ Limite da assinatura atingido. Continuo sozinho às ${hora}, quando o limite voltar.`
+      : `⏳ Limite da assinatura atingido (sem horário de reset). Tento de novo às ${hora}.` });
+    this.mudar({ status: 'limite', retomarEm });
+    this.agendarRetomada();
+  }
+
+  agendarRetomada() {
+    clearTimeout(this.timerLimite);
+    const falta = Math.max(0, (this.meta.retomarEm || Date.now()) - Date.now());
+    // setTimeout estoura acima de ~24,8 dias; limites semanais cabem, mas reagenda em blocos por garantia
+    this.timerLimite = setTimeout(() => (Date.now() >= (this.meta.retomarEm || 0) ? this.retomarAposLimite() : this.agendarRetomada()),
+      Math.min(falta, 6 * 3600 * 1000));
+    this.timerLimite.unref?.();
+  }
+
+  retomarAposLimite() {
+    clearTimeout(this.timerLimite);
+    if (this.meta.status !== 'limite') return;
+    this.limiteInfo = null;
+    this.meta.retomarEm = null;
+    const texto = 'O limite da assinatura voltou. Continue exatamente de onde parou: confira o que ficou pela metade '
+      + '(inclusive agentes ou comandos em segundo plano que foram interrompidos pelo limite) e termine o trabalho.';
+    this.enviar({ texto: '▶ Continuar (o limite voltou)', conteudo: texto, origem: 'limite' });
+  }
+
+  cancelarRetomada({ silencioso = false } = {}) {
+    clearTimeout(this.timerLimite);
+    if (this.meta.status !== 'limite') return;
+    if (!silencioso) this.registrar({ k: 'aviso', texto: 'Retomada automática cancelada.' });
+    this.mudar({ status: 'pronta', retomarEm: null });
+  }
+
   // ---- controle -----------------------------------------------------------
   async parar() {
     if (!this.q) return;
@@ -535,7 +657,7 @@ class Sessao {
     this.registrar({ k: 'aviso', texto: 'Interrompido.' });
   }
 
-  async configurar({ modelo, modo, titulo, arquivada }) {
+  async configurar({ modelo, modo, titulo, arquivada, effort }) {
     const mud = {};
     if (titulo !== undefined) mud.titulo = String(titulo).slice(0, 120);
     if (arquivada !== undefined) mud.arquivada = !!arquivada;
@@ -545,6 +667,12 @@ class Sessao {
         if (modo === 'bypassPermissions') this.encerrar(); // precisa reabrir com a flag
         else await this.q.setPermissionMode(modo).catch(() => {});
       }
+    }
+    // effort: troca ao vivo (vale a partir da próxima resposta); vazio = o padrão do modelo
+    if (effort !== undefined && effort !== this.meta.effort) {
+      if (effort && !EFFORTS.includes(effort)) throw new Erro400(`effort inválido: ${effort}`);
+      mud.effort = effort || '';
+      if (this.q) await this.q.applyFlagSettings({ effortLevel: effort || null }).catch(() => {});
     }
     if (modelo !== undefined && modelo !== this.meta.modelo) {
       mud.modelo = modelo;
@@ -569,6 +697,7 @@ class Sessao {
   }
 
   apagar() {
+    clearTimeout(this.timerLimite);
     this.encerrar();
     for (const f of [this.arqEventos, this.arqMeta]) fs.rmSync(f, { force: true });
     this.g.mapa.delete(this.meta.id);

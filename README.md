@@ -60,6 +60,31 @@ Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). 
   **mergeia sozinho** quando ficar pronto. Se o CI falhar ou der conflito, avisa a conversa e continua esperando. Sem PR
   ainda, pede pro Claude abrir (no formato do seu perfil) e ligar o auto merge.
 
+## Memória e compactação (sem perder o fio)
+
+- **Ponto de retomada:** antes de qualquer compactação (automática ou manual, na tela ou no terminal), o hook `PreCompact`
+  monta um resumo determinístico do trecho atual da conversa e grava em `~/.dev-area/retomada/<sessão>.md`: o que você
+  pediu, o plano/checklist, arquivos mexidos, últimos comandos, agentes/tarefas em segundo plano ainda rodando, git e a
+  última resposta. Logo depois de compactar, o hook de início reinjeta esse ponto e o Claude **continua de onde estava**.
+- **Na tela, compacta em 75%** (ajustável no medidor de contexto: 60–90% ou desligado): sempre **entre uma resposta e outra**,
+  nunca no meio de um trabalho, nunca com permissão/pergunta pendente, e **espera agentes em segundo plano terminarem**.
+  O `/compact` vai com instruções do que preservar; aparece na conversa como "Conversa compactada · 760k → 42k".
+  A tela também calibra a janela de autocompact do Claude Code por modelo (rede de segurança para turnos longos).
+  Botão **🗜 Compactar agora** no medidor.
+- **No terminal:** `autoCompactWindow` no `~/.claude/settings.json`. O Claude Code compacta 33 mil tokens antes do fim
+  da janela configurada; para 75% num modelo de 1M use `783000` (o `/dev-area:setup` oferece). Obs.: a variável
+  `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` não teve efeito nos testes; use a janela.
+
+## Effort e limite da assinatura
+
+- **Effort por conversa:** seletor no cabeçalho (e na criação da conversa): padrão, low, medium, high, xhigh ou max.
+  Troca ao vivo, vale a partir da próxima resposta.
+- **Acabou o limite? Continua sozinha.** Quando o limite da assinatura (5 h ou semanal) corta uma conversa no meio,
+  ela fica **⏳ esperando o limite** com o horário em que volta; ~1,5 min depois do reset a tela manda "continue de onde
+  parou" e o Claude retoma (inclusive o que agentes em segundo plano deixaram pela metade). Sobrevive a reinício do
+  servidor. No cabeçalho: **Retomar agora** ou **Cancelar**; mandar qualquer mensagem também cancela a espera.
+  Sem horário de reset conhecido, tenta de novo a cada 15 min.
+
 ## Preview, paleta e busca
 
 - **▶ Preview** (cabeçalho da conversa): sobe o servidor de dev na pasta da conversa (inclusive na worktree) numa

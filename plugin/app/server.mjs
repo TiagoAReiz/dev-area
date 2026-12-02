@@ -367,15 +367,17 @@ async function rotear(req, res) {
     return;
   }
   if (p === '/api/estado' && req.method === 'GET') {
-    return json(res, 200, { local: ehLocal(req.socket.remoteAddress), versao: VERSAO, sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, tarefas: tarefas.todas(), home: os.homedir() });
+    return json(res, 200, { local: ehLocal(req.socket.remoteAddress), versao: VERSAO, sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, tarefas: tarefas.todas(), config: sessoes.config(), home: os.homedir() });
   }
   if (p === '/api/pastas') return json(res, 200, { pastas: sugerirPastas(url.searchParams.get('q') || '') });
   if (p === '/api/sessoes' && req.method === 'POST') {
     const b = await lerJson(req);
-    const s = await sessoes.criar({ pasta: b.pasta?.replace(/^~/, os.homedir()), modelo: b.modelo, modo: b.modo, retomar: b.retomar, titulo: b.titulo, worktree: !!b.worktree });
+    const s = await sessoes.criar({ pasta: b.pasta?.replace(/^~/, os.homedir()), modelo: b.modelo, modo: b.modo, retomar: b.retomar, titulo: b.titulo, worktree: !!b.worktree, effort: b.effort });
     return json(res, 200, { sessao: s.publica() });
   }
   if (p === '/api/contexto') return json(res, 200, await contexto(url.searchParams.get('pasta')));
+  if (p === '/api/config' && req.method === 'GET') return json(res, 200, { config: sessoes.config() });
+  if (p === '/api/config' && req.method === 'PATCH') { const c = sessoes.salvarConfig(await lerJson(req)); emitir(null, { k: 'config', config: c }); return json(res, 200, { config: c }); }
   if (p === '/api/busca') return json(res, 200, { resultados: sessoes.buscar(url.searchParams.get('q') || '') });
   if (p === '/api/tarefas' && req.method === 'GET') return json(res, 200, { tarefas: tarefas.todas() });
   if (p === '/api/tarefas' && req.method === 'POST') { const b = await lerJson(req); return json(res, 200, { tarefa: tarefas.criar({ ...b, pasta: b.pasta && path.resolve(b.pasta.replace(/^~/, os.homedir())) }) }); }
@@ -482,6 +484,15 @@ async function rotear(req, res) {
       return json(res, 200, { preview: est });
     }
     if (acao === 'preview' && req.method === 'DELETE') { previews.parar(s.meta.id); return json(res, 200, { ok: true }); }
+    if (acao === 'compactar' && req.method === 'POST') { s.compactar('manual, pela tela'); return json(res, 200, { ok: true }); }
+    if (acao === 'limite' && req.method === 'POST') {
+      const b = await lerJson(req);
+      if (s.meta.status !== 'limite') return json(res, 400, { erro: 'a conversa não está esperando o limite' });
+      if (b.acao === 'agora') s.retomarAposLimite();
+      else if (b.acao === 'cancelar') s.cancelarRetomada();
+      else return json(res, 400, { erro: 'acao: agora ou cancelar' });
+      return json(res, 200, { sessao: s.publica() });
+    }
     if (acao === 'automerge' && req.method === 'POST') { const b = await lerJson(req); return json(res, 200, await autoMerge(s, b.metodo || 'merge')); }
   }
   return json(res, 404, { erro: 'rota não encontrada' });
