@@ -596,3 +596,26 @@ h2 { font-size: 22px; letter-spacing: -.02em; margin: 0 0 4px; }
 .cab-limite button.mini { font-size: 11px; padding: 2px 8px; }
 .marca button + button { margin-left: 0; }
 .marca b { white-space: nowrap; }
+
+/* ================================================================ seletor de projeto (gh + local) */
+.campo-projeto { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--sub); flex: 1; min-width: 200px; }
+.proj-sel { position: relative; }
+.proj-botao { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 210px; text-align: left; font-size: 13px; font-weight: 500; color: var(--txt); padding: 6px 10px; }
+.proj-botao .proj-nome { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proj-botao .proj-ic { color: var(--iris); font-size: 11px; }
+.proj-botao .proj-seta { color: var(--fraco); font-size: 11px; }
+.proj-pop { top: calc(100% + 6px); left: 0; width: min(460px, 92vw); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.quadro-acoes .proj-pop { left: auto; right: 0; }
+.proj-busca { width: 100%; }
+.proj-lista { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.proj-item { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; text-align: left; border: 1px solid transparent; background: transparent; padding: 6px 8px; border-radius: 8px; font-weight: 400; }
+.proj-item.sel { background: var(--iris-suave); border-color: color-mix(in srgb, var(--iris) 35%, transparent); }
+.proj-item .proj-ic { font-size: 11px; color: var(--verde); text-align: center; }
+.proj-item.nuvem .proj-ic { color: var(--fraco); }
+.proj-txt { display: flex; flex-direction: column; min-width: 0; }
+.proj-txt b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proj-txt small { font: 11px var(--mono); color: var(--fraco); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proj-tag { font-size: 10.5px; color: var(--sub); border: 1px solid var(--linha-forte); border-radius: 99px; padding: 0 7px; }
+.proj-msg { margin: 6px 4px; font-size: 12.5px; }
+.proj-rodape { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--linha); padding-top: 6px; font-size: 11.5px; }
+.quadro-acoes { align-items: center; }

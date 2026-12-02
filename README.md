@@ -100,6 +100,8 @@ Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). 
 
 **▦ Quadro de tarefas** (lateral, ou Alt+Q): colunas *A fazer → Rodando → Revisão → Feito*, com arrastar e soltar.
 
+**Seletor de projeto** (topo do quadro, e nos modais de tarefa e de issues): lista os repos do GitHub via `gh repo list` (seus e das suas orgs) junto com os que já estão no computador. Escolher um repo que ainda não está clonado roda `gh repo clone` em `~/workfolder` (ou `WORKFOLDER`). O projeto escolhido filtra o quadro e já vale para **+ Tarefa** e **Importar issues** (que busca as issues sozinho). Dá para colar um caminho também.
+
 - **+ Tarefa** (título, descrição, projeto, modelo) ou **⇣ Importar issues** abertas do GitHub do projeto.
 - **▶ Iniciar** abre uma conversa em worktree própria com o pedido da tarefa. O card vai sozinho para *Revisão* quando a
   conversa termina; se ela precisar de você (permissão/pergunta), o card fica destacado.

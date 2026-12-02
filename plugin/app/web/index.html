@@ -128,6 +128,7 @@
         <div><p class="sobre">Tarefas</p><h1>Quadro</h1>
           <p class="sub">Arraste entre as colunas. <b>Iniciar</b> abre uma conversa (em worktree própria) com o pedido; com 2-3 versões, cada uma roda na sua branch e você escolhe a melhor na revisão.</p></div>
         <div class="quadro-acoes">
+          <div id="qd-projeto" title="Projeto do quadro: filtra os cards e já vale para + Tarefa e Importar issues"></div>
           <button id="qd-importar" class="pequeno">⇣ Importar issues</button>
           <button id="qd-nova" class="primario pequeno">+ Tarefa</button>
         </div>
@@ -237,7 +238,7 @@
     <label class="largo"><span>Título</span><input id="tf-titulo" required placeholder="Login com Google"></label>
     <label class="largo"><span>Descrição (o que precisa, critérios, links)</span><textarea id="tf-desc" rows="5" placeholder="Usuário entra com a conta Google; criar usuário no primeiro login; testes de integração."></textarea></label>
     <div class="vg-campos">
-      <label><span>Projeto</span><input id="tf-pasta" class="mono" list="pastas" placeholder="C:\caminho\do\projeto"></label>
+      <div class="campo-projeto"><span>Projeto</span><div id="tf-projeto"></div><input id="tf-pasta" type="hidden"></div>
       <label><span>Modelo</span><select id="tf-modelo"></select></label>
     </div>
     <div class="botoes"><button type="button" id="tf-cancelar">Cancelar</button><button type="button" id="tf-criar-iniciar">Criar e iniciar</button><button class="primario" id="tf-criar">Criar</button></div>
@@ -247,9 +248,9 @@
   <div class="modal-caixa" role="dialog" aria-modal="true" aria-labelledby="is-titulo">
     <h3 id="is-titulo"><span aria-hidden="true">⇣</span> Importar issues do GitHub</h3>
     <div class="vg-campos">
-      <label class="largo"><span>Projeto</span><input id="is-pasta" class="mono" list="pastas" placeholder="C:\caminho\do\projeto"></label>
+      <div class="campo-projeto largo"><span>Projeto</span><div id="is-projeto"></div><input id="is-pasta" type="hidden"></div>
     </div>
-    <button type="button" id="is-buscar" class="pequeno">Buscar issues abertas</button>
+    <button type="button" id="is-buscar" class="pequeno" hidden>Buscar issues abertas</button>
     <div id="is-lista" class="is-lista"></div>
     <div class="botoes"><button type="button" id="is-cancelar">Cancelar</button><button type="button" class="primario" id="is-importar" disabled>Importar</button></div>
   </div>

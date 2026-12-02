@@ -14,6 +14,7 @@ import { Rede, ehLocal, ehPrivado, nomeDoAparelho, ipsDaRede } from './rede.mjs'
 import { ErroGit, raizDoRepo } from './git.mjs';
 import { Tarefas, ErroTarefa } from './tarefas.mjs';
 import { Previews, ErroPreview, sugerirComando } from './preview.mjs';
+import { Projetos, workfolderPadrao } from './projetos.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.resolve(AQUI, '..');
@@ -269,6 +270,12 @@ function reposConhecidos() {
   cacheRepos = { t: Date.now(), lista: [...achados] };
   return cacheRepos.lista;
 }
+const projetos = new Projetos({
+  // worktrees das conversas ficam de fora: vale o repo principal
+  pastasLocais: () => [...sessoes.lista().map((s) => s.worktree?.raiz || s.pasta), ...tarefas.todas().map((t) => t.pasta),
+    ...sessoesTerminal().map((s) => s.pasta).filter((p) => p && !p.includes(`${path.sep}worktrees${path.sep}`)), ...reposConhecidos()],
+  workfolder: () => sessoes.config().workfolder || workfolderPadrao(),
+});
 function sugerirPastas(q) {
   const recentes = sessoes.lista().map((s) => s.pasta);
   for (const s of sessoesTerminal()) if (s.pasta) recentes.push(s.pasta);
@@ -368,6 +375,10 @@ async function rotear(req, res) {
   }
   if (p === '/api/estado' && req.method === 'GET') {
     return json(res, 200, { local: ehLocal(req.socket.remoteAddress), versao: VERSAO, sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, tarefas: tarefas.todas(), config: sessoes.config(), home: os.homedir() });
+  }
+  if (p === '/api/projetos' && req.method === 'GET') return json(res, 200, await projetos.listar({ forcar: url.searchParams.has('forcar') }));
+  if (p === '/api/projetos/clonar' && req.method === 'POST') {
+    try { return json(res, 200, await projetos.clonar((await lerJson(req)).repo)); } catch (e) { return json(res, 400, { erro: e.message }); }
   }
   if (p === '/api/pastas') return json(res, 200, { pastas: sugerirPastas(url.searchParams.get('q') || '') });
   if (p === '/api/sessoes' && req.method === 'POST') {
