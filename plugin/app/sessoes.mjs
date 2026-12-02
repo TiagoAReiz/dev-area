@@ -7,6 +7,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import { resumirFerramenta, resumirResultado } from './resumo.mjs';
 import { criarWorktree, raizDoRepo, scriptDeSetup, diffDesde, descartarArquivo, removerWorktree, ErroGit } from './git.mjs';
 import { execFile } from 'node:child_process';
+import { IAS, executar as executarIa } from './ias.mjs';
 
 const MARGEM_LIMITE_MS = 90 * 1000;     // espera um pouco além do reset antes de retomar
 const SEM_HORARIO_MS = 15 * 60 * 1000;  // sem horário de reset conhecido: tenta de novo a cada 15 min
@@ -52,13 +53,14 @@ export class Sessoes {
   }
   limiteCompactar() { return this.config().compactarEm; }
 
-  async criar({ pasta, modelo, modo, titulo, retomar, worktree, effort }) {
+  async criar({ pasta, modelo, modo, titulo, retomar, worktree, effort, ia }) {
+    if (ia && !IAS[ia]) throw new Erro400(`IA desconhecida: ${ia}`);
     if (!pasta || !fs.existsSync(pasta) || !fs.statSync(pasta).isDirectory()) throw new Erro400(`pasta não existe: ${pasta}`);
     const id = crypto.randomBytes(6).toString('hex');
     const agora = Date.now();
     const meta = {
       id, pasta: path.resolve(pasta), titulo: titulo || '', modelo: modelo || '', modo: modo || 'default', effort: EFFORTS.includes(effort) ? effort : '',
-      status: 'nova', criada: agora, atualizada: agora, custo: 0, claudeSid: retomar || null, arquivada: false,
+      status: 'nova', criada: agora, atualizada: agora, custo: 0, claudeSid: retomar || null, arquivada: false, ia: ia || 'claude',
     };
     // Worktree: a conversa trabalha numa cópia isolada do repo, numa branch própria.
     if (worktree && !retomar) {
@@ -184,8 +186,8 @@ class Sessao {
   get arqMeta() { return path.join(this.g.dir, `${this.meta.id}.json`); }
 
   publica() {
-    const { id, pasta, titulo, modelo, modeloReal, modo, effort, status, criada, atualizada, custo, arquivada, claudeSid, contexto, retomarEm } = this.meta;
-    return { id, pasta, titulo: titulo || path.basename(pasta), modelo, modeloReal, modo, effort: effort || '', status, retomarEm: status === 'limite' ? retomarEm || null : null, criada, atualizada, custo, arquivada,
+    const { id, pasta, titulo, modelo, modeloReal, modo, effort, status, criada, atualizada, custo, arquivada, claudeSid, contexto, retomarEm, ia } = this.meta;
+    return { id, ia: ia || 'claude', pasta, titulo: titulo || path.basename(pasta), modelo, modeloReal, modo, effort: effort || '', status, retomarEm: status === 'limite' ? retomarEm || null : null, criada, atualizada, custo, arquivada,
       claudeSid, contexto: contexto || null, pendentes: this.pendentes.size,
       agentes: this.meta.agentes || [], agentesAtivos: this.agentesAtivos(),
       worktree: this.meta.worktree ? { branch: this.meta.worktree.branch, base: this.meta.worktree.base, raiz: this.meta.worktree.raiz, removida: !!this.meta.worktree.removida } : null,
@@ -223,6 +225,14 @@ class Sessao {
     if (this.notaPendente) {
       conteudo = [{ type: 'text', text: this.notaPendente }, ...(Array.isArray(conteudo) ? conteudo : [{ type: 'text', text: String(conteudo) }])];
       this.notaPendente = null;
+    }
+    if (this.ehOutraIa()) {
+      const texto = (Array.isArray(conteudo) ? conteudo : [{ type: 'text', text: String(conteudo) }])
+        .filter((b) => b.type === 'text').map((b) => b.text).join('\n\n');
+      this.filaIa = [...(this.filaIa || []), texto];
+      this.mudar({ status: 'trabalhando' });
+      this.rodarIa();
+      return;
     }
     this.fila.push({ type: 'user', parent_tool_use_id: null, session_id: '', uuid,
       message: { role: 'user', content: conteudo } });
@@ -649,8 +659,54 @@ class Sessao {
     this.mudar({ status: 'pronta', retomarEm: null });
   }
 
+  // ---- outras IAs (Codex, Gemini): cada mensagem roda o CLI e continua a sessão dele ----
+  ehOutraIa() { return !!this.meta.ia && this.meta.ia !== 'claude'; }
+
+  async rodarIa() {
+    if (this.rodandoIa || !this.filaIa?.length) return;
+    this.rodandoIa = true;
+    const nome = IAS[this.meta.ia].nome;
+    try {
+      while (this.filaIa.length) {
+        const texto = this.filaIa.shift();
+        const prompt = this.meta.iaSessao ? texto : `${instrucoesOutraIa(nome)}\n\n${texto}`;
+        this.abortarIa = new AbortController();
+        const inicio = Date.now();
+        let n = 0;
+        const r = await executarIa(this.meta.ia, {
+          prompt, pasta: this.meta.pasta, sessao: this.meta.iaSessao, escrever: this.meta.modo !== 'plan',
+          modelo: this.meta.modelo || undefined, sinal: this.abortarIa.signal,
+          aoEvento: (ev) => {
+            if (ev.k === 'delta') return this.registrar({ k: 'delta', texto: ev.texto }, { volatil: true });
+            if (ev.k === 'texto') return this.registrar({ k: 'texto', texto: ev.texto });
+            if (ev.k === 'pensando') return;
+            if (ev.k === 'ferramenta') return this.registrar({ k: 'ferramenta', id: String(ev.id || `ia-${++n}`), nome: ev.nome, ...resumirFerramenta(ev.nome, ev.input) });
+            if (ev.k === 'resultado') return this.registrar({ k: 'resultado', id: String(ev.id), erro: !!ev.erro, resumo: resumirResultado(ev.saida || '') });
+            if (ev.k === 'aviso') return this.registrar({ k: 'aviso', nivel: ev.nivel, texto: `${nome}: ${ev.texto}` });
+          },
+        });
+        if (r.sessao && r.sessao !== this.meta.iaSessao) this.meta.iaSessao = r.sessao;
+        const erro = r.abortado ? 'interrompido' : r.ok ? undefined : (r.erro || 'falhou');
+        this.registrar({ k: 'fim', ok: r.ok, duracao: Date.now() - inicio, erro });
+        if (!r.ok && !r.abortado && /log ?in|auth|credential|api key|401|unauthor/i.test(r.erro || '')) {
+          this.registrar({ k: 'aviso', nivel: 'erro', texto: `${nome} não está logado. Use o botão Contas na lateral para entrar.` });
+        }
+        this.mudar({ status: r.abortado ? 'parada' : r.ok ? 'pronta' : 'erro' });
+        this.g.aoTerminarTurno?.();
+      }
+    } catch (e) {
+      this.registrar({ k: 'aviso', nivel: 'erro', texto: `${nome} parou com erro: ${e.message}` });
+      this.mudar({ status: 'erro' });
+    } finally { this.rodandoIa = false; this.abortarIa = null; }
+  }
+
   // ---- controle -----------------------------------------------------------
   async parar() {
+    if (this.ehOutraIa()) {
+      this.filaIa = [];
+      this.abortarIa?.abort();
+      return;
+    }
     if (!this.q) return;
     for (const [id] of this.pendentes) this.responder(id, { decisao: 'negar', mensagem: 'Interrompido pelo usuário.' });
     try { await this.q.interrupt(); } catch { /* já parado */ }
@@ -703,6 +759,13 @@ class Sessao {
     this.g.mapa.delete(this.meta.id);
     this.g.emitir(this.meta.id, { k: 'apagada' });
   }
+}
+
+// Contexto mínimo para Codex/Gemini (a fase 2 gera perfil, memória e padrões no formato de cada CLI)
+function instrucoesOutraIa(nome) {
+  return `(Contexto: você é o ${nome}, rodando dentro da tela do dev-area, uma interface de chat de desenvolvimento.
+Responda em pt-BR, tom casual e direto. Commits e PRs sem atribuição de IA. Nada sai do computador (mensagem, PR, deploy)
+sem confirmação explícita do usuário. Nunca leia ou exponha segredos (.env, chaves, tokens).)`;
 }
 
 function instrucoesDaTela(pluginDir) {

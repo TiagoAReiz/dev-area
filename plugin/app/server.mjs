@@ -16,6 +16,7 @@ import { Tarefas, ErroTarefa } from './tarefas.mjs';
 import { Previews, ErroPreview, sugerirComando } from './preview.mjs';
 import { Projetos, workfolderPadrao } from './projetos.mjs';
 import { Voz, NOTA_VOZ } from './voz.mjs';
+import { estadoContas, abrirLogin, instalar as instalarIa, IAS } from './ias.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.resolve(AQUI, '..');
@@ -81,21 +82,23 @@ tarefas = new Tarefas({ arquivo: path.join(APP, 'tarefas.json'), emitir: (ev) =>
 const previews = new Previews({ arquivoConfig: path.join(APP, 'preview.json'), emitir });
 
 // Inicia um card: 1 conversa, ou N versões (melhor de N), cada uma em worktree própria quando o projeto é git.
-async function iniciarTarefa(t, { versoes = 1, modelos = [], modo } = {}) {
+async function iniciarTarefa(t, { versoes = 1, modelos = [], ias = [], modo } = {}) {
   if (t.coluna === 'rodando' && t.conversas.some((c) => ['trabalhando', 'esperando'].includes(sessoes.pegar(c.id)?.meta.status))) throw new Erro400('essa tarefa já está rodando');
   const n = Math.max(1, Math.min(4, Number(versoes) || 1));
   const git = !!(await raizDoRepo(t.pasta));
   if (n > 1 && !git) throw new Erro400('melhor de N precisa de um repositório git (cada versão roda na sua branch)');
   const novas = [];
   for (let i = 0; i < n; i++) {
-    const modelo = modelos[i] || t.modelo || '';
-    const titulo = n > 1 ? `${t.titulo} · v${i + 1}${modelo ? ` (${modelo})` : ''}` : t.titulo;
-    const s = await sessoes.criar({ pasta: t.pasta, modelo, modo: modo || 'acceptEdits', titulo, worktree: git });
+    const ia = IAS[ias[i]] ? ias[i] : 'claude';
+    const modelo = ia === 'claude' ? (modelos[i] || t.modelo || '') : '';
+    const rotulo = ia !== 'claude' ? IAS[ia].nome : modelo;
+    const titulo = n > 1 ? `${t.titulo} · v${i + 1}${rotulo ? ` (${rotulo})` : ''}` : t.titulo;
+    const s = await sessoes.criar({ pasta: t.pasta, modelo, modo: modo || 'acceptEdits', titulo, worktree: git, ia });
     s.meta.tarefa = t.id;
     s.salvarMeta();
     const texto = tarefas.pedido(t, { versao: i + 1, total: n });
     s.enviar({ texto, conteudo: [{ type: 'text', text: texto }] });
-    novas.push({ id: s.meta.id, versao: i + 1, modelo, status: 'trabalhando' });
+    novas.push({ id: s.meta.id, versao: i + 1, modelo, ia, status: 'trabalhando' });
   }
   t.conversas = novas;
   t.escolhida = n === 1 ? novas[0].id : null;
@@ -378,6 +381,15 @@ async function rotear(req, res) {
   if (p === '/api/estado' && req.method === 'GET') {
     return json(res, 200, { local: ehLocal(req.socket.remoteAddress), versao: VERSAO, sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, tarefas: tarefas.todas(), config: sessoes.config(), home: os.homedir() });
   }
+  if (p === '/api/contas' && req.method === 'GET') return json(res, 200, { contas: await estadoContas() });
+  const mc = p.match(/^\/api\/contas\/(codex|gemini)\/(login|instalar)$/);
+  if (mc && req.method === 'POST') {
+    if (!ehLocal(req.socket.remoteAddress)) return json(res, 403, { erro: 'só no computador' });
+    try {
+      if (mc[2] === 'login') { abrirLogin(mc[1]); return json(res, 200, { ok: true }); }
+      return json(res, 200, { contas: await instalarIa(mc[1]) });
+    } catch (e) { return json(res, 400, { erro: e.message }); }
+  }
   if (p === '/api/voz' && req.method === 'GET') return json(res, 200, voz.estado());
   if (p === '/api/voz/falar' && req.method === 'POST') {
     try {
@@ -393,7 +405,7 @@ async function rotear(req, res) {
   if (p === '/api/pastas') return json(res, 200, { pastas: sugerirPastas(url.searchParams.get('q') || '') });
   if (p === '/api/sessoes' && req.method === 'POST') {
     const b = await lerJson(req);
-    const s = await sessoes.criar({ pasta: b.pasta?.replace(/^~/, os.homedir()), modelo: b.modelo, modo: b.modo, retomar: b.retomar, titulo: b.titulo, worktree: !!b.worktree, effort: b.effort });
+    const s = await sessoes.criar({ pasta: b.pasta?.replace(/^~/, os.homedir()), modelo: b.modelo, modo: b.modo, retomar: b.retomar, titulo: b.titulo, worktree: !!b.worktree, effort: b.effort, ia: b.ia || undefined });
     return json(res, 200, { sessao: s.publica() });
   }
   if (p === '/api/contexto') return json(res, 200, await contexto(url.searchParams.get('pasta')));

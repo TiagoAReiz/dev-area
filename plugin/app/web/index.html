@@ -49,6 +49,7 @@
     </div>
     <div class="rodape-lateral">
       <span id="conexao" class="conexao" role="status" aria-live="polite"><i></i><span>conectando…</span></span>
+      <button id="btn-contas" class="fantasma pequeno" title="Contas das IAs (Claude, Codex, Gemini)">🔑 Contas</button>
       <button id="btn-celular" class="fantasma pequeno" hidden title="Usar a tela pelo celular, na rede local">📱 Celular</button>
       <span id="versao"></span>
     </div>
@@ -69,8 +70,9 @@
             <input id="nova-pasta" class="mono" list="pastas" placeholder="C:\caminho\do\projeto" autocomplete="off" spellcheck="false">
             <datalist id="pastas"></datalist>
           </label>
-          <label><span>Modelo</span><select id="nova-modelo"></select></label>
-          <label><span>Effort</span><select id="nova-effort"></select></label>
+          <label><span>IA</span><select id="nova-ia"></select></label>
+          <label id="nova-modelo-l"><span>Modelo</span><select id="nova-modelo"></select></label>
+          <label id="nova-effort-l"><span>Effort</span><select id="nova-effort"></select></label>
           <label><span>Permissões</span><select id="nova-modo"></select></label>
         </div>
         <label class="check nova-wt" id="nova-wt-l" hidden><input type="checkbox" id="nova-wt">
@@ -86,7 +88,7 @@
         <button class="fantasma pequeno btn-lateral" title="Mostrar conversas" aria-label="Mostrar conversas">☰</button>
         <div class="cab-titulo">
           <input id="titulo" spellcheck="false" aria-label="Título da conversa (editável)">
-          <div class="cab-sub"><span id="cab-status"></span><span id="cab-branch" class="mono cab-branch"></span><span id="cab-pasta" class="mono"></span></div>
+          <div class="cab-sub"><span id="cab-ia" class="cab-ia" hidden></span><span id="cab-status"></span><span id="cab-branch" class="mono cab-branch"></span><span id="cab-pasta" class="mono"></span></div>
         </div>
         <div class="cab-acoes">
           <div id="ctx" class="ctx" hidden>
@@ -263,6 +265,14 @@
     <input id="paleta-busca" placeholder="Conversa, tarefa, ação… ou procure no histórico" autocomplete="off" spellcheck="false" aria-controls="paleta-lista">
     <div id="paleta-lista" class="paleta-lista" role="listbox"></div>
     <div class="paleta-dica sub"><kbd>↑</kbd><kbd>↓</kbd> navegar · <kbd>Enter</kbd> abrir · <kbd>Esc</kbd> fechar</div>
+  </div>
+</div>
+<div id="modal-contas" class="modal" hidden>
+  <div class="modal-caixa" role="dialog" aria-modal="true" aria-labelledby="ct-titulo">
+    <h3 id="ct-titulo"><span aria-hidden="true">🔑</span> Contas das IAs</h3>
+    <p class="sub">Cada IA usa o login do próprio CLI (conta ou chave de API no ambiente dele). O dev-area nunca guarda chave.</p>
+    <div id="ct-lista" class="ct-lista"></div>
+    <div class="botoes"><button type="button" id="ct-atualizar">↻ Atualizar</button><button type="button" class="primario" id="ct-fechar">Fechar</button></div>
   </div>
 </div>
 <div id="modal-celular" class="modal" hidden>

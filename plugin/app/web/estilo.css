@@ -626,3 +626,12 @@ h2 { font-size: 22px; letter-spacing: -.02em; margin: 0 0 4px; }
 #btn-mic.ativo { color: #fff; background: var(--erro); border-color: var(--erro); animation: escuta 1.2s ease-in-out infinite; }
 @keyframes escuta { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--erro) 25%, transparent); } }
 @media (prefers-reduced-motion: reduce) { #btn-mic.ativo { animation: none; } }
+
+/* ================================================================ outras IAs */
+.ct-lista { display: flex; flex-direction: column; gap: 6px; }
+.ct-item { display: grid; grid-template-columns: 12px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--linha); border-radius: 10px; }
+.ct-txt { display: flex; flex-direction: column; min-width: 0; }
+.ct-txt small { color: var(--fraco); font-size: 12px; }
+.ct-acoes { display: flex; gap: 6px; }
+.cab-ia { font: 600 11px/1 var(--mono); padding: 3px 7px; border-radius: 99px; background: var(--iris-suave); color: var(--iris-tinta); margin-right: 6px; }
+body.outra-ia .btn-voltar { display: none; }
