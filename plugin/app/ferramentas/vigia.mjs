@@ -45,7 +45,7 @@ const linha = (v) => `[${v.id}] ${v.titulo} · ${v.estado} · ${v.situacao}${v.e
 
 if (cmd === 'criar') {
   const { vigia } = await api('POST', '/api/vigias', {
-    tipo: flags.tipo, quando: flags.quando, entao: flags.entao === true ? '' : flags.entao, titulo: flags.titulo,
+    tipo: flags.tipo, quando: flags.quando, acao: flags.acao, metodo: flags.metodo, entao: flags.entao === true ? '' : flags.entao, titulo: flags.titulo,
     intervalo: flags.intervalo ? Number(flags.intervalo) : undefined, repetir: !!flags.repetir, horas: flags.horas ? Number(flags.horas) : undefined,
     alvo: { pr: flags.pr, repo: flags.repo, run: flags.run, branch: flags.branch, comando: flags.comando, texto: flags.texto,
       verificar: flags.verificar, condicao: flags.condicao, script: flags.script, filtro: flags.filtro },

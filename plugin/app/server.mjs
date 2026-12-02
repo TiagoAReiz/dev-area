@@ -11,6 +11,7 @@ import { Vigias, ErroVigia, TIPOS as TIPOS_VIGIA } from './vigias.mjs';
 import { ferramentasDeVigia } from './ferramentas-mcp.mjs';
 import { execFile } from 'node:child_process';
 import { Rede, ehLocal, ehPrivado, nomeDoAparelho, ipsDaRede } from './rede.mjs';
+import { ErroGit } from './git.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.resolve(AQUI, '..');
@@ -47,7 +48,7 @@ ${v.entao && !r.semAcao
     : 'Me conte em 1-2 frases o que aconteceu e se precisa de algo meu.'}`;
   let s = v.conversa && sessoes.pegar(v.conversa);
   if (!s && v.pasta && fs.existsSync(v.pasta)) {
-    s = sessoes.criar({ pasta: v.pasta, titulo: `🔔 ${v.titulo}` });
+    s = await sessoes.criar({ pasta: v.pasta, titulo: `🔔 ${v.titulo}` });
     v.conversa = s.meta.id;
   }
   if (!s) return;
@@ -72,6 +73,26 @@ setInterval(() => { if (clientes.size) publicarUso(false); }, 3 * 60_000).unref(
 
 vigias = new Vigias({ arquivo: path.join(APP, 'vigias.json'), pluginDir: PLUGIN, disparar: dispararVigia,
   emitir: (ev) => { emitir(null, ev); if (ev.acao === 'cancelado') anotarVigia(ev.vigia, 'cancelado'); } });
+
+// Auto merge: mergeia agora se o PR estiver pronto; senão cria um vigia que mergeia quando ficar pronto.
+// Sem PR ainda: pede ao Claude para abrir (no formato do perfil) e ligar o auto merge.
+async function autoMerge(s, metodo = 'merge') {
+  const cwd = s.meta.pasta;
+  let pr = null;
+  try { pr = JSON.parse(await rodar('gh', ['pr', 'view', '--json', 'number,url,state,mergeStateStatus,reviewDecision,title'], cwd) || 'null'); } catch { pr = null; }
+  if (!pr) {
+    const texto = `Abra o PR desta branch (siga a skill pr e o meu perfil). Assim que estiver aberto, ligue o auto merge: crie um vigia com vigia_criar (tipo pr, quando pronto-merge, acao merge, metodo ${metodo}) para mergear sozinho quando aprovarem e o CI passar.`;
+    s.enviar({ texto, conteudo: [{ type: 'text', text: texto }] });
+    return { semPr: true };
+  }
+  if (pr.state !== 'OPEN') throw new Erro400(`o PR #${pr.number} está ${pr.state === 'MERGED' ? 'mergeado' : 'fechado'}`);
+  const repo = pr.url.match(/github\.com\/([^/]+\/[^/]+)\/pull/)?.[1];
+  // cria o vigia: se já estiver pronto, ele mergeia na hora (a checagem inicial dispara)
+  const v = await vigias.criar({ tipo: 'pr', quando: 'pronto-merge', acao: 'merge', metodo, alvo: { pr: String(pr.number), repo },
+    titulo: `Auto merge PR #${pr.number}`, conversa: s.meta.id, pasta: s.meta.pasta, horas: 24 * 14 });
+  anotarVigia(v, 'criado');
+  return { pr: pr.number, url: pr.url, vigia: v.id, estado: v.estado, situacao: v.situacao };
+}
 
 // Contexto git/GitHub de uma pasta (para pré-preencher vigias de PR/CI)
 const rodar = (cmd, args, cwd) => new Promise((ok) => execFile(cmd, args, { cwd, timeout: 15000, windowsHide: true }, (e, out) => ok(e ? '' : String(out).trim())));
@@ -307,7 +328,7 @@ async function rotear(req, res) {
   if (p === '/api/pastas') return json(res, 200, { pastas: sugerirPastas(url.searchParams.get('q') || '') });
   if (p === '/api/sessoes' && req.method === 'POST') {
     const b = await lerJson(req);
-    const s = sessoes.criar({ pasta: b.pasta?.replace(/^~/, os.homedir()), modelo: b.modelo, modo: b.modo, retomar: b.retomar, titulo: b.titulo });
+    const s = await sessoes.criar({ pasta: b.pasta?.replace(/^~/, os.homedir()), modelo: b.modelo, modo: b.modo, retomar: b.retomar, titulo: b.titulo, worktree: !!b.worktree });
     return json(res, 200, { sessao: s.publica() });
   }
   if (p === '/api/contexto') return json(res, 200, await contexto(url.searchParams.get('pasta')));
@@ -378,6 +399,11 @@ async function rotear(req, res) {
     if (acao === 'responder' && req.method === 'POST') { s.responder(decodeURIComponent(m[3]), await lerJson(req)); return json(res, 200, { ok: true }); }
     if (acao === 'parar' && req.method === 'POST') { await s.parar(); return json(res, 200, { ok: true }); }
     if (acao === 'contexto' && req.method === 'GET') return json(res, 200, { contexto: await s.atualizarContexto() });
+    if (acao === 'diff' && req.method === 'GET') return json(res, 200, { diff: await s.diff() });
+    if (acao === 'descartar' && req.method === 'POST') { await s.descartar((await lerJson(req)).caminho); return json(res, 200, { diff: await s.diff() }); }
+    if (acao === 'voltar' && req.method === 'POST') { const b = await lerJson(req); return json(res, 200, { resultado: await s.voltar(decodeURIComponent(m[3] || ''), { simular: !!b.simular }) }); }
+    if (acao === 'worktree' && req.method === 'DELETE') return json(res, 200, await s.removerWorktree());
+    if (acao === 'automerge' && req.method === 'POST') { const b = await lerJson(req); return json(res, 200, await autoMerge(s, b.metodo || 'merge')); }
   }
   return json(res, 404, { erro: 'rota não encontrada' });
 }
@@ -387,7 +413,7 @@ function atender(req, res) {
   const de = req.socket.remoteAddress;
   if (!ehLocal(de) && (!rede.cfg.ativo || !ehPrivado(de))) { res.writeHead(403); return res.end(); }
   rotear(req, res).catch((e) => {
-    const status = e instanceof Erro400 || e instanceof ErroVigia ? 400 : 500;
+    const status = e instanceof Erro400 || e instanceof ErroVigia || e instanceof ErroGit ? 400 : 500;
     if (status === 500) console.error(e);
     if (!res.headersSent) json(res, status, { erro: e.message });
     else res.end();

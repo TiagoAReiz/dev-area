@@ -47,6 +47,19 @@ Abra pelo atalho **dev-area** (ou peça ao Claude "abre a tela", ou `/dev-area:t
 
 Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). Porta: `4848` (`DEV_AREA_PORTA`).
 
+## Worktree, mudanças, voltar atrás e auto merge
+
+- **Isolar em branch própria:** ao criar uma conversa num repo git, marque a opção e ela trabalha numa **worktree** só dela
+  (`~/.dev-area/worktrees/<repo>/`, branch `dev-area/<nome>`). Dá pra ter várias conversas no mesmo projeto sem uma pisar
+  na outra. Se o projeto tiver `.dev-area/setup.ps1` (ou `setup.sh`), ele roda ao criar (instalar dependências, copiar config local).
+- **± Mudanças:** painel com os arquivos que a conversa mudou e o diff. **Clique numa linha para comentar**; os comentários
+  vão juntos pro Claude. Dá pra descartar um arquivo, abrir PR e remover a worktree.
+- **↶ Voltar:** em cada mensagem sua, volta os arquivos para como estavam antes dela (checkpoint do Claude Code; 1º clique
+  mostra o que muda, 2º confirma). Vale para o que o Claude editou; commits feitos depois continuam no histórico.
+- **⇢ Auto merge:** mergeia o PR na hora se estiver pronto (aprovado, CI verde, sem conflito); senão cria um vigia que
+  **mergeia sozinho** quando ficar pronto. Se o CI falhar ou der conflito, avisa a conversa e continua esperando. Sem PR
+  ainda, pede pro Claude abrir (no formato do seu perfil) e ligar o auto merge.
+
 ## Celular na rede local
 
 No rodapé da lateral, **📱 Celular**: ligue "Permitir acesso pela rede local" e aponte a câmera do celular pro QR.

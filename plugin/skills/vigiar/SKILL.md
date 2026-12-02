@@ -26,7 +26,10 @@ Não ofereça para coisa que termina em segundos, nem mais de uma vez pela mesma
 
 ## Escolher o tipo (do mais barato para o mais caro)
 
-1. **pr**: `aprovado`, `ci-verde`, `ci-falhou`, `ci-terminou`, `comentario`, `mergeado`, `fechado`, `mudou`. Checa com `gh`, sem tokens.
+1. **pr**: `aprovado`, `ci-verde`, `ci-falhou`, `ci-terminou`, `comentario`, `mergeado`, `fechado`, `mudou`, `pronto-merge`. Checa com `gh`, sem tokens.
+   **Auto merge** = `pronto-merge` + `acao: merge` (+ `metodo` merge|squash|rebase): o servidor faz o `gh pr merge` sozinho
+   quando o PR estiver aprovado, com CI verde e sem conflito; se o CI falhar, der conflito ou pedirem mudanças, avisa a
+   conversa uma vez e continua esperando. Só com pedido/"sim" explícito do usuário. Na tela também há o botão ⇢ Auto merge.
 2. **ci**: `terminou`, `sucesso`, `falhou`, por `run` (id/URL) ou `branch` (vigia o próximo run). Se falhar, o final do log já vem junto.
 3. **comando**: `sucesso`, `falha`, `contem` (+ `texto`), `mudou`. Ex.: health check, status de deploy, fila, `kubectl rollout status`.
 4. **script** (contínuo): `linha` (cada linha do stdout que bate o `filtro` dispara; continua vigiando) ou `saiu` (dispara

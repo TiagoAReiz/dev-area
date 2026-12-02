@@ -87,6 +87,25 @@ test('servidor: acesso, pastas, sessão e anexo', { skip: !temSdk && 'rode npm i
     assert.match(vs.disparos[0].resumo, /exit 2[\s\S]*fim do build/);
     assert.equal((await post('/api/vigias', { tipo: 'script', quando: 'linha', alvo: { script: 'x', filtro: '(' } })).status, 400, 'filtro inválido');
 
+    // worktree: conversa isolada, diff, descartar e remover (sem chamar o Claude)
+    const { execFileSync } = require('node:child_process');
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'repo-'));
+    const g = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8' }).trim();
+    g('init', '-q', '-b', 'main'); fs.writeFileSync(path.join(repo, 'a.txt'), 'um\n'); g('add', '.'); g('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init');
+    const wt = (await (await post('/api/sessoes', { pasta: repo, worktree: true, titulo: 'Teste WT' })).json()).sessao;
+    assert.match(wt.worktree.branch, /^dev-area\/teste-wt-/);
+    assert.ok(fs.existsSync(path.join(wt.pasta, 'a.txt')) && wt.pasta !== repo);
+    fs.writeFileSync(path.join(wt.pasta, 'a.txt'), 'um\ndois\n');
+    fs.writeFileSync(path.join(wt.pasta, 'b.txt'), 'novo\n');
+    let dif = (await (await fetch(`${B}/api/sessoes/${wt.id}/diff`, { headers: H })).json()).diff;
+    assert.deepEqual(dif.arquivos.map((a) => `${a.status}${a.caminho}+${a.add}`), ['Ma.txt+1', '?b.txt+1']);
+    dif = (await (await post(`/api/sessoes/${wt.id}/descartar`, { caminho: 'b.txt' })).json()).diff;
+    assert.equal(dif.arquivos.length, 1);
+    assert.equal(fs.readFileSync(path.join(repo, 'a.txt'), 'utf8'), 'um\n', 'repo original intacto');
+    const rmw = await (await fetch(`${B}/api/sessoes/${wt.id}/worktree`, { method: 'DELETE', headers: H })).json();
+    assert.equal(rmw.branchApagada, true);
+    assert.ok(!fs.existsSync(wt.pasta));
+
     // rede local: começa desligada e não pareia desligada
     const rede = await (await fetch(`${B}/api/rede`, { headers: H })).json();
     assert.equal(rede.rede.ativo, false);

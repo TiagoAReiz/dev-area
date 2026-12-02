@@ -16,7 +16,9 @@ export function ferramentasDeVigia({ vigias, sessao, aoCriar }) {
 (você executa) e notifica o usuário. Prefira tipos baratos: pr, ci e comando não gastam tokens; claude (checagem com Haiku pelo
 Chrome/web) só para o que não tem API (Slack, Teams, Jira, uma página). Confirme com o usuário antes de criar.
 Tipos e "quando":
-- pr: aprovado | ci-verde | ci-falhou | ci-terminou | comentario (novo comentário/review) | mergeado | fechado | mudou. Precisa de "pr".
+- pr: aprovado | ci-verde | ci-falhou | ci-terminou | comentario (novo comentário/review) | mergeado | fechado | mudou | pronto-merge. Precisa de "pr".
+  pronto-merge + acao "merge" = AUTO MERGE: o servidor mergeia sozinho (gh pr merge) quando o PR ficar pronto (aprovado, CI verde, sem conflito);
+  se o CI falhar ou der conflito, avisa a conversa e continua esperando. Só crie com pedido explícito do usuário para mergear.
 - ci: terminou | sucesso | falhou. Precisa de "run" (id/URL) ou "branch" (vigia o próximo run da branch).
 - comando: sucesso (exit 0) | falha | contem (saída contém "texto") | mudou (saída mudou). Precisa de "comando" (roda na pasta do projeto).
 - claude: condicao. Precisa de "verificar" (o que olhar, com onde: canal do Slack, URL...) e "condicao" (quando disparar).
@@ -38,6 +40,8 @@ Tipos e "quando":
       verificar: z.string().optional().describe('tipo claude: o que verificar e onde'),
       condicao: z.string().optional().describe('tipo claude: quando disparar'),
       script: z.string().optional().describe('tipo script: script de longa duração (PowerShell no Windows, bash no resto); cada linha do stdout é um evento'),
+      acao: z.enum(["merge"]).optional().describe("tipo pr: merge = o servidor faz o merge sozinho quando disparar (use com quando=pronto-merge)"),
+      metodo: z.enum(["merge", "squash", "rebase"]).optional().describe("método do merge (padrão merge)"),
       filtro: z.string().optional().describe('tipo script: regex; só linhas que batem viram evento. Cubra sucesso e falha'),
       intervalo_segundos: z.number().optional().describe('padrão: pr 60, ci 45, comando 60, claude 600 (mínimo 300)'),
       repetir: z.boolean().optional().describe('continua vigiando depois de disparar (ex.: cada nova mensagem)'),
@@ -46,7 +50,7 @@ Tipos e "quando":
     async (a) => {
       try {
         const v = await vigias.criar({
-          tipo: a.tipo, quando: a.quando, entao: a.entao, titulo: a.titulo, intervalo: a.intervalo_segundos, repetir: a.repetir, horas: a.horas,
+          tipo: a.tipo, quando: a.quando, entao: a.entao, acao: a.acao, metodo: a.metodo, titulo: a.titulo, intervalo: a.intervalo_segundos, repetir: a.repetir, horas: a.horas,
           alvo: { pr: a.pr, repo: a.repo, run: a.run, branch: a.branch, comando: a.comando, texto: a.texto, verificar: a.verificar, condicao: a.condicao, script: a.script, filtro: a.filtro },
           conversa: sessao.meta.id, pasta: sessao.meta.pasta,
         });
