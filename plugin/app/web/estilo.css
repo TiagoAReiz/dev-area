@@ -516,3 +516,42 @@ h2 { font-size: 22px; letter-spacing: -.02em; margin: 0 0 4px; }
 .gd-editor textarea { width: 100%; background: var(--elev); border: 1px solid var(--linha); border-radius: 8px; padding: 6px 9px; color: var(--txt); resize: vertical; }
 .gd-editor .botoes { display: flex; gap: 6px; margin-top: 6px; }
 @media (max-width: 900px) { .gaveta-diff { width: 100vw; } .gd-corpo { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .gd-arquivos { max-height: 30vh; border-right: 0; border-bottom: 1px solid var(--linha); } }
+
+/* quadro de tarefas */
+.nav-quadro { margin: 0 10px 6px; display: flex; align-items: center; gap: 8px; text-align: left; background: transparent; border: 1px solid var(--linha); border-radius: 9px; padding: 6px 10px; font-size: 13px; color: var(--txt); }
+.nav-quadro:hover { background: var(--painel); }
+#n-quadro:not(:empty) { margin-left: auto; background: var(--iris); color: var(--iris-txt); border-radius: 99px; padding: 0 7px; font-size: 11px; font-weight: 700; }
+#quadro { overflow: hidden; }
+.quadro-cab { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding: 22px 24px 10px; flex-wrap: wrap; }
+.quadro-cab h1 { margin: 0; }
+.quadro-cab .sub { max-width: 760px; margin: 4px 0 0; }
+.quadro-acoes { display: flex; gap: 8px; }
+.quadro-colunas { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(250px, 1fr)); gap: 12px; padding: 8px 24px 24px; overflow: auto; align-items: start; }
+.qd-col { background: var(--afundado); border: 1px solid var(--linha); border-radius: 12px; padding: 10px; min-height: 180px; display: flex; flex-direction: column; gap: 8px; transition: border-color var(--t); }
+.qd-col.alvo { border-color: var(--iris); background: color-mix(in srgb, var(--iris) 6%, var(--afundado)); }
+.qd-col h2 { margin: 0 2px 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--sub); display: flex; justify-content: space-between; }
+.qd-n { color: var(--fraco); font-weight: 600; }
+.qd-cards { display: flex; flex-direction: column; gap: 8px; }
+.qd-vazio { margin: 8px 4px; font-size: 12.5px; }
+.qd-card { background: var(--elev); border: 1px solid var(--linha); border-radius: 10px; padding: 10px 11px; display: flex; flex-direction: column; gap: 6px; cursor: grab; box-shadow: var(--sombra); }
+.qd-card:focus-visible { outline: 2px solid var(--iris); }
+.qd-card.arrastando { opacity: .5; }
+.qd-card.pede { border-color: var(--ambar); box-shadow: 0 0 0 1px var(--ambar) inset; }
+.qd-topo { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.qd-issue { font: 600 12px ui-monospace, monospace; color: var(--iris); text-decoration: none; }
+.qd-meta { font-size: 11.5px; }
+.qd-desc { margin: 0; font-size: 12.5px; color: var(--sub); white-space: pre-wrap; }
+.qd-versoes { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--linha); padding-top: 6px; }
+.qd-versao { display: grid; grid-template-columns: 10px auto 1fr auto; grid-template-areas: "p n s d" "a a a a"; gap: 2px 8px; align-items: center; font-size: 12px; padding: 4px; border-radius: 7px; }
+.qd-versao .ponto { grid-area: p; } .qd-v-nome { grid-area: n; font-weight: 600; } .qd-v-st { grid-area: s; } .qd-v-diff { grid-area: d; font-size: 11.5px; white-space: nowrap; }
+.qd-v-acoes { grid-area: a; display: flex; gap: 6px; justify-content: flex-end; }
+.qd-v-diff .add { color: var(--verde); } .qd-v-diff .del { color: var(--erro); }
+.qd-versao.escolhida { background: color-mix(in srgb, var(--verde) 10%, transparent); }
+.qd-acoes { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+.qd-sel { font-size: 12px; padding: 3px 6px; margin-right: auto; max-width: 100%; }
+.is-lista { display: flex; flex-direction: column; gap: 4px; max-height: 45vh; overflow: auto; }
+.is-item { flex-direction: row !important; align-items: flex-start !important; gap: 8px !important; font-weight: 400 !important; padding: 6px; border-radius: 8px; border: 1px solid var(--linha); }
+.is-item b { color: var(--txt); font-size: 13px; }
+.is-item.ja { opacity: .55; }
+@media (max-width: 900px) { .quadro-colunas { grid-template-columns: repeat(4, 82vw); } }
+.qd-versao > * { align-self: center; }

@@ -153,7 +153,7 @@ class Sessao {
       claudeSid, contexto: contexto || null, pendentes: this.pendentes.size,
       agentes: this.meta.agentes || [], agentesAtivos: this.agentesAtivos(),
       worktree: this.meta.worktree ? { branch: this.meta.worktree.branch, base: this.meta.worktree.base, raiz: this.meta.worktree.raiz, removida: !!this.meta.worktree.removida } : null,
-      temGit: !!(this.meta.worktree || this.meta.baseSha), pr: this.meta.pr || null };
+      temGit: !!(this.meta.worktree || this.meta.baseSha), pr: this.meta.pr || null, tarefa: this.meta.tarefa || null };
   }
 
   salvarMeta() { fs.writeFileSync(this.arqMeta, JSON.stringify(this.meta, null, 1)); }
@@ -433,7 +433,12 @@ class Sessao {
     const wt = this.meta.worktree;
     if (!wt || wt.removida) throw new Erro400('esta conversa não tem worktree');
     // espera o processo do Claude sair: no Windows ele segura os arquivos da pasta
-    if (this.q) { this.encerrar(); await Promise.race([this.terminou, new Promise((ok) => setTimeout(ok, 15_000))]); }
+    // pendência (permissão/pergunta) segura o turno e o processo não sai: nega e interrompe antes
+    if (this.q) {
+      await this.parar().catch(() => {});
+      this.encerrar();
+      await Promise.race([this.terminou, new Promise((ok) => setTimeout(ok, 15_000))]);
+    }
     const r = await removerWorktree(wt).catch((e) => { throw new Erro400(e.message); });
     wt.removida = true;
     this.mudar({ worktree: wt, arquivada: true });

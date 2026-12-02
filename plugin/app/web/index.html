@@ -19,6 +19,7 @@
     <div class="busca">
       <input id="filtro" type="search" placeholder="Buscar conversas…" autocomplete="off" aria-label="Buscar conversas">
     </div>
+    <button id="btn-quadro" class="nav-quadro" title="Quadro de tarefas (Alt+Q)"><span aria-hidden="true">▦</span> Quadro de tarefas <span id="n-quadro"></span></button>
     <button id="agentes-global" class="agentes-global" hidden></button>
     <nav id="lista" aria-label="Lista de conversas"></nav>
 
@@ -94,6 +95,20 @@
         <div id="plano" hidden></div>
         <div id="compositor-conversa-lugar"></div>
       </div>
+    </section>
+
+    <!-- Quadro de tarefas -->
+    <section id="quadro" class="visao" hidden>
+      <div class="barra-mini"><button class="fantasma pequeno btn-lateral" title="Mostrar conversas" aria-label="Mostrar conversas">☰</button></div>
+      <div class="quadro-cab">
+        <div><p class="sobre">Tarefas</p><h1>Quadro</h1>
+          <p class="sub">Arraste entre as colunas. <b>Iniciar</b> abre uma conversa (em worktree própria) com o pedido; com 2-3 versões, cada uma roda na sua branch e você escolhe a melhor na revisão.</p></div>
+        <div class="quadro-acoes">
+          <button id="qd-importar" class="pequeno">⇣ Importar issues</button>
+          <button id="qd-nova" class="primario pequeno">+ Tarefa</button>
+        </div>
+      </div>
+      <div id="quadro-colunas" class="quadro-colunas"></div>
     </section>
 
     <!-- Todos os agentes de todas as conversas -->
@@ -192,6 +207,29 @@
   </div>
   <footer id="gd-rodape" class="gd-rodape"></footer>
 </aside>
+<div id="modal-tarefa" class="modal" hidden>
+  <form class="modal-caixa" id="form-tarefa" autocomplete="off" role="dialog" aria-modal="true" aria-labelledby="tf-titulo-h">
+    <h3 id="tf-titulo-h"><span aria-hidden="true">▦</span> Nova tarefa</h3>
+    <label class="largo"><span>Título</span><input id="tf-titulo" required placeholder="Login com Google"></label>
+    <label class="largo"><span>Descrição (o que precisa, critérios, links)</span><textarea id="tf-desc" rows="5" placeholder="Usuário entra com a conta Google; criar usuário no primeiro login; testes de integração."></textarea></label>
+    <div class="vg-campos">
+      <label><span>Projeto</span><input id="tf-pasta" class="mono" list="pastas" placeholder="C:\caminho\do\projeto"></label>
+      <label><span>Modelo</span><select id="tf-modelo"></select></label>
+    </div>
+    <div class="botoes"><button type="button" id="tf-cancelar">Cancelar</button><button type="button" id="tf-criar-iniciar">Criar e iniciar</button><button class="primario" id="tf-criar">Criar</button></div>
+  </form>
+</div>
+<div id="modal-issues" class="modal" hidden>
+  <div class="modal-caixa" role="dialog" aria-modal="true" aria-labelledby="is-titulo">
+    <h3 id="is-titulo"><span aria-hidden="true">⇣</span> Importar issues do GitHub</h3>
+    <div class="vg-campos">
+      <label class="largo"><span>Projeto</span><input id="is-pasta" class="mono" list="pastas" placeholder="C:\caminho\do\projeto"></label>
+    </div>
+    <button type="button" id="is-buscar" class="pequeno">Buscar issues abertas</button>
+    <div id="is-lista" class="is-lista"></div>
+    <div class="botoes"><button type="button" id="is-cancelar">Cancelar</button><button type="button" class="primario" id="is-importar" disabled>Importar</button></div>
+  </div>
+</div>
 <div id="modal-celular" class="modal" hidden>
   <div class="modal-caixa" role="dialog" aria-modal="true" aria-labelledby="cel-titulo">
     <h3 id="cel-titulo"><span aria-hidden="true">📱</span> Celular na rede local</h3>

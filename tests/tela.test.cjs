@@ -106,6 +106,18 @@ test('servidor: acesso, pastas, sessão e anexo', { skip: !temSdk && 'rode npm i
     assert.equal(rmw.branchApagada, true);
     assert.ok(!fs.existsSync(wt.pasta));
 
+    // quadro de tarefas (sem iniciar: não chama o Claude)
+    assert.equal((await post('/api/tarefas', { titulo: '', pasta: repo })).status, 400);
+    const tf = (await (await post('/api/tarefas', { titulo: 'Card de teste', descricao: 'x', pasta: repo, origem: { tipo: 'github', numero: 1, url: 'https://github.com/o/r/issues/1' } })).json()).tarefa;
+    assert.equal(tf.coluna, 'fazer');
+    assert.equal((await post('/api/tarefas', { titulo: 'dup', pasta: repo, origem: { url: 'https://github.com/o/r/issues/1' } })).status, 400, 'issue duplicada');
+    const sem = fs.mkdtempSync(path.join(os.tmpdir(), 'semgit-'));
+    const tf2 = (await (await post('/api/tarefas', { titulo: 'Sem git', pasta: sem })).json()).tarefa;
+    assert.equal((await post(`/api/tarefas/${tf2.id}/iniciar`, { versoes: 2 })).status, 400, 'melhor de N exige git');
+    const mv = await fetch(`${B}/api/tarefas/${tf.id}`, { method: 'PATCH', headers: H, body: JSON.stringify({ coluna: 'feito' }) });
+    assert.equal((await mv.json()).tarefa.coluna, 'feito');
+    for (const x of [tf, tf2]) assert.equal((await fetch(`${B}/api/tarefas/${x.id}`, { method: 'DELETE', headers: H })).status, 200);
+
     // rede local: começa desligada e não pareia desligada
     const rede = await (await fetch(`${B}/api/rede`, { headers: H })).json();
     assert.equal(rede.rede.ativo, false);

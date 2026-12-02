@@ -11,7 +11,8 @@ import { Vigias, ErroVigia, TIPOS as TIPOS_VIGIA } from './vigias.mjs';
 import { ferramentasDeVigia } from './ferramentas-mcp.mjs';
 import { execFile } from 'node:child_process';
 import { Rede, ehLocal, ehPrivado, nomeDoAparelho, ipsDaRede } from './rede.mjs';
-import { ErroGit } from './git.mjs';
+import { ErroGit, raizDoRepo } from './git.mjs';
+import { Tarefas, ErroTarefa } from './tarefas.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.resolve(AQUI, '..');
@@ -29,7 +30,9 @@ if (!fs.existsSync(arqToken)) fs.writeFileSync(arqToken, crypto.randomBytes(24).
 const TOKEN = fs.readFileSync(arqToken, 'utf8').trim();
 
 const clientes = new Set();
+let tarefas;
 const emitir = (sid, ev) => {
+  if (ev.k === 'meta' && tarefas) tarefas.aoMudarConversa(ev.meta);
   const linha = `data: ${JSON.stringify({ sid, ev })}\n\n`;
   for (const res of clientes) res.write(linha);
 };
@@ -70,6 +73,45 @@ const publicarUso = (forcar = true) => {
 sessoes.aoTerminarTurno = () => publicarUso();
 sessoes.aoLimite = (info) => { emitir(null, { k: 'limite', info }); publicarUso(); };
 setInterval(() => { if (clientes.size) publicarUso(false); }, 3 * 60_000).unref();
+
+tarefas = new Tarefas({ arquivo: path.join(APP, 'tarefas.json'), emitir: (ev) => emitir(null, ev) });
+
+// Inicia um card: 1 conversa, ou N versões (melhor de N), cada uma em worktree própria quando o projeto é git.
+async function iniciarTarefa(t, { versoes = 1, modelos = [], modo } = {}) {
+  if (t.coluna === 'rodando' && t.conversas.some((c) => ['trabalhando', 'esperando'].includes(sessoes.pegar(c.id)?.meta.status))) throw new Erro400('essa tarefa já está rodando');
+  const n = Math.max(1, Math.min(4, Number(versoes) || 1));
+  const git = !!(await raizDoRepo(t.pasta));
+  if (n > 1 && !git) throw new Erro400('melhor de N precisa de um repositório git (cada versão roda na sua branch)');
+  const novas = [];
+  for (let i = 0; i < n; i++) {
+    const modelo = modelos[i] || t.modelo || '';
+    const titulo = n > 1 ? `${t.titulo} · v${i + 1}${modelo ? ` (${modelo})` : ''}` : t.titulo;
+    const s = await sessoes.criar({ pasta: t.pasta, modelo, modo: modo || 'acceptEdits', titulo, worktree: git });
+    s.meta.tarefa = t.id;
+    s.salvarMeta();
+    const texto = tarefas.pedido(t, { versao: i + 1, total: n });
+    s.enviar({ texto, conteudo: [{ type: 'text', text: texto }] });
+    novas.push({ id: s.meta.id, versao: i + 1, modelo, status: 'trabalhando' });
+  }
+  t.conversas = novas;
+  t.escolhida = n === 1 ? novas[0].id : null;
+  return tarefas.mudar(t.id, { coluna: 'rodando' });
+}
+
+// Melhor de N: fica com uma versão; as outras perdem a worktree e são arquivadas.
+async function escolherVersao(t, conversa) {
+  if (!t.conversas.some((c) => c.id === conversa)) throw new Erro400('essa conversa não é desta tarefa');
+  const avisos = [];
+  for (const c of t.conversas) {
+    if (c.id === conversa) continue;
+    const s = sessoes.pegar(c.id);
+    if (!s) continue;
+    try { if (s.meta.worktree && !s.meta.worktree.removida) await s.removerWorktree(); else await s.configurar({ arquivada: true }); }
+    catch (e) { avisos.push(`v${c.versao}: ${e.message}`); }
+  }
+  t.conversas = t.conversas.filter((c) => c.id === conversa);
+  return { tarefa: tarefas.mudar(t.id, { escolhida: conversa }), avisos };
+}
 
 vigias = new Vigias({ arquivo: path.join(APP, 'vigias.json'), pluginDir: PLUGIN, disparar: dispararVigia,
   emitir: (ev) => { emitir(null, ev); if (ev.acao === 'cancelado') anotarVigia(ev.vigia, 'cancelado'); } });
@@ -323,7 +365,7 @@ async function rotear(req, res) {
     return;
   }
   if (p === '/api/estado' && req.method === 'GET') {
-    return json(res, 200, { local: ehLocal(req.socket.remoteAddress), versao: VERSAO, sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, home: os.homedir() });
+    return json(res, 200, { local: ehLocal(req.socket.remoteAddress), versao: VERSAO, sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, tarefas: tarefas.todas(), home: os.homedir() });
   }
   if (p === '/api/pastas') return json(res, 200, { pastas: sugerirPastas(url.searchParams.get('q') || '') });
   if (p === '/api/sessoes' && req.method === 'POST') {
@@ -332,6 +374,24 @@ async function rotear(req, res) {
     return json(res, 200, { sessao: s.publica() });
   }
   if (p === '/api/contexto') return json(res, 200, await contexto(url.searchParams.get('pasta')));
+  if (p === '/api/tarefas' && req.method === 'GET') return json(res, 200, { tarefas: tarefas.todas() });
+  if (p === '/api/tarefas' && req.method === 'POST') { const b = await lerJson(req); return json(res, 200, { tarefa: tarefas.criar({ ...b, pasta: b.pasta && path.resolve(b.pasta.replace(/^~/, os.homedir())) }) }); }
+  if (p === '/api/issues') {
+    const pasta = url.searchParams.get('pasta');
+    if (!pasta || !fs.existsSync(pasta)) return json(res, 400, { erro: 'escolha o projeto' });
+    const saida = await rodar('gh', ['issue', 'list', '--state', 'open', '--limit', '50', '--json', 'number,title,body,url,labels,assignees'], pasta);
+    if (!saida) return json(res, 400, { erro: 'não consegui listar as issues (o projeto tem remote no GitHub? o gh está logado?)' });
+    const ja = new Set(tarefas.todas().map((x) => x.origem?.url).filter(Boolean));
+    return json(res, 200, { issues: JSON.parse(saida).map((i) => ({ ...i, noQuadro: ja.has(i.url) })) });
+  }
+  const mt = p.match(/^\/api\/tarefas\/([a-f0-9]+)(?:\/([a-z]+))?$/);
+  if (mt) {
+    const tf = tarefas.pegar(mt[1]);
+    if (!mt[2] && req.method === 'PATCH') return json(res, 200, { tarefa: tarefas.mudar(tf.id, await lerJson(req)) });
+    if (!mt[2] && req.method === 'DELETE') { tarefas.apagar(tf.id); return json(res, 200, { ok: true }); }
+    if (mt[2] === 'iniciar' && req.method === 'POST') return json(res, 200, { tarefa: await iniciarTarefa(tf, await lerJson(req)) });
+    if (mt[2] === 'escolher' && req.method === 'POST') return json(res, 200, await escolherVersao(tf, (await lerJson(req)).conversa));
+  }
   if (p === '/api/uso') return json(res, 200, { uso: await sessoes.uso({ forcar: url.searchParams.has('forcar') }) });
   if (p === '/api/vigias' && req.method === 'GET') return json(res, 200, { vigias: vigias.todas(), tipos: TIPOS_VIGIA });
   if (p === '/api/vigias' && req.method === 'POST') {
@@ -413,7 +473,7 @@ function atender(req, res) {
   const de = req.socket.remoteAddress;
   if (!ehLocal(de) && (!rede.cfg.ativo || !ehPrivado(de))) { res.writeHead(403); return res.end(); }
   rotear(req, res).catch((e) => {
-    const status = e instanceof Erro400 || e instanceof ErroVigia || e instanceof ErroGit ? 400 : 500;
+    const status = e instanceof Erro400 || e instanceof ErroVigia || e instanceof ErroGit || e instanceof ErroTarefa ? 400 : 500;
     if (status === 500) console.error(e);
     if (!res.headersSent) json(res, status, { erro: e.message });
     else res.end();
