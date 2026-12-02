@@ -1,4 +1,6 @@
 // Tela do dev-area: lista de conversas + chat com o Claude Code.
+import { criarVoz } from './voz.js';
+let voz = null;
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...filhos) => {
   const e = document.createElement(tag);
@@ -149,6 +151,7 @@ function conectar() {
     if (ev.k === 'resposta') estado.pendentes.delete(ev.id);
     estado.eventos.push(ev);
     desenharLinha();
+    voz?.aoEvento(ev);
   };
   setInterval(carregarTerminal, 5000);
 }
@@ -1756,6 +1759,7 @@ function iniciar() {
   $('#agentes-global').onclick = irAgentes;
   $('#filtro').oninput = (e) => { estado.filtro = e.target.value; desenharLista(); };
   $('#btn-enviar').onclick = enviar;
+  voz = criarVoz({ entrada: $('#entrada'), enviar, toast, botaoMic: $('#btn-mic'), botaoConversa: $('#btn-conversa-voz'), botaoLer: $('#btn-ler') });
   $('#entrada').addEventListener('input', ajustarAltura);
   $('#entrada').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); enviar(); }

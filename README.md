@@ -76,6 +76,13 @@ Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). 
   da janela configurada; para 75% num modelo de 1M use `783000` (o `/dev-area:setup` oferece). Obs.: a variável
   `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` não teve efeito nos testes; use a janela.
 
+## Voz
+
+- **🎙 Ditado** (ou Alt+V): fala e o texto aparece no compositor enquanto você fala; Enter manda. Usa o reconhecimento de voz do Chrome/Edge (o áudio vai para o serviço de fala do navegador).
+- **🔊 Ler respostas:** as respostas do Claude são lidas com a voz pt-BR do sistema (no Windows, Microsoft Maria/Daniel, offline). Código vira "trecho de código na tela". Esc para de falar.
+- **🗣 Conversa por voz:** escuta, manda sozinho depois de ~1,7 s de pausa, responde falando e volta a ouvir. Avisa em voz quando há pergunta ou permissão na tela.
+- No celular pela rede local o microfone não funciona (o navegador exige HTTPS fora do localhost).
+
 ## Effort e limite da assinatura
 
 - **Effort por conversa:** seletor no cabeçalho (e na criação da conversa): padrão, low, medium, high, xhigh ou max.

@@ -619,3 +619,10 @@ h2 { font-size: 22px; letter-spacing: -.02em; margin: 0 0 4px; }
 .proj-msg { margin: 6px 4px; font-size: 12.5px; }
 .proj-rodape { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--linha); padding-top: 6px; font-size: 11.5px; }
 .quadro-acoes { align-items: center; }
+
+/* ================================================================ voz */
+.btn-voz { font-size: 14px; padding: 2px 8px; }
+.btn-voz.ativo { background: var(--iris-suave); color: var(--iris-tinta); border-color: color-mix(in srgb, var(--iris) 40%, transparent); }
+#btn-mic.ativo { color: #fff; background: var(--erro); border-color: var(--erro); animation: escuta 1.2s ease-in-out infinite; }
+@keyframes escuta { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--erro) 25%, transparent); } }
+@media (prefers-reduced-motion: reduce) { #btn-mic.ativo { animation: none; } }
