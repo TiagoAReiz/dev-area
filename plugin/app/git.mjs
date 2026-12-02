@@ -64,6 +64,10 @@ export async function removerWorktree({ raiz, caminho, branch }) {
       break;
     } catch (e) {
       if (!fs.existsSync(caminho)) { await git(['worktree', 'prune'], raiz); break; } // apagada à mão: só limpa o registro
+      // o git já tirou do registro mas a pasta ficou (arquivo preso no Windows): termina apagando a pasta
+      if (/is not a working tree/i.test(e.message)) {
+        try { fs.rmSync(caminho, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }); await git(['worktree', 'prune'], raiz); break; } catch (x) { if (tentativa >= 5) throw x; }
+      }
       if (tentativa >= 5) throw e;
       await new Promise((r) => setTimeout(r, 1000 * tentativa));
     }

@@ -60,6 +60,17 @@ Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). 
   **mergeia sozinho** quando ficar pronto. Se o CI falhar ou der conflito, avisa a conversa e continua esperando. Sem PR
   ainda, pede pro Claude abrir (no formato do seu perfil) e ligar o auto merge.
 
+## Quadro de tarefas e melhor de N
+
+**▦ Quadro de tarefas** (lateral, ou Alt+Q): colunas *A fazer → Rodando → Revisão → Feito*, com arrastar e soltar.
+
+- **+ Tarefa** (título, descrição, projeto, modelo) ou **⇣ Importar issues** abertas do GitHub do projeto.
+- **▶ Iniciar** abre uma conversa em worktree própria com o pedido da tarefa. O card vai sozinho para *Revisão* quando a
+  conversa termina; se ela precisar de você (permissão/pergunta), o card fica destacado.
+- **Melhor de N:** inicie com *2 versões (Opus × Sonnet)*, *3 versões (Opus × Sonnet × Haiku)* ou *2 do mesmo modelo*.
+  Cada versão roda na sua branch, em paralelo. Na revisão você vê o tamanho do diff de cada uma, abre e compara
+  (**± Mudanças** de cada conversa) e clica **Escolher**: as outras perdem a worktree e são arquivadas.
+
 ## Celular na rede local
 
 No rodapé da lateral, **📱 Celular**: ligue "Permitir acesso pela rede local" e aponte a câmera do celular pro QR.

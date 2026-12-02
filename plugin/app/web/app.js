@@ -137,6 +137,7 @@ function conectar() {
     if (ev.k === 'meta') { atualizarMeta(ev.meta); return; }
     if (ev.k === 'apagada') { estado.sessoes.delete(sid); if (estado.atual === sid) irInicio(); desenharLista(); return; }
     if (ev.k === 'vigia') { aoMudarVigia(ev); return; }
+    if (ev.k === 'tarefa') { aoMudarTarefa(ev); return; }
     if (sid !== estado.atual) return;
     if (ev.k === 'delta') { estado.delta = ev.texto; desenharDelta(); return; }
     if (ev.k === 'texto' || ev.k === 'fim') estado.delta = '';
@@ -158,6 +159,8 @@ async function carregarEstado() {
   estado.sessoes = new Map(j.sessoes.map((s) => [s.id, s]));
   estado.terminal = j.terminal;
   estado.vigias = new Map((j.vigias || []).map((v) => [v.id, v]));
+  estado.tarefas = new Map((j.tarefas || []).map((x) => [x.id, x]));
+  contarQuadro();
   estado.tiposVigia = j.tiposVigia || {};
   desenharLista(); desenharRecentes(); atualizarTitulo();
   if (estado.visao === 'agentes') desenharTodosAgentes();
@@ -191,6 +194,11 @@ function atualizarMeta(meta) {
     else atualizarCartoesAgente();
   }
   if (estado.visao === 'agentes') desenharTodosAgentes();
+  // quadro: redesenha só se a conversa é de uma tarefa e algo visível mudou (status ou agentes)
+  if (estado.visao === 'quadro' && meta.tarefa && (!antes || antes.status !== meta.status || antes.agentesAtivos !== meta.agentesAtivos)) {
+    if (meta.status === 'pronta') atualizarDiff(meta.id);
+    desenharQuadro();
+  }
   atualizarTitulo();
 }
 function atualizarTitulo() {
@@ -592,6 +600,178 @@ function checarWorktree() {
       if (ctx.branch) $('#nova-wt').checked = localStorage.getItem('ultimoWorktree') !== '0';
     } catch { $('#nova-wt-l').hidden = true; }
   }, 350);
+}
+
+// ---------------------------------------------------------------- quadro de tarefas (+ melhor de N)
+estado.tarefas = estado.tarefas || new Map();
+const COLUNAS_QUADRO = [['fazer', 'A fazer'], ['rodando', 'Rodando'], ['revisao', 'Revisão'], ['feito', 'Feito']];
+const VERSOES = [
+  ['1', '1 versão'],
+  ['2', '2 versões · Opus × Sonnet'],
+  ['3', '3 versões · Opus × Sonnet × Haiku'],
+  ['2m', '2 versões · mesmo modelo'],
+];
+
+function irQuadro() {
+  estado.atual = null; estado.termAtual = null;
+  mostrar('quadro'); desenharLista(); desenharQuadro();
+  history.replaceState(null, '', '#quadro');
+}
+function aoMudarTarefa(ev) {
+  if (ev.acao === 'apagada') estado.tarefas.delete(ev.tarefa.id); else estado.tarefas.set(ev.tarefa.id, ev.tarefa);
+  contarQuadro();
+  if (estado.visao === 'quadro') desenharQuadro();
+}
+function contarQuadro() {
+  const ativos = [...estado.tarefas.values()].filter((t) => t.coluna === 'rodando' || t.coluna === 'revisao').length;
+  $('#n-quadro').textContent = ativos ? String(ativos) : '';
+}
+
+function desenharQuadro() {
+  contarQuadro();
+  const todas = [...estado.tarefas.values()].sort((a, b) => (a.ordem ?? a.criada) - (b.ordem ?? b.criada));
+  const cols = COLUNAS_QUADRO.map(([id, nome]) => {
+    const cards = todas.filter((t) => t.coluna === id);
+    const col = el('section', { class: `qd-col qd-${id}`, 'aria-label': nome },
+      el('h2', {}, nome, el('span', { class: 'qd-n', textContent: String(cards.length) })),
+      el('div', { class: 'qd-cards' }, ...cards.map(cardTarefa)),
+      id === 'fazer' && !cards.length ? el('p', { class: 'sub qd-vazio', textContent: 'Crie uma tarefa ou importe issues do GitHub.' }) : null);
+    // soltar card arrastado
+    col.addEventListener('dragover', (e) => { e.preventDefault(); col.classList.add('alvo'); });
+    col.addEventListener('dragleave', () => col.classList.remove('alvo'));
+    col.addEventListener('drop', async (e) => {
+      e.preventDefault(); col.classList.remove('alvo');
+      const tid = e.dataTransfer.getData('text/tarefa');
+      const t = estado.tarefas.get(tid);
+      if (!t || t.coluna === id) return;
+      if (id === 'rodando') return iniciarTarefa(t, '1');
+      await api('PATCH', `/api/tarefas/${tid}`, { coluna: id }).catch((x) => toast(x.message));
+    });
+    return col;
+  });
+  trocar($('#quadro-colunas'), ...cols);
+}
+
+function cardTarefa(t) {
+  const versoes = (t.conversas || []).map((c) => ({ ...c, s: estado.sessoes.get(c.id) }));
+  const card = el('article', { class: `qd-card${versoes.some((v) => v.s?.status === 'esperando') ? ' pede' : ''}`, draggable: true, tabIndex: 0 },
+    el('div', { class: 'qd-topo' },
+      el('b', { textContent: t.titulo }),
+      t.origem?.url ? el('a', { href: t.origem.url, target: '_blank', class: 'qd-issue', textContent: `#${t.origem.numero}`, onclick: (e) => e.stopPropagation() }) : null),
+    el('div', { class: 'qd-meta sub' }, el('span', { class: 'mono', textContent: nomePasta(t.pasta), title: t.pasta }), t.modelo ? ` · ${t.modelo}` : ''),
+    t.descricao ? el('p', { class: 'qd-desc', textContent: t.descricao.slice(0, 180) + (t.descricao.length > 180 ? '…' : '') }) : null,
+    versoes.length ? el('div', { class: 'qd-versoes' }, ...versoes.map((v) => linhaVersao(t, v, versoes.length > 1))) : null,
+    el('div', { class: 'qd-acoes' }, ...acoesDoCard(t)));
+  card.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/tarefa', t.id); card.classList.add('arrastando'); });
+  card.addEventListener('dragend', () => card.classList.remove('arrastando'));
+  card.addEventListener('keydown', (e) => { if (e.key === 'Enter' && versoes[0]) abrirSessao(versoes[0].id); });
+  return card;
+}
+
+function linhaVersao(t, v, varias) {
+  const s = v.s;
+  const d = estado.diffs[v.id];
+  if (s?.temGit && !d && (t.coluna === 'revisao' || t.coluna === 'rodando')) atualizarDiff(v.id).then(() => { if (estado.visao === 'quadro') desenharQuadro(); });
+  const st = s?.status || v.status || 'nova';
+  return el('div', { class: `qd-versao${t.escolhida === v.id && varias ? ' escolhida' : ''}` },
+    el('span', { class: `ponto ${st}`, 'aria-hidden': 'true' }),
+    el('span', { class: 'qd-v-nome' }, varias ? `v${v.versao}` : 'conversa', v.modelo ? el('small', { class: 'sub', textContent: ` ${v.modelo}` }) : null),
+    el('span', { class: 'qd-v-st sub', textContent: `${STATUS[st] || st}${s?.agentesAtivos ? ` · ${s.agentesAtivos} agente(s)` : ''}` }),
+    d?.totais ? el('span', { class: 'qd-v-diff' }, `${d.totais.arquivos} arq `, el('span', { class: 'add', textContent: `+${d.totais.add}` }), ' ', el('span', { class: 'del', textContent: `−${d.totais.del}` })) : el('span'),
+    el('span', { class: 'qd-v-acoes' },
+      el('button', { class: 'pequeno', textContent: 'Abrir', onclick: (e) => { e.stopPropagation(); abrirSessao(v.id); } }),
+      varias && t.coluna === 'revisao' ? botaoConfirmarPrimario('Escolher', `Ficar com a v${v.versao}? As outras versões perdem a worktree e são arquivadas.`, async () => {
+        const r = await api('POST', `/api/tarefas/${t.id}/escolher`, { conversa: v.id });
+        toast(r.avisos?.length ? `Escolhida. Avisos: ${r.avisos.join('; ')}` : `Ficou a v${v.versao}; as outras foram descartadas.`, 6000);
+      }) : null));
+}
+function botaoConfirmarPrimario(rotulo, pergunta, acao) {
+  const b = botaoConfirmar(rotulo, pergunta, acao);
+  b.className = 'primario pequeno';
+  return b;
+}
+
+function acoesDoCard(t) {
+  const out = [];
+  if (t.coluna === 'fazer') {
+    const sel = el('select', { class: 'qd-sel', 'aria-label': 'Quantas versões', onclick: (e) => e.stopPropagation() });
+    opcoes(sel, VERSOES, localStorage.getItem('versoesQuadro') || '1');
+    out.push(sel, el('button', { class: 'primario pequeno', textContent: '▶ Iniciar', onclick: (e) => { e.stopPropagation(); localStorage.setItem('versoesQuadro', sel.value); iniciarTarefa(t, sel.value); } }));
+  }
+  if (t.coluna === 'revisao' && (t.conversas || []).length === 1) {
+    out.push(el('button', { class: 'pequeno', textContent: '± Revisar', onclick: async (e) => { e.stopPropagation(); await abrirSessao(t.conversas[0].id); abrirGaveta(); } }));
+  }
+  if (t.coluna === 'revisao' || t.coluna === 'rodando') out.push(el('button', { class: 'pequeno', textContent: '✓ Feito', onclick: (e) => { e.stopPropagation(); api('PATCH', `/api/tarefas/${t.id}`, { coluna: 'feito' }); } }));
+  if (t.coluna === 'feito') out.push(el('button', { class: 'pequeno', textContent: '↺ Reabrir', onclick: (e) => { e.stopPropagation(); api('PATCH', `/api/tarefas/${t.id}`, { coluna: 'fazer' }); } }));
+  out.push(botaoConfirmar('✕', 'Apagar o card? (as conversas continuam)', () => api('DELETE', `/api/tarefas/${t.id}`)));
+  return out;
+}
+
+async function iniciarTarefa(t, escolha) {
+  const versoes = escolha === '2m' ? 2 : Number(escolha) || 1;
+  const modelos = escolha === '2' ? ['opus', 'sonnet'] : escolha === '3' ? ['opus', 'sonnet', 'haiku'] : [];
+  toast(versoes > 1 ? `Iniciando ${versoes} versões (uma worktree cada)…` : 'Iniciando…');
+  try {
+    await api('POST', `/api/tarefas/${t.id}/iniciar`, { versoes, modelos, modo: localStorage.getItem('ultimoModo') || 'acceptEdits' });
+    await carregarTerminal();
+  } catch (x) { toast(x.message, 6000); }
+}
+
+// nova tarefa
+function abrirNovaTarefa() {
+  $('#tf-titulo').value = ''; $('#tf-desc').value = '';
+  $('#tf-pasta').value = localStorage.getItem('ultimaPasta') || '';
+  opcoes($('#tf-modelo'), MODELOS, localStorage.getItem('ultimoModelo') || '');
+  $('#modal-tarefa').hidden = false;
+  $('#tf-titulo').focus();
+}
+async function criarTarefa(iniciar) {
+  const corpo = { titulo: $('#tf-titulo').value.trim(), descricao: $('#tf-desc').value.trim(), pasta: $('#tf-pasta').value.trim(), modelo: $('#tf-modelo').value };
+  try {
+    const { tarefa } = await api('POST', '/api/tarefas', corpo);
+    estado.tarefas.set(tarefa.id, tarefa);
+    localStorage.setItem('ultimaPasta', corpo.pasta);
+    $('#modal-tarefa').hidden = true;
+    if (iniciar) await iniciarTarefa(tarefa, localStorage.getItem('versoesQuadro') || '1');
+    else toast('Tarefa criada');
+  } catch (x) { toast(x.message, 5000); }
+}
+
+// importar issues
+async function abrirIssues() {
+  $('#is-pasta').value = localStorage.getItem('ultimaPasta') || '';
+  trocar($('#is-lista'));
+  $('#is-importar').disabled = true;
+  $('#modal-issues').hidden = false;
+  if ($('#is-pasta').value) buscarIssues();
+}
+async function buscarIssues() {
+  const pasta = $('#is-pasta').value.trim();
+  trocar($('#is-lista'), el('p', { class: 'sub', textContent: 'Buscando…' }));
+  try {
+    const { issues } = await api('GET', `/api/issues?pasta=${encodeURIComponent(pasta)}`);
+    if (!issues.length) { trocar($('#is-lista'), el('p', { class: 'sub', textContent: 'Nenhuma issue aberta.' })); return; }
+    trocar($('#is-lista'), ...issues.map((i) => el('label', { class: `is-item${i.noQuadro ? ' ja' : ''}` },
+      el('input', { type: 'checkbox', disabled: i.noQuadro, onchange: () => { $('#is-importar').disabled = !$('#is-lista').querySelector('input:checked'); } }),
+      el('span', {}, el('b', { textContent: `#${i.number} ${i.title}` }),
+        el('small', { class: 'sub', textContent: i.noQuadro ? ' · já está no quadro' : (i.labels || []).map((l) => ` · ${l.name}`).join('') })))));
+    $('#is-lista')._issues = issues;
+  } catch (x) { trocar($('#is-lista'), el('p', { class: 'sub', textContent: x.message })); }
+}
+async function importarIssues() {
+  const pasta = $('#is-pasta').value.trim();
+  const issues = $('#is-lista')._issues || [];
+  const marcadas = [...$('#is-lista').querySelectorAll('input')].map((c, i) => (c.checked ? issues[i] : null)).filter(Boolean);
+  let n = 0;
+  for (const i of marcadas) {
+    try {
+      await api('POST', '/api/tarefas', { titulo: i.title, descricao: i.body || '', pasta, origem: { tipo: 'github', numero: i.number, url: i.url } });
+      n++;
+    } catch (x) { toast(`#${i.number}: ${x.message}`, 5000); }
+  }
+  localStorage.setItem('ultimaPasta', pasta);
+  $('#modal-issues').hidden = true;
+  toast(`${n} issue${n === 1 ? '' : 's'} importada${n === 1 ? '' : 's'}`);
 }
 
 // ---------------------------------------------------------------- celular (acesso pela rede local)
@@ -1479,6 +1659,20 @@ function iniciar() {
   $('#btn-parar').onclick = () => api('POST', `/api/sessoes/${estado.atual}/parar`).catch((x) => toast(x.message));
   $('#btn-vigiar').onclick = abrirModalVigia;
   $('#btn-celular').onclick = abrirCelular;
+  $('#btn-quadro').onclick = irQuadro;
+  $('#qd-nova').onclick = abrirNovaTarefa;
+  $('#qd-importar').onclick = abrirIssues;
+  $('#form-tarefa').onsubmit = (e) => { e.preventDefault(); criarTarefa(false); };
+  $('#tf-criar-iniciar').onclick = () => criarTarefa(true);
+  $('#tf-cancelar').onclick = () => { $('#modal-tarefa').hidden = true; };
+  $('#is-buscar').onclick = buscarIssues;
+  $('#is-importar').onclick = importarIssues;
+  $('#is-cancelar').onclick = () => { $('#modal-issues').hidden = true; };
+  for (const m of ['#modal-tarefa', '#modal-issues']) $(m).addEventListener('mousedown', (e) => { if (e.target === $(m)) $(m).hidden = true; });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') for (const m of ['#modal-tarefa', '#modal-issues']) if (!$(m).hidden) $(m).hidden = true;
+    if (e.altKey && e.key.toLowerCase() === 'q') { e.preventDefault(); irQuadro(); }
+  });
   $('#btn-mudancas').onclick = abrirGaveta;
   $('#btn-automerge').onclick = autoMerge;
   $('#gd-fechar').onclick = fecharGaveta;
@@ -1562,6 +1756,7 @@ function iniciar() {
   const hash = location.hash.slice(1);
   carregarEstado().then(() => {
     if (hash === 'agentes') irAgentes();
+    else if (hash === 'quadro') irQuadro();
     else if (hash && estado.sessoes.has(hash)) abrirSessao(hash);
     else irInicio();
   });
