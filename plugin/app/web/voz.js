@@ -53,9 +53,10 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
     if (!manterFala) calar();
     const rec = new SR();
     rec.lang = 'pt-BR'; rec.continuous = true; rec.interimResults = true;
-    st.base = entrada.value ? `${entrada.value.replace(/\s+$/, '')} ` : '';
+    st.base = !st.conversa && entrada.value ? `${entrada.value.replace(/\s+$/, '')} ` : ''; // na conversa cada fala é uma mensagem nova
     st.final = '';
     rec.onresult = (e) => {
+      if (rec !== st.rec) return; // reconhecimento antigo (já enviado): ignora o que ele ainda entregar
       let parcial = ''; let novoFinal = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
@@ -70,10 +71,8 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
       st.final += novoFinal;
       entrada.value = st.base + st.final + parcial;
       entrada.dispatchEvent(new Event('input'));
-      if (st.conversa) {
-        clearTimeout(st.timer);
-        st.timer = setTimeout(() => { if ((st.final + parcial).trim()) mandar(); }, PAUSA_ENVIO_MS);
-      }
+      // só manda sozinho com o turno encerrado: no meio do trabalho a fala fica no compositor e vai quando ele terminar
+      if (st.conversa) agendarEnvio();
     };
     rec.onerror = (e) => {
       if (e.error === 'no-speech' || e.error === 'aborted') return;
@@ -83,7 +82,7 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
         : `Voz: ${e.error}`, 6000);
     };
     // o Chrome encerra sozinho depois de um tempo em silêncio: se ainda queremos ouvir, reabre
-    rec.onend = () => { st.ouvindo = false; st.rec = null; desenhar(); if (st.querOuvir) setTimeout(() => ouvir({ manterFala: true }), 150); };
+    rec.onend = () => { if (st.rec !== rec) return; st.ouvindo = false; st.rec = null; desenhar(); if (st.querOuvir) setTimeout(() => ouvir({ manterFala: true }), 150); };
     try { rec.start(); } catch { return; }
     st.rec = rec; st.ouvindo = true; st.querOuvir = true;
     desenhar();
@@ -94,10 +93,16 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
     if (!p.length) return true;
     return p.filter((w) => falando.has(w)).length / p.length >= 0.6;
   }
-  function pararDeOuvir() { st.querOuvir = false; clearTimeout(st.timer); st.rec?.stop(); }
+  // descartar: ao enviar na conversa, o stop() ainda entregaria a última frase e ela seria mandada de novo
+  function pararDeOuvir(descartar = false) {
+    st.querOuvir = false; clearTimeout(st.timer);
+    const r = st.rec;
+    if (!r) return;
+    if (descartar) { st.rec = null; st.ouvindo = false; desenhar(); r.abort(); } else r.stop();
+  }
   function mandar() {
     clearTimeout(st.timer);
-    pararDeOuvir();
+    pararDeOuvir(true);
     st.turnoAcabou = false;
     if (entrada.value.trim()) enviar();
   }
@@ -175,9 +180,17 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
     if (st.audio) { st.audio.pause(); st.audio = null; }
     st.falando = false; desenhar();
   }
+  function agendarEnvio() {
+    clearTimeout(st.timer);
+    if (!st.turnoAcabou) return;
+    st.timer = setTimeout(() => { if (entrada.value.trim()) mandar(); }, PAUSA_ENVIO_MS);
+  }
   function aoTerminarFala() {
     st.falando = false; desenhar();
-    if (st.conversa && st.turnoAcabou) ouvir({ manterFala: true });
+    if (!st.conversa) return;
+    if (st.turnoAcabou) ouvir({ manterFala: true });
+    // falou um trecho mas ainda está trabalhando: fecha o microfone (barulho em volta não vira mensagem)
+    else if (!entrada.value.trim()) pararDeOuvir(true);
   }
 
   // ---------------------------------------------------------------- eventos da conversa atual
@@ -199,6 +212,7 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
     if (ev.k === 'permissao' && st.conversa) falar('Preciso da sua permissão na tela.');
     if (ev.k === 'fim') {
       st.turnoAcabou = true; st.falado = 0;
+      if (st.conversa && entrada.value.trim()) agendarEnvio(); // o que você falou durante o trabalho vai agora
       if (st.conversa && !st.falando && !st.fila.length) ouvir({ manterFala: true });
     }
   }
