@@ -1942,3 +1942,11 @@ function confirmarApagar(s) {
 }
 
 iniciar();
+
+// ---- tema (neon / clássico) ------------------------------------------------
+$('#btn-tema')?.addEventListener('click', () => {
+  const novo = document.documentElement.dataset.tema === 'neon' ? 'classico' : 'neon';
+  document.documentElement.dataset.tema = novo;
+  localStorage.setItem('devarea-tema', novo);
+  toast(novo === 'neon' ? 'Tema neon ligado' : 'Tema clássico');
+});
