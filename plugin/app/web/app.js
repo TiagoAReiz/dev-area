@@ -138,6 +138,7 @@ function conectar() {
     if (ev.k === 'apagada') { estado.sessoes.delete(sid); if (estado.atual === sid) irInicio(); desenharLista(); return; }
     if (ev.k === 'vigia') { aoMudarVigia(ev); return; }
     if (ev.k === 'tarefa') { aoMudarTarefa(ev); return; }
+    if (ev.k === 'preview') { estado.previews[sid] = { ...(estado.previews[sid] || {}), preview: ev.preview }; if (sid === estado.atual) desenharBotaoPreview(); return; }
     if (sid !== estado.atual) return;
     if (ev.k === 'delta') { estado.delta = ev.texto; desenharDelta(); return; }
     if (ev.k === 'texto' || ev.k === 'fim') estado.delta = '';
@@ -774,6 +775,117 @@ async function importarIssues() {
   toast(`${n} issue${n === 1 ? '' : 's'} importada${n === 1 ? '' : 's'}`);
 }
 
+// ---------------------------------------------------------------- preview (servidor de dev por conversa)
+estado.previews = estado.previews || {};
+async function carregarPreview(id = estado.atual) {
+  try { const r = await api('GET', `/api/sessoes/${id}/preview`); estado.previews[id] = r; if (id === estado.atual) desenharBotaoPreview(); } catch { /* */ }
+}
+function desenharBotaoPreview() {
+  const p = estado.previews[estado.atual]?.preview;
+  const b = $('#btn-preview');
+  b.className = `pequeno pv-${p?.status || 'off'}`;
+  trocar(b, p?.status === 'rodando' ? el('span', { class: 'ponto pronta', 'aria-hidden': 'true' }) : p?.status === 'subindo' ? el('span', { class: 'ponto trabalhando', 'aria-hidden': 'true' }) : el('span', { 'aria-hidden': 'true', textContent: '▶' }),
+    p?.status === 'rodando' ? ` :${p.porta}` : p?.status === 'subindo' ? ' subindo…' : p?.status === 'parado' ? ' Preview parou' : ' Preview');
+  if (!$('#pop-preview').hidden) desenharPopPreview();
+}
+function alternarPopPreview(e) {
+  e?.stopPropagation();
+  const pop = $('#pop-preview');
+  pop.hidden = !pop.hidden;
+  if (!pop.hidden) { desenharPopPreview(); carregarPreview(); }
+}
+function desenharPopPreview() {
+  const info = estado.previews[estado.atual] || {};
+  const p = info.preview;
+  const pop = $('#pop-preview');
+  if (!p || p.status === 'parado') {
+    const inp = el('input', { class: 'mono', value: info.salvo || info.sugerido || '', placeholder: 'npm run dev -- --port {porta}', 'aria-label': 'Comando do servidor de dev' });
+    trocar(pop, el('b', { textContent: 'Preview desta conversa' }),
+      el('p', { class: 'sub', textContent: 'Sobe o servidor de dev na pasta da conversa (worktree), numa porta só dela. {porta} vira a porta; PORT também vai no ambiente.' }),
+      inp,
+      p?.status === 'parado' ? el('pre', { class: 'pv-log mono', textContent: (p.log || []).slice(-12).join('\n') || `saiu com código ${p.codigo}` }) : null,
+      el('div', { class: 'botoes' }, el('button', { class: 'primario pequeno', textContent: '▶ Subir', onclick: async () => {
+        try { const r = await api('POST', `/api/sessoes/${estado.atual}/preview`, { comando: inp.value.trim() }); estado.previews[estado.atual] = { ...info, preview: r.preview, salvo: inp.value.trim() }; desenharBotaoPreview(); }
+        catch (x) { toast(x.message, 5000); }
+      } })));
+    inp.onkeydown = (e) => { if (e.key === 'Enter') pop.querySelector('.primario').click(); };
+    setTimeout(() => inp.focus(), 0);
+    return;
+  }
+  trocar(pop,
+    el('div', { class: 'pv-cab' }, el('span', { class: `ponto ${p.status === 'rodando' ? 'pronta' : 'trabalhando'}`, 'aria-hidden': 'true' }),
+      el('b', { textContent: p.status === 'rodando' ? 'No ar' : 'Subindo…' }), el('span', { class: 'sub mono', textContent: ` · porta ${p.porta}` })),
+    el('a', { class: 'pv-url mono', href: p.url, target: '_blank', rel: 'noopener', textContent: `${p.url} ↗` }),
+    el('pre', { class: 'pv-log mono', textContent: (p.log || []).slice(-14).join('\n') || '(sem saída ainda)' }),
+    el('div', { class: 'botoes' },
+      el('button', { class: 'pequeno', textContent: 'Pedir pro Claude testar', onclick: () => { enviarTexto(`Abra ${p.url} no navegador (Claude in Chrome), teste o que mudou nesta conversa e me diga o que achou.`); $('#pop-preview').hidden = true; } }),
+      el('button', { class: 'perigo pequeno', textContent: '■ Parar', onclick: async () => { await api('DELETE', `/api/sessoes/${estado.atual}/preview`); estado.previews[estado.atual] = { ...info, preview: null }; desenharBotaoPreview(); } })));
+}
+
+// ---------------------------------------------------------------- paleta (Ctrl+K): conversas, tarefas, ações e histórico
+const paleta = { itens: [], sel: 0, historico: [] };
+function abrirPaleta() {
+  $('#paleta').hidden = false;
+  $('#paleta-busca').value = '';
+  paleta.historico = [];
+  montarPaleta();
+  $('#paleta-busca').focus();
+}
+function fecharPaleta() { $('#paleta').hidden = true; }
+function acoesDaPaleta() {
+  const s = estado.sessoes.get(estado.atual);
+  const a = [
+    ['+', 'Nova conversa', irInicio], ['▦', 'Quadro de tarefas', irQuadro], ['+', 'Nova tarefa', () => { irQuadro(); abrirNovaTarefa(); }],
+    ['⇣', 'Importar issues do GitHub', () => { irQuadro(); abrirIssues(); }], ['◌', 'Agentes rodando', irAgentes], ['📱', 'Celular na rede local', abrirCelular],
+  ];
+  if (s && estado.visao === 'conversa') {
+    a.push(['±', 'Mudanças desta conversa', abrirGaveta], ['▶', 'Preview desta conversa', () => alternarPopPreview()], ['◎', 'Vigiar algo', abrirModalVigia]);
+    if (s.temGit) a.push(['⇢', 'Auto merge', autoMerge]);
+  }
+  return a.map(([icone, nome, fn]) => ({ tipo: 'ação', icone, nome, fn }));
+}
+const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+function montarPaleta() {
+  const q = normalizar($('#paleta-busca').value.trim());
+  const bate = (txt) => !q || normalizar(txt).includes(q);
+  const itens = [];
+  for (const a of acoesDaPaleta()) if (bate(a.nome)) itens.push(a);
+  const convs = [...estado.sessoes.values()].sort((x, y) => y.atualizada - x.atualizada).filter((s) => bate(`${s.titulo} ${s.pasta} ${s.worktree?.branch || ''}`)).slice(0, q ? 12 : 6);
+  for (const s of convs) itens.push({ tipo: 'conversa', icone: '●', classe: s.status, nome: s.titulo || 'Nova conversa', sub: `${nomePasta(s.pasta)} · ${STATUS[s.status] || s.status}`, fn: () => abrirSessao(s.id) });
+  for (const t of [...estado.tarefas.values()].filter((x) => q && bate(x.titulo)).slice(0, 6)) itens.push({ tipo: 'tarefa', icone: '▦', nome: t.titulo, sub: COLUNAS_QUADRO.find(([c]) => c === t.coluna)?.[1], fn: irQuadro });
+  for (const r of paleta.historico) itens.push({ tipo: 'histórico', icone: '💬', nome: r.titulo, sub: `${r.de}: ${r.trecho}`, fn: () => abrirSessao(r.id) });
+  paleta.itens = itens;
+  paleta.sel = Math.min(paleta.sel, Math.max(0, itens.length - 1));
+  let ultimoTipo = '';
+  trocar($('#paleta-lista'), ...itens.flatMap((it, i) => {
+    const cab = it.tipo !== ultimoTipo ? el('div', { class: 'pl-grupo', textContent: { ação: 'Ações', conversa: 'Conversas', tarefa: 'Tarefas', histórico: 'No histórico' }[it.tipo] }) : null;
+    ultimoTipo = it.tipo;
+    return [cab, el('div', { class: `pl-item${i === paleta.sel ? ' sel' : ''}`, role: 'option', 'aria-selected': String(i === paleta.sel),
+      onmousemove: () => { if (paleta.sel !== i) { paleta.sel = i; montarPaleta(); } }, onclick: () => executarPaleta(i) },
+    el('span', { class: `pl-ic ${it.classe ? `ponto-txt ${it.classe}` : ''}`, textContent: it.icone }),
+    el('span', { class: 'pl-nome' }, it.nome, it.sub ? el('small', { class: 'sub', textContent: ` ${it.sub}` }) : null))];
+  }), !itens.length ? el('p', { class: 'sub pl-vazio', textContent: q.length >= 2 ? 'Procurando no histórico…' : 'Nada encontrado.' }) : null);
+  $('#paleta-lista').querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+}
+function executarPaleta(i) { const it = paleta.itens[i]; if (!it) return; fecharPaleta(); it.fn(); }
+let tBusca;
+function aoDigitarPaleta() {
+  paleta.sel = 0;
+  paleta.historico = [];
+  montarPaleta();
+  clearTimeout(tBusca);
+  const q = $('#paleta-busca').value.trim();
+  if (q.length < 2) return;
+  tBusca = setTimeout(async () => {
+    try {
+      const { resultados } = await api('GET', `/api/busca?q=${encodeURIComponent(q)}`);
+      if ($('#paleta-busca').value.trim() !== q) return;
+      paleta.historico = resultados.slice(0, 15);
+      montarPaleta();
+    } catch { /* */ }
+  }, 250);
+}
+
 // ---------------------------------------------------------------- celular (acesso pela rede local)
 async function abrirCelular() {
   $('#modal-celular').hidden = false;
@@ -859,6 +971,8 @@ async function abrirSessao(id, { manterRolagem = false, depois } = {}) {
   desenharLinha({ rolar: !manterRolagem });
   if (trocou) { estado.comentarios = []; if (!$('#gaveta-diff').hidden) fecharGaveta(); }
   atualizarDiff(id);
+  carregarPreview(id);
+  $('#pop-preview').hidden = true;
   history.replaceState(null, '', `#${id}`);
   if (trocou || !manterRolagem) $('#entrada').focus();
   depois?.();
@@ -1612,7 +1726,7 @@ function iniciar() {
     if (e.dataTransfer?.files?.length) adicionarArquivos(e.dataTransfer.files);
   });
   document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); irInicio(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if ($('#paleta').hidden) abrirPaleta(); else fecharPaleta(); return; }
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); navegarConversa(e.key === 'ArrowUp' ? -1 : 1); return; }
     if (e.key !== 'Escape') return;
     // Esc: fecha o que estiver aberto; se nada estiver, para o Claude (com o foco no compositor)
@@ -1660,6 +1774,18 @@ function iniciar() {
   $('#btn-vigiar').onclick = abrirModalVigia;
   $('#btn-celular').onclick = abrirCelular;
   $('#btn-quadro').onclick = irQuadro;
+  $('#btn-paleta').onclick = abrirPaleta;
+  $('#btn-preview').onclick = alternarPopPreview;
+  $('#pop-preview').addEventListener('click', (e) => e.stopPropagation());
+  document.addEventListener('click', () => { $('#pop-preview').hidden = true; });
+  $('#paleta-busca').addEventListener('input', aoDigitarPaleta);
+  $('#paleta-busca').addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); paleta.sel = Math.min(paleta.sel + 1, paleta.itens.length - 1); montarPaleta(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); paleta.sel = Math.max(paleta.sel - 1, 0); montarPaleta(); }
+    if (e.key === 'Enter') { e.preventDefault(); executarPaleta(paleta.sel); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fecharPaleta(); }
+  });
+  $('#paleta').addEventListener('mousedown', (e) => { if (e.target.id === 'paleta') fecharPaleta(); });
   $('#qd-nova').onclick = abrirNovaTarefa;
   $('#qd-importar').onclick = abrirIssues;
   $('#form-tarefa').onsubmit = (e) => { e.preventDefault(); criarTarefa(false); };

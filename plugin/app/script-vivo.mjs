@@ -12,7 +12,9 @@ export const REPASSA_EXIT = '\nif ($LASTEXITCODE -ne $null) { exit $LASTEXITCODE
 
 export class ScriptVivo {
   // aoEvento(linhas[]) ; aoSair(codigo, ultimas[])
-  constructor({ script, filtro, cwd, aoEvento, aoSair }) {
+  // tudo: também repassa o stderr como evento (logs de servidor de dev, por exemplo)
+  constructor({ script, filtro, cwd, aoEvento, aoSair, tudo = false }) {
+    this.tudo = tudo;
     this.filtro = filtro ? new RegExp(filtro) : null;
     this.aoEvento = aoEvento;
     this.aoSair = aoSair;
@@ -35,7 +37,7 @@ export class ScriptVivo {
     this.ultimas.push(ehStdout ? l : `[stderr] ${l}`);
     if (this.ultimas.length > 30) this.ultimas.shift();
     // só o stdout é evento (como no Monitor); stderr fica de contexto
-    if (!ehStdout || !l.trim() || (this.filtro && !this.filtro.test(l))) return;
+    if ((!ehStdout && !this.tudo) || !l.trim() || (this.filtro && !this.filtro.test(l))) return;
     this.pendentes.push(l);
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.despejar(), JUNTAR_MS);

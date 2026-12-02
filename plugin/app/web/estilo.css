@@ -555,3 +555,29 @@ h2 { font-size: 22px; letter-spacing: -.02em; margin: 0 0 4px; }
 .is-item.ja { opacity: .55; }
 @media (max-width: 900px) { .quadro-colunas { grid-template-columns: repeat(4, 82vw); } }
 .qd-versao > * { align-self: center; }
+
+/* preview */
+.preview-box { position: relative; }
+.pop-preview { right: 0; left: auto; width: min(460px, 92vw); display: flex; flex-direction: column; gap: 8px; }
+.pop-preview input { width: 100%; }
+.pop-preview .botoes { display: flex; gap: 6px; justify-content: flex-end; }
+.pv-cab { display: flex; align-items: center; gap: 6px; }
+.pv-url { color: var(--iris); font-size: 13px; word-break: break-all; }
+.pv-log { margin: 0; max-height: 220px; overflow: auto; background: var(--afundado); border: 1px solid var(--linha); border-radius: 8px; padding: 8px; font-size: 11.5px; white-space: pre-wrap; word-break: break-all; }
+#btn-preview.pv-rodando { border-color: color-mix(in srgb, var(--verde) 50%, var(--linha)); }
+#btn-preview .ponto { margin-right: 2px; }
+
+/* paleta Ctrl+K */
+.paleta { place-items: start center; padding-top: 12vh; }
+.paleta-caixa { width: min(640px, 94vw); background: var(--elev); border: 1px solid var(--linha-forte); border-radius: 14px; box-shadow: var(--sombra-alta); overflow: hidden; display: flex; flex-direction: column; animation: surge var(--t) ease-out; }
+#paleta-busca { border: 0; border-bottom: 1px solid var(--linha); border-radius: 0; padding: 14px 16px; font-size: 15px; background: transparent; color: var(--txt); outline: none; }
+.paleta-lista { max-height: 52vh; overflow: auto; padding: 6px; }
+.pl-grupo { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--fraco); padding: 8px 10px 4px; }
+.pl-item { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: center; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
+.pl-item.sel { background: var(--iris-suave); }
+.pl-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-ic { text-align: center; color: var(--sub); }
+.ponto-txt.trabalhando { color: var(--ciano); } .ponto-txt.esperando { color: var(--ambar); } .ponto-txt.pronta { color: var(--verde); } .ponto-txt.erro { color: var(--erro); }
+.pl-vazio { padding: 10px; }
+.paleta-dica { padding: 6px 12px; border-top: 1px solid var(--linha); font-size: 11.5px; display: flex; gap: 4px; align-items: center; }
+#btn-paleta kbd { font-size: 10.5px; }

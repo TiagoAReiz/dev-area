@@ -99,6 +99,25 @@ export class Sessoes {
     return this.buscandoUso;
   }
 
+  // Busca no histórico de todas as conversas (pedidos e respostas). Ignora acentos e maiúsculas.
+  buscar(q) {
+    const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const alvo = norm(q).trim();
+    if (alvo.length < 2) return [];
+    const res = [];
+    for (const s of this.mapa.values()) {
+      for (const ev of s.eventos()) {
+        if (!['user', 'texto'].includes(ev.k) || !ev.texto) continue;
+        const i = norm(ev.texto).indexOf(alvo);
+        if (i < 0) continue;
+        const ini = Math.max(0, i - 60);
+        res.push({ id: s.meta.id, titulo: s.publica().titulo, pasta: s.meta.pasta, t: ev.t, de: ev.k === 'user' ? 'você' : 'Claude',
+          trecho: `${ini ? '…' : ''}${ev.texto.slice(ini, i + alvo.length + 100).replace(/\s+/g, ' ')}${i + alvo.length + 100 < ev.texto.length ? '…' : ''}`, pos: i - ini + (ini ? 1 : 0), tam: alvo.length });
+      }
+    }
+    return res.sort((a, b) => b.t - a.t).slice(0, 40);
+  }
+
   // ids do Claude Code das sessões da tela (para não repetir na lista "no terminal")
   claudeSids() { return new Set([...this.mapa.values()].map((s) => s.meta.claudeSid).filter(Boolean)); }
 

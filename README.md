@@ -60,6 +60,16 @@ Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). 
   **mergeia sozinho** quando ficar pronto. Se o CI falhar ou der conflito, avisa a conversa e continua esperando. Sem PR
   ainda, pede pro Claude abrir (no formato do seu perfil) e ligar o auto merge.
 
+## Preview, paleta e busca
+
+- **▶ Preview** (cabeçalho da conversa): sobe o servidor de dev na pasta da conversa (inclusive na worktree) numa
+  **porta só dela** (a partir de 5100), então várias versões do mesmo projeto rodam lado a lado. O comando vem do
+  `package.json` (`dev`/`start`; Vite/Next/Astro recebem `--port`) e fica salvo por projeto; `{porta}` no comando vira a
+  porta e `PORT` vai no ambiente. Mostra link, log e "Pedir pro Claude testar"; o Claude recebe a URL do preview.
+  Para sozinho ao remover a worktree, apagar a conversa ou desligar o servidor.
+- **Ctrl+K (paleta):** conversas, tarefas e ações num lugar só, e **busca no histórico** de todas as conversas
+  (ignora acentos e maiúsculas). ↑↓ e Enter.
+
 ## Quadro de tarefas e melhor de N
 
 **▦ Quadro de tarefas** (lateral, ou Alt+Q): colunas *A fazer → Rodando → Revisão → Feito*, com arrastar e soltar.
