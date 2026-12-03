@@ -38,7 +38,8 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
     ouvindo: false, querOuvir: false, falando: false, fila: [], geracao: 0, tocando: false,
     conversa: localStorage.getItem('vozConversa') === '1',
     ler: localStorage.getItem('vozLer') === '1',
-    interromper: localStorage.getItem('vozInterromper') !== '0',
+    interromper: localStorage.getItem('vozInterromper') === '1', // só com fone: na caixa de som o microfone pega a própria voz
+    recentes: [], fimFala: 0,
     rec: null, base: '', final: '', timer: null, voz: null, turnoAcabou: true,
     falado: 0, piper: false, audio: null,
   };
@@ -63,11 +64,11 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
         if (r.isFinal) novoFinal += `${r[0].transcript.trim()} `; else parcial += r[0].transcript;
       }
       // enquanto ela fala: ignora o eco da própria voz; fala de verdade por cima interrompe
+      const ouvido = (novoFinal + parcial).trim();
       if (st.falando) {
-        const ouvido = (novoFinal + parcial).trim();
         if (!st.interromper || ehEco(ouvido) || palavras(ouvido).length < 2) return;
         calar();
-      }
+      } else if (Date.now() - st.fimFala < 2500 && ehEco(ouvido)) return; // rabo da própria fala no microfone
       st.final += novoFinal;
       entrada.value = st.base + st.final + parcial;
       entrada.dispatchEvent(new Event('input'));
@@ -88,7 +89,7 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
     desenhar();
   }
   function ehEco(ouvido) {
-    const falando = new Set(palavras(st.fila.map((f) => f.texto).join(' ') + ' ' + (st.ultimoFalado || '')));
+    const falando = new Set(palavras(`${st.fila.map((f) => f.texto).join(' ')} ${st.recentes.join(' ')}`));
     const p = palavras(ouvido);
     if (!p.length) return true;
     return p.filter((w) => falando.has(w)).length / p.length >= 0.6;
@@ -155,7 +156,7 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
     const g = st.geracao;
     while (st.fila.length && g === st.geracao) {
       const item = st.fila[0];
-      st.ultimoFalado = item.texto;
+      st.recentes = [...st.recentes, item.texto].slice(-4);
       await tocar(item, g);
       if (g === st.geracao) st.fila.shift();
     }
@@ -168,8 +169,9 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
     st.fila.push({ texto: t });
     if (!st.falando) {
       st.falando = true; desenhar();
-      // conversa com interrupção: o microfone fica aberto enquanto ela fala
+      // com interrupção (fone): o microfone fica aberto enquanto ela fala; sem: fecha para não ouvir a própria voz
       if (st.conversa && st.interromper) ouvir({ manterFala: true });
+      else if (st.ouvindo && !entrada.value.trim()) pararDeOuvir(true);
     }
     processarFila();
   }
@@ -186,9 +188,10 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
     st.timer = setTimeout(() => { if (entrada.value.trim()) mandar(); }, PAUSA_ENVIO_MS);
   }
   function aoTerminarFala() {
-    st.falando = false; desenhar();
+    st.falando = false; st.fimFala = Date.now(); desenhar();
     if (!st.conversa) return;
-    if (st.turnoAcabou) ouvir({ manterFala: true });
+    // espera o som acabar de sair da caixa antes de reabrir o microfone
+    if (st.turnoAcabou) setTimeout(() => { if (st.conversa && !st.falando && st.turnoAcabou) ouvir({ manterFala: true }); }, 700);
     // falou um trecho mas ainda está trabalhando: fecha o microfone (barulho em volta não vira mensagem)
     else if (!entrada.value.trim()) pararDeOuvir(true);
   }
@@ -224,7 +227,7 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
     botaoMic.title = st.ouvindo ? 'Parar de ouvir (Alt+V)' : 'Falar em vez de digitar (Alt+V)';
     botaoConversa.classList.toggle('ativo', st.conversa);
     botaoConversa.setAttribute('aria-pressed', String(st.conversa));
-    botaoConversa.title = st.conversa ? 'Sair da conversa por voz' : 'Conversa por voz: fala, pausa, ela responde falando e volta a ouvir (fale por cima para interromper)';
+    botaoConversa.title = st.conversa ? 'Sair da conversa por voz' : 'Conversa por voz: fala, pausa, ela responde falando e volta a ouvir (Alt+I: interromper falando, com fone)';
     botaoLer.classList.toggle('ativo', lendo());
     botaoLer.setAttribute('aria-pressed', String(lendo()));
     botaoLer.textContent = st.falando ? '⏹' : '🔊';
@@ -236,7 +239,7 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
     localStorage.setItem('vozConversa', st.conversa ? '1' : '0');
     if (st.conversa) {
       st.turnoAcabou = true;
-      toast('Conversa por voz: fale e faça uma pausa. Ela responde falando; fale por cima para interromper (use fone se der eco).', 6000);
+      toast(`Conversa por voz: fale e faça uma pausa. Ela responde falando. ${st.interromper ? 'Fale por cima para interromper.' : 'Para interromper: Esc ou ⏹ (com fone, Alt+I liga interromper falando).'}`, 7000);
       falar('Pode falar.'); // este clique libera o áudio no Chrome; quando terminar, começa a ouvir
     } else { pararDeOuvir(); calar(); }
     desenhar();
@@ -248,6 +251,11 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
   };
   document.addEventListener('keydown', (e) => {
     if (e.altKey && (e.key === 'v' || e.key === 'V')) { e.preventDefault(); botaoMic.click(); }
+    else if (e.altKey && (e.key === 'i' || e.key === 'I')) {
+      e.preventDefault();
+      st.interromper = !st.interromper; localStorage.setItem('vozInterromper', st.interromper ? '1' : '0');
+      toast(st.interromper ? 'Interromper falando: ligado (use fone, senão o microfone pega a minha voz)' : 'Interromper falando: desligado (microfone fecha enquanto eu falo)', 5000);
+    }
     else if (e.key === 'Escape' && st.falando) calar();
   });
   desenhar();
