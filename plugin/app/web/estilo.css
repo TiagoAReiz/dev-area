@@ -637,3 +637,4 @@ h2 { font-size: 22px; letter-spacing: -.02em; margin: 0 0 4px; }
 body.outra-ia .btn-voltar { display: none; }
 .evento-ia { font-size: 12.5px; color: var(--sub); display: flex; gap: 4px; align-items: center; justify-content: center; padding: 4px 0; border-top: 1px dashed var(--linha); border-bottom: 1px dashed var(--linha); }
 #cab-ia { max-width: 110px; font-weight: 600; }
+.ct-aviso { color: var(--ambar) !important; white-space: normal; }

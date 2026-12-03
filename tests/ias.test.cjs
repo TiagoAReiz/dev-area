@@ -59,3 +59,12 @@ test('troca de IA na conversa: passa o resumo para a IA nova', async () => {
   assert.match(s.notaPendente, /desde a sua última resposta[\s\S]*codex fez y/);
   assert.doesNotMatch(s.notaPendente, /cria o arquivo x/);
 });
+
+test('troca de IA: não passa modelo do Claude e explica bloqueios conhecidos', async () => {
+  const { motivoIndisponivel } = await import('../plugin/app/ias.mjs');
+  assert.match(motivoIndisponivel('gemini', 'This client is no longer supported for Gemini Code Assist'), /GEMINI_API_KEY/);
+  assert.match(motivoIndisponivel('codex', "The 'opus' model is not supported"), /modelo não suportado/);
+  assert.equal(motivoIndisponivel('codex', 'qualquer outra coisa'), null);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'plugin', 'app', 'sessoes.mjs'), 'utf8');
+  assert.doesNotMatch(src, /modelo: this\.meta\.modelo \|\| undefined, sinal: this\.abortarIa/, 'modelo do Claude não vai para outra IA');
+});

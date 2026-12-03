@@ -48,7 +48,9 @@ function rodar(bin, args, { cwd, env, timeout = 15000, entrada } = {}) {
 }
 
 // ---------------------------------------------------------------- contas
-export async function estadoContas() {
+let cacheContas = null;
+export async function estadoContas({ forcar } = {}) {
+  if (!forcar && cacheContas && Date.now() - cacheContas.t < 30_000) return cacheContas.r;
   const r = {};
   await Promise.all(Object.entries(IAS).map(async ([id, ia]) => {
     const v = await rodar(ia.bin, ['--version'], { timeout: 20000 });
@@ -56,6 +58,7 @@ export async function estadoContas() {
     r[id] = { id, nome: ia.nome, instalado: !!versao, versao, logado: null, como: null };
   }));
   if (r.claude.instalado) r.claude.logado = true; // a tela já roda com ele
+  cacheContas = { t: Date.now(), r };
   if (r.codex.instalado) {
     const s = await rodar('codex', ['login', 'status']);
     const t = `${s.out}\n${s.err}`;
@@ -66,8 +69,12 @@ export async function estadoContas() {
     const home = path.join(os.homedir(), '.gemini');
     const oauth = fs.existsSync(path.join(home, 'oauth_creds.json'));
     const chave = !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENAI_USE_VERTEXAI);
-    r.gemini.logado = oauth || chave;
-    r.gemini.como = oauth ? 'conta Google' : chave ? 'chave de API (ambiente)' : null;
+    // o Google recusa a conta pessoal no Gemini CLI ("no longer supported... migrate to Antigravity"): só chave de API funciona
+    r.gemini.logado = chave;
+    r.gemini.como = chave ? 'chave de API (ambiente)' : null;
+    if (!chave) r.gemini.aviso = oauth
+      ? 'O Google não aceita mais a conta pessoal no Gemini CLI. Crie uma chave no Google AI Studio, ponha em GEMINI_API_KEY (variável de ambiente do usuário) e reabra a tela.'
+      : 'Gemini precisa de uma chave do Google AI Studio em GEMINI_API_KEY (variável de ambiente do usuário). Depois reabra a tela.';
   }
   return r;
 }
@@ -157,7 +164,7 @@ async function execCodex({ prompt, pasta, sessao, escrever, modelo, aoEvento, si
       if (ev.type === 'error' || ev.type === 'turn.failed') aoEvento({ k: 'aviso', nivel: 'erro', texto: ev.message || ev.error?.message || 'erro no Codex' });
     },
   });
-  return { texto, sessao: id, uso, ok: r.codigo === 0, erro: r.codigo === 0 ? null : (r.err.split('\n').filter(Boolean).slice(-3).join(' ') || `exit ${r.codigo}`), abortado: r.abortado };
+  return { texto, sessao: id, uso, ok: r.codigo === 0, erro: r.codigo === 0 ? null : resumirErro(r), abortado: r.abortado };
 }
 
 async function execGemini({ prompt, pasta, sessao, escrever, modelo, aoEvento, sinal }) {
@@ -190,5 +197,50 @@ async function execGemini({ prompt, pasta, sessao, escrever, modelo, aoEvento, s
     },
   });
   if (texto) aoEvento({ k: 'texto', texto });
-  return { texto, sessao: id, uso, ok: r.codigo === 0, erro: r.codigo === 0 ? null : (r.err.split('\n').filter(Boolean).slice(-3).join(' ') || `exit ${r.codigo}`), abortado: r.abortado };
+  return { texto, sessao: id, uso, ok: r.codigo === 0, erro: r.codigo === 0 ? null : resumirErro(r), abortado: r.abortado };
+}
+
+// ---------------------------------------------------------------- VS Code
+// Abre a pasta da conversa (ou worktree) no VS Code. No Windows roda o cli.js do VS Code direto (sem .cmd/shell).
+export function vscode() {
+  if (WIN) {
+    for (const base of [path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', 'Microsoft VS Code'),
+      path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft VS Code')]) {
+      const exe = path.join(base, 'Code.exe');
+      // versões novas guardam o app numa subpasta com hash: o caminho certo está no lançador bin/code.cmd
+      let cli = path.join(base, 'resources', 'app', 'out', 'cli.js');
+      try {
+        const m = fs.readFileSync(path.join(base, 'bin', 'code.cmd'), 'utf8').match(/%~dp0\.\.\\([^"]+cli\.js)/);
+        if (m) cli = path.join(base, m[1]);
+      } catch { /* sem lançador */ }
+      if (fs.existsSync(exe) && fs.existsSync(cli)) return { cmd: exe, pre: [cli], env: { ELECTRON_RUN_AS_NODE: '1' } };
+    }
+    return null;
+  }
+  for (const p of ['/usr/local/bin/code', '/usr/bin/code', '/opt/homebrew/bin/code', '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code']) {
+    if (fs.existsSync(p)) return { cmd: p, pre: [], env: {} };
+  }
+  return null;
+}
+
+export function abrirNoVscode(pasta) {
+  const vs = vscode();
+  if (!vs) throw new Error('VS Code não encontrado neste computador');
+  if (!pasta || !fs.existsSync(pasta)) throw new Error('pasta inválida');
+  spawn(vs.cmd, [...vs.pre, pasta], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, VSCODE_DEV: '', ...vs.env } }).unref();
+}
+
+const RUIDO = /ripgrep is not available|mcp issues detected|falling back to greptool|^\s*at /i;
+function resumirErro(r) {
+  return r.err.split('\n').filter((l) => l.trim() && !RUIDO.test(l)).slice(-3).join(' ') || `exit ${r.codigo}`;
+}
+// mensagem amigável para bloqueios conhecidos (conta recusada, modelo inválido para a conta)
+export function motivoIndisponivel(id, erro) {
+  const e = String(erro || '');
+  if (id === 'gemini' && /no longer supported|migrate to the antigravity/i.test(e)) {
+    return 'O Google não aceita mais a conta pessoal no Gemini CLI. Use uma chave do Google AI Studio em GEMINI_API_KEY.';
+  }
+  if (/model is not supported/i.test(e)) return `${IAS[id]?.nome || id}: modelo não suportado para esta conta (${e.slice(0, 160)})`;
+  if (/not logged in|unauthorized|401|login/i.test(e)) return `${IAS[id]?.nome || id} não está logado: abra 🔑 Contas`;
+  return null;
 }
