@@ -2107,7 +2107,11 @@ async function desenharContas() {
         try { await api('POST', `/api/contas/${id}/instalar`); toast(`${c.nome} instalado`); } catch (x) { toast(x.message, 6000); }
         desenharContas();
       } }));
-      if (id !== 'claude' && c.instalado) acoes.push(el('button', { class: c.logado ? 'pequeno' : 'primario pequeno', textContent: c.logado ? 'Trocar conta' : 'Fazer login', onclick: async () => {
+      if (c.ajustarAuth) acoes.push(el('button', { class: 'primario pequeno', textContent: 'Usar a chave', onclick: async () => {
+        try { await api('POST', '/api/contas/gemini/usar-chave'); toast('Gemini configurado para usar a chave de API'); } catch (x) { toast(x.message, 6000); }
+        desenharContas();
+      } }));
+      if (id !== 'claude' && c.instalado && !c.ajustarAuth) acoes.push(el('button', { class: c.logado ? 'pequeno' : 'primario pequeno', textContent: c.logado ? 'Trocar conta' : 'Fazer login', onclick: async () => {
         try { await api('POST', `/api/contas/${id}/login`); toast('Abri um terminal com o login. Depois clique em Atualizar.', 6000); } catch (x) { toast(x.message, 5000); }
       } }));
       return el('div', { class: 'ct-item' },

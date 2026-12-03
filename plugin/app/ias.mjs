@@ -72,6 +72,11 @@ export async function estadoContas({ forcar } = {}) {
     // o Google recusa a conta pessoal no Gemini CLI ("no longer supported... migrate to Antigravity"): só chave de API funciona
     r.gemini.logado = chave;
     r.gemini.como = chave ? 'chave de API (ambiente)' : null;
+    if (chave && tipoAuthGemini() === 'oauth-personal') {
+      r.gemini.logado = false;
+      r.gemini.ajustarAuth = true;
+      r.gemini.aviso = 'A chave existe, mas o Gemini CLI está configurado para o login da conta Google (recusado). Clique em "Usar a chave" para trocar.';
+    }
     if (!chave) r.gemini.aviso = oauth
       ? 'O Google não aceita mais a conta pessoal no Gemini CLI. Crie uma chave no Google AI Studio, ponha em GEMINI_API_KEY (variável de ambiente do usuário) e reabra a tela.'
       : 'Gemini precisa de uma chave do Google AI Studio em GEMINI_API_KEY (variável de ambiente do usuário). Depois reabra a tela.';
@@ -107,9 +112,20 @@ export async function instalar(id) {
 
 // ---------------------------------------------------------------- motor exec
 // Roda uma mensagem num CLI e devolve { texto, sessao, eventos[] }. aoEvento recebe { k, ... } para a tela.
+const SOBRECARGA = /\b(503|429)\b|overloaded|unavailable|resource_exhausted|quota/i;
+const GEMINI_RESERVA = process.env.DEV_AREA_GEMINI_RESERVA || 'gemini-2.5-flash';
+
 export function executar(id, { prompt, pasta, sessao, escrever = true, modelo, aoEvento = () => {}, sinal } = {}) {
   if (id === 'codex') return execCodex({ prompt, pasta, sessao, escrever, modelo, aoEvento, sinal });
-  if (id === 'gemini') return execGemini({ prompt, pasta, sessao, escrever, modelo, aoEvento, sinal });
+  if (id === 'gemini') {
+    // cota gratuita da chave: o modelo padrão vive dando 503 (e o CLI insiste ~6 min antes de desistir), então o padrão é o Flash
+    modelo = modelo || process.env.DEV_AREA_GEMINI_MODELO || (process.env.GEMINI_API_KEY ? GEMINI_RESERVA : undefined);
+    return execGemini({ prompt, pasta, sessao, escrever, modelo, aoEvento, sinal }).then((res) => {
+      if (res.ok || res.abortado || modelo === GEMINI_RESERVA || !SOBRECARGA.test(res.erro || '')) return res;
+      aoEvento({ k: 'aviso', texto: `modelo padrão sobrecarregado (${(res.erro.match(/\b(503|429)\b/) || ['erro'])[0]}); tentando de novo com ${GEMINI_RESERVA}` });
+      return execGemini({ prompt, pasta, sessao, escrever, modelo: GEMINI_RESERVA, aoEvento, sinal });
+    });
+  }
   return Promise.reject(new Error(`IA sem motor exec: ${id}`));
 }
 
@@ -243,4 +259,18 @@ export function motivoIndisponivel(id, erro) {
   if (/model is not supported/i.test(e)) return `${IAS[id]?.nome || id}: modelo não suportado para esta conta (${e.slice(0, 160)})`;
   if (/not logged in|unauthorized|401|login/i.test(e)) return `${IAS[id]?.nome || id} não está logado: abra 🔑 Contas`;
   return null;
+}
+
+// tipo de login fixado no ~/.gemini/settings.json (o CLI ignora a chave se estiver em oauth-personal)
+function arqConfigGemini() { return path.join(os.homedir(), '.gemini', 'settings.json'); }
+export function tipoAuthGemini() {
+  try { const s = JSON.parse(fs.readFileSync(arqConfigGemini(), 'utf8')); return s.security?.auth?.selectedType || s.selectedAuthType || null; } catch { return null; }
+}
+export function usarChaveNoGemini() {
+  const f = arqConfigGemini();
+  let s = {};
+  try { s = JSON.parse(fs.readFileSync(f, 'utf8')); fs.copyFileSync(f, `${f}.bak-devarea`); } catch { fs.mkdirSync(path.dirname(f), { recursive: true }); }
+  s.security = { ...(s.security || {}), auth: { ...(s.security?.auth || {}), selectedType: 'gemini-api-key' } };
+  fs.writeFileSync(f, JSON.stringify(s, null, 2));
+  cacheContas = null;
 }
