@@ -79,7 +79,8 @@ export function abrirLogin(id) {
   const cmd = [ia.bin, ...ia.login].join(' ');
   const dica = id === 'gemini' ? 'Escolha o login (conta Google ou chave), depois digite /quit.' : 'Siga o login no navegador; depois pode fechar.';
   if (WIN) {
-    spawn('cmd', ['/c', 'start', `"Login ${ia.nome}"`, 'cmd', '/k', `echo ${dica} && ${cmd}`], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+    // linha verbatim: o Node escaparia as aspas do título do `start` (\"...\") e o Windows leria o título como programa
+    spawn('cmd', [`/c start "Login ${ia.nome}" cmd /k "echo ${dica} && ${cmd}"`], { windowsVerbatimArguments: true, detached: true, stdio: 'ignore', windowsHide: false }).unref();
   } else if (process.platform === 'darwin') {
     spawn('osascript', ['-e', `tell application "Terminal" to do script "${cmd}"`], { detached: true, stdio: 'ignore' }).unref();
   } else {
