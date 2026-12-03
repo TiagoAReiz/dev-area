@@ -55,9 +55,11 @@ html[data-tema="neon"] #principal { background: transparent; }
 
 /* ---------------------------------------------------------------- lateral com palmeiras */
 html[data-tema="neon"] #lateral {
-  position: relative; backdrop-filter: blur(14px) saturate(1.3); border-right: 1px solid transparent;
+  backdrop-filter: blur(14px) saturate(1.3); border-right: 1px solid transparent;
   border-image: linear-gradient(180deg, transparent, var(--neon-rosa) 40%, var(--neon-laranja) 75%, transparent) 1;
 }
+/* só no desktop: na janela estreita a lateral é a gaveta fixa do estilo.css (relative a jogaria de volta no grid) */
+@media (min-width: 901px) { html[data-tema="neon"] #lateral { position: relative; } }
 html[data-tema="neon"] #lateral::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 230px; pointer-events: none; z-index: 0; opacity: .85;
   background:
@@ -209,8 +211,34 @@ html[data-tema="neon"] ::-webkit-scrollbar-track { background: transparent; }
   html[data-tema="neon"] *, html[data-tema="neon"] *::before, html[data-tema="neon"] *::after,
   html[data-tema="neon"] body::before, html[data-tema="neon"] #app::before { animation: none !important; transition: none !important; }
   .neon-abertura { display: none; }
+  /* a grade anda por SMIL dentro do SVG, que o animation:none não para */
+  html[data-tema="neon"] body::before { display: none; }
 }
 @media (max-width: 760px) {
   html[data-tema="neon"] h1 { font-size: 34px; }
   html[data-tema="neon"] #app::before { width: 24vh; height: 24vh; }
+}
+
+/* ---------------------------------------------------------------- celular: cenário menor e mais leve */
+@media (max-width: 900px) {
+  html[data-tema="neon"] #lateral { background: rgba(14, 7, 28, .94); border-image: none; border-right: 1px solid rgba(255, 46, 136, .35); }
+  html[data-tema="neon"] #veu { background: rgba(6, 2, 14, .6); }
+  /* dentro do cabeçalho (que já tem blur) o blur do popover não pega: fundo quase opaco */
+  html[data-tema="neon"] #cab .popover, html[data-tema="neon"] .menu { background: rgba(22, 10, 40, .98); }
+}
+@media (max-width: 640px) {
+  /* fixed no fundo não funciona no iOS e pesa no celular; o grão com blend-mode é o mais caro de pintar */
+  html[data-tema="neon"] body { background-attachment: scroll; }
+  html[data-tema="neon"] body::after { display: none; }
+  html[data-tema="neon"] body::before { height: 22vh; opacity: .3; }
+  html[data-tema="neon"] #app::before { width: 34vw; height: 34vw; right: 6vw; bottom: 22vh; opacity: .32; filter: drop-shadow(0 0 22px rgba(255, 46, 136, .6)); }
+  html[data-tema="neon"] #lateral::after { height: 160px; opacity: .6; animation: none; }
+  html[data-tema="neon"] h1 { font-size: 30px; }
+  html[data-tema="neon"] .modal-caixa h3 { font-size: 19px; }
+  html[data-tema="neon"] #titulo { font-size: 16px; }
+  html[data-tema="neon"] .caixa, html[data-tema="neon"] #cab { backdrop-filter: blur(10px); }
+  html[data-tema="neon"] .primario:hover { transform: none; }
+}
+@media (hover: none) {
+  html[data-tema="neon"] .item:hover { transform: none; }
 }
