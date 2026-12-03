@@ -1,6 +1,8 @@
 // Tela do dev-area: lista de conversas + chat com o Claude Code.
 import { criarVoz } from './voz.js';
+import { criarAtualizador } from './atualizar.js';
 let voz = null;
+let atualizador = null;
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...filhos) => {
   const e = document.createElement(tag);
@@ -137,6 +139,7 @@ function conectar() {
   es.onmessage = (m) => {
     const { sid, ev } = JSON.parse(m.data);
     if (ev.k === 'uso') { estado.uso = ev.uso; desenharUso(); return; }
+    if (ev.k === 'atualizacao') { atualizador?.aoEvento(ev.atualizacao); return; }
     if (ev.k === 'rede') { if (!$('#modal-celular').hidden) desenharCelular(ev.rede); return; }
     if (ev.k === 'limite') { aoLimite(ev.info); return; }
     if (ev.k === 'meta') { atualizarMeta(ev.meta); return; }
@@ -159,6 +162,7 @@ function conectar() {
 }
 async function carregarEstado() {
   const j = await api('GET', '/api/estado');
+  if (atualizador?.aoEstado(j, estado.versao)) return; // servidor voltou numa versão nova: recarrega
   estado.versao = j.versao; $('#versao').textContent = `tela ${j.versao}`;
   // no celular (acesso pela rede) a configuração de rede não aparece
   estado.local = j.local !== false;
@@ -865,6 +869,8 @@ function acoesDaPaleta() {
     a.push(['±', 'Mudanças desta conversa', abrirGaveta], ['▶', 'Preview desta conversa', () => alternarPopPreview()], ['◎', 'Vigiar algo', abrirModalVigia]);
     if (s.temGit) a.push(['⇢', 'Auto merge', autoMerge]);
   }
+  const atz = atualizador?.acaoDaPaleta();
+  if (atz) a.push(atz);
   return a.map(([icone, nome, fn]) => ({ tipo: 'ação', icone, nome, fn }));
 }
 const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -1419,6 +1425,10 @@ function desenharLinha({ rolar = true } = {}) {
           frag.append(el('div', { class: 'bloco' }, el('div', { class: 'msg-vigia' }, el('span', { class: 'selo', textContent: '🤖 Subagente de outra IA' }), ev.texto)));
           break;
         }
+        if (ev.origem === 'atualizacao') {
+          frag.append(el('div', { class: 'bloco' }, el('div', { class: 'msg-vigia' }, el('span', { class: 'selo', textContent: '⟳ dev-area atualizado' }), ev.texto)));
+          break;
+        }
         if (ev.origem === 'vigia') {
           frag.append(el('div', { class: 'bloco' }, el('div', { class: 'msg-vigia' }, el('span', { class: 'selo', textContent: '◎ Mensagem do vigia' }), ev.texto)));
           break;
@@ -1784,6 +1794,7 @@ function iniciar() {
   $('#agentes-global').onclick = irAgentes;
   $('#filtro').oninput = (e) => { estado.filtro = e.target.value; desenharLista(); };
   $('#btn-enviar').onclick = enviar;
+  atualizador = criarAtualizador({ api, toast, el, $, trocar, local: () => estado.local !== false });
   voz = criarVoz({ entrada: $('#entrada'), enviar, toast, api, botaoMic: $('#btn-mic'), botaoConversa: $('#btn-conversa-voz'), botaoLer: $('#btn-ler') });
   $('#entrada').addEventListener('input', ajustarAltura);
   $('#entrada').addEventListener('keydown', (e) => {
@@ -1962,7 +1973,7 @@ function iniciar() {
 
   // fechar a janela não para nada, mas avisa se há agentes rodando (único diálogo do navegador permitido)
   window.addEventListener('beforeunload', (e) => {
-    if (!totalAtivos()) return;
+    if (!totalAtivos() || atualizador?.recarregando) return;
     e.preventDefault();
     e.returnValue = '';
   });

@@ -159,6 +159,20 @@ details[open] > summary.grupo-titulo::after { transform: rotate(90deg); }
 .conexao.off { color: var(--erro); font-weight: 600; }
 .conexao.off i { background: var(--erro); border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); width: 9px; height: 8px; animation: pulso 1s infinite; }
 #versao { font-family: var(--mono); }
+/* atualizar o dev-area (atualizar.js) */
+.btn-atualizar { display: block; margin: 0 10px 2px; padding: 5px 10px; text-align: left; color: var(--iris); font-weight: 650; border: 1px solid color-mix(in srgb, var(--iris) 45%, transparent); border-radius: 8px; }
+.btn-atualizar[hidden] { display: none; }
+.btn-atualizar.erro { color: var(--erro); }
+.pop-atualizar { position: fixed; left: 10px; bottom: 44px; width: 320px; max-width: calc(100vw - 20px); }
+.pop-atualizar p { margin: 6px 0; }
+.atz-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.atz-erro { color: var(--erro); white-space: pre-wrap; max-height: 160px; overflow: auto; font-size: 12px; }
+.atz-ocupadas { margin: 4px 0 0; padding-left: 18px; font-size: 12px; }
+#atualizando { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(3px); }
+.atz-caixa { background: var(--elev); border: 1px solid var(--linha-forte); border-radius: 14px; box-shadow: var(--sombra-alta); padding: 20px 26px; display: grid; gap: 6px; justify-items: center; text-align: center; }
+.atz-giro { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--linha-forte); border-top-color: var(--iris); animation: atz-gira 0.8s linear infinite; }
+@keyframes atz-gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .atz-giro { animation: none; } }
 
 /* ================================================================ popovers */
 .popover { position: absolute; z-index: 45; background: var(--elev); border: 1px solid var(--linha-forte); border-radius: 12px; box-shadow: var(--sombra-alta); padding: 12px 14px; font-size: 13px; animation: surge var(--t) ease-out; }
