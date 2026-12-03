@@ -16,7 +16,7 @@ import { Tarefas, ErroTarefa } from './tarefas.mjs';
 import { Previews, ErroPreview, sugerirComando } from './preview.mjs';
 import { Projetos, workfolderPadrao } from './projetos.mjs';
 import { Voz, NOTA_VOZ } from './voz.mjs';
-import { estadoContas, abrirLogin, instalar as instalarIa, IAS, abrirNoVscode } from './ias.mjs';
+import { estadoContas, abrirLogin, instalar as instalarIa, IAS, abrirNoVscode, usarChaveNoGemini } from './ias.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.resolve(AQUI, '..');
@@ -382,6 +382,11 @@ async function rotear(req, res) {
     return json(res, 200, { local: ehLocal(req.socket.remoteAddress), versao: VERSAO, sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, tarefas: tarefas.todas(), config: sessoes.config(), home: os.homedir() });
   }
   if (p === '/api/contas' && req.method === 'GET') return json(res, 200, { contas: await estadoContas({ forcar: url.searchParams.has('forcar') }) });
+  if (p === '/api/contas/gemini/usar-chave' && req.method === 'POST') {
+    if (!ehLocal(req.socket.remoteAddress)) return json(res, 403, { erro: 'só no computador' });
+    usarChaveNoGemini();
+    return json(res, 200, { contas: await estadoContas({ forcar: true }) });
+  }
   const mc = p.match(/^\/api\/contas\/(codex|gemini)\/(login|instalar)$/);
   if (mc && req.method === 'POST') {
     if (!ehLocal(req.socket.remoteAddress)) return json(res, 403, { erro: 'só no computador' });
