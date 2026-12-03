@@ -2,7 +2,8 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0c0716">
 <meta name="color-scheme" content="light dark">
 <title>dev-area</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%235b5bd6'/><path d='M9 11l6 5-6 5' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/><rect x='17' y='20' width='7' height='3' rx='1.5' fill='%23f5b84b'/></svg>">
@@ -34,7 +35,7 @@
       <span class="logo" aria-hidden="true">›<i></i></span><b>dev-area</b>
       <button id="btn-nova" class="primario pequeno" title="Nova conversa">+ Nova</button>
       <button id="btn-tema" class="fantasma pequeno" title="Trocar tema (neon / clássico)" aria-label="Trocar tema">◐</button>
-      <button id="btn-paleta" class="fantasma pequeno" title="Buscar e fazer qualquer coisa (Ctrl+K)"><kbd>Ctrl K</kbd></button>
+      <button id="btn-paleta" class="fantasma pequeno" title="Buscar e fazer qualquer coisa (Ctrl+K)" aria-label="Buscar e fazer qualquer coisa"><kbd>Ctrl K</kbd></button>
     </div>
     <div class="busca">
       <input id="filtro" type="search" placeholder="Buscar conversas…" autocomplete="off" aria-label="Buscar conversas">
@@ -104,6 +105,8 @@
           <div class="preview-box"><button id="btn-preview" class="pequeno" title="Subir o servidor de dev desta conversa numa porta própria"><span aria-hidden="true">▶</span> Preview</button>
             <div id="pop-preview" class="popover pop-preview" role="dialog" aria-label="Preview" hidden></div></div>
           <button id="btn-vigiar" class="pequeno" title="Ficar de olho em algo e agir quando acontecer"><span aria-hidden="true">◎</span> Vigiar<span id="n-vigias"></span></button>
+        </div>
+        <div class="cab-fixos">
           <button id="btn-parar" class="perigo pequeno" title="Parar (Esc)" hidden>■ Parar <kbd>Esc</kbd></button>
           <button id="btn-menu" class="fantasma pequeno" title="Mais" aria-label="Mais opções" aria-haspopup="menu" aria-expanded="false">⋯</button>
           <div id="menu" class="menu" role="menu" hidden>

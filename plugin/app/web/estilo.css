@@ -57,7 +57,7 @@ code, pre, .mono, kbd { font-family: var(--mono); font-size: 12.5px; font-varian
 .pular { position: absolute; left: -9999px; top: 8px; z-index: 100; background: var(--iris); color: var(--iris-txt); padding: 6px 12px; border-radius: 8px; }
 .pular:focus { left: 8px; }
 
-#app { display: grid; grid-template-columns: 284px 1fr; height: 100vh; }
+#app { display: grid; grid-template-columns: 284px 1fr; height: 100vh; height: 100dvh; }
 
 /* ================================================================ status: forma + cor */
 .ponto { width: 10px; height: 10px; display: inline-block; flex: none; border-radius: 50%; background: var(--neutro); position: relative; }
@@ -151,7 +151,8 @@ details[open] > summary.grupo-titulo::after { transform: rotate(90deg); }
 .uso.bloqueado .uso-resumo { background: var(--erro-suave); border-color: var(--erro); }
 .uso-alerta { font-size: 11.5px; font-weight: 650; color: var(--ambar); display: flex; gap: 5px; }
 .uso.bloqueado .uso-alerta { color: var(--erro); }
-.rodape-lateral { padding: 6px 14px 9px; font-size: 11.5px; color: var(--fraco); display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.rodape-lateral { padding: 6px 14px 9px; font-size: 11.5px; color: var(--fraco); display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; row-gap: 2px; }
+.rodape-lateral > * { white-space: nowrap; }
 .conexao { display: inline-flex; gap: 6px; align-items: center; }
 .conexao i { width: 7px; height: 7px; border-radius: 50%; background: var(--neutro); }
 .conexao.on i { background: var(--verde); }
@@ -218,6 +219,7 @@ h2 { font-size: 22px; letter-spacing: -.02em; margin: 0 0 4px; }
 #cab-status.esperando { color: var(--ambar); }
 #cab-status.erro { color: var(--erro); }
 .cab-acoes { display: flex; gap: 6px; align-items: center; }
+.cab-fixos { display: flex; gap: 6px; align-items: center; margin-left: -6px; }
 .cab-acoes select { font-size: 12.5px; padding: 3px 6px; background: transparent; }
 .menu { position: absolute; right: 16px; top: 50px; background: var(--elev); border: 1px solid var(--linha-forte); border-radius: 10px; box-shadow: var(--sombra-alta); padding: 4px; z-index: 46; display: flex; flex-direction: column; min-width: 220px; animation: surge var(--t) ease-out; }
 .menu button { border: 0; text-align: left; background: transparent; padding: 7px 10px; font-size: 13px; }
@@ -441,20 +443,28 @@ h2 { font-size: 22px; letter-spacing: -.02em; margin: 0 0 4px; }
 .btn-lateral { font-size: 15px; }
 @media (min-width: 901px) { .btn-lateral { display: none !important; } }
 @media (max-width: 820px) {
-  #cab { flex-wrap: wrap; padding: 8px 12px; row-gap: 6px; }
-  .cab-titulo { flex-basis: calc(100% - 50px); }
-  .cab-acoes { width: 100%; flex-wrap: wrap; }
+  /* cabeçalho em 2 linhas: [☰ título ⋯] em cima e os controles numa faixa que rola de lado */
+  #cab { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "lat tit fix" "acoes acoes acoes"; column-gap: 8px; row-gap: 6px; padding: 8px 12px; }
+  #cab > .btn-lateral { grid-area: lat; }
+  .cab-titulo { grid-area: tit; }
+  .cab-fixos { grid-area: fix; margin-left: 0; position: relative; }
+  .cab-acoes { grid-area: acoes; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin: 0 -12px; padding: 0 12px 2px; }
+  .cab-acoes::-webkit-scrollbar { display: none; }
+  .cab-acoes > * { flex: none; }
   .cab-acoes select { max-width: 150px; }
-  .menu { top: 96px; }
+  /* popovers da faixa: presos ao cabeçalho (a faixa rola e cortaria o que fica dentro dela) */
+  .cab-acoes .ctx, .cab-acoes .preview-box { position: static; }
+  #cab .pop-ctx, #cab .pop-preview { left: 8px; right: 8px; top: calc(100% + 4px); width: auto; max-height: calc(100dvh - 170px); overflow-y: auto; }
+  .menu { top: calc(100% + 6px); right: 0; }
   .painel-agentes summary .nota { flex-basis: 100%; margin-left: 0; }
   .painel-agentes > details > summary { flex-wrap: wrap; }
 }
 @media (max-width: 640px) {
   .bloco, .compositor, #plano, .faixa-limite { padding-left: 12px; padding-right: 12px; }
   .caixa-acoes .dica { display: none; }
-  .config-nova { grid-template-columns: 1fr; }
-  .config-nova .campo-pasta { grid-column: auto; }
-  .pop-ctx { position: fixed; left: 8px; right: 8px; top: 110px; width: auto; }
+  .config-nova { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .config-nova .campo-pasta { grid-column: 1 / -1; }
+  .config-nova select { min-width: 0; width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -638,3 +648,128 @@ body.outra-ia .btn-voltar { display: none; }
 .evento-ia { font-size: 12.5px; color: var(--sub); display: flex; gap: 4px; align-items: center; justify-content: center; padding: 4px 0; border-top: 1px dashed var(--linha); border-bottom: 1px dashed var(--linha); }
 #cab-ia { max-width: 110px; font-weight: 600; }
 .ct-aviso { color: var(--ambar) !important; white-space: normal; }
+
+/* ================================================================ celular e tablet
+   Telefone em pé (~360-430px), deitado/tablet (~800px). Pelo celular a tela chega pela rede local.
+   Regras: nada rola de lado sem querer, alvos de toque >= 40px, campos com 16px (o iOS dá zoom abaixo disso),
+   respeita o entalhe/barra do sistema (safe-area) e o teclado (100dvh + interactive-widget no viewport). */
+@media (max-width: 900px) {
+  body { overflow: hidden; overscroll-behavior: none; }
+  /* lateral vira gaveta por cima, com véu; fechada some também para o teclado/leitor de tela */
+  #lateral { width: min(320px, 88vw); visibility: hidden; transition: transform .18s ease, visibility .18s; overscroll-behavior: contain;
+    padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); padding-left: env(safe-area-inset-left); }
+  body.lateral-aberta #lateral { visibility: visible; }
+  #veu { backdrop-filter: blur(2px); }
+  .barra-mini { padding: max(8px, env(safe-area-inset-top)) 12px 0 max(12px, env(safe-area-inset-left)); }
+  #cab { padding-top: max(8px, env(safe-area-inset-top)); padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  /* campos com 16px: o iOS dá zoom ao focar qualquer campo menor */
+  input:not([type=checkbox]):not([type=radio]), select, textarea, #entrada, #paleta-busca, #titulo { font-size: 16px !important; }
+  /* quadro: colunas lado a lado rolando de lado, encaixando uma por vez */
+  .quadro-colunas { grid-template-columns: repeat(4, min(82vw, 340px)); scroll-snap-type: x mandatory; scroll-padding: 0 16px; overscroll-behavior-x: contain; padding: 8px 16px 16px; }
+  .qd-col { scroll-snap-align: start; max-height: 100%; overflow-y: auto; }
+  .quadro-cab { padding: 12px 16px 8px; }
+  /* gaveta de mudanças: tela cheia */
+  .gaveta-diff { height: 100dvh; bottom: auto; border-left: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  .gd-cab { flex-wrap: wrap; }
+  .gd-cab > div:first-child { min-width: 0; flex: 1 1 200px; }
+  #gd-base { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #toast { bottom: auto; top: max(12px, env(safe-area-inset-top)); }
+}
+
+/* alvos de toque: telefone ou qualquer tela de toque estreita */
+@media (max-width: 640px), (pointer: coarse) and (max-width: 900px) {
+  .pequeno, .btn-lateral, .cab-acoes select, .cab-acoes button, .caixa-acoes button, .menu button, .nav-quadro, .agentes-global,
+  .modal-caixa .botoes button, .segmentos button, .proj-botao, .proj-item, #chips button, .pastas-rec button, .cartao .botoes button,
+  .qd-card button, .qd-sel, .gd-acoes button, .gd-rodape button, .gd-arq button, .ct-acoes button, .faixa-limite button, #btn-continuar { min-height: 40px; }
+  .btn-lateral, #btn-menu, #btn-tema, .btn-voz, #gd-fechar, #gd-atualizar { min-width: 40px; }
+  .item { min-height: 44px; padding-top: 8px; padding-bottom: 9px; }
+  .pl-item { padding: 10px; }
+  .opcao { padding-top: 10px; padding-bottom: 10px; }
+  .opcao::before { top: 14px; }
+  .menu button { font-size: 14px; }
+  .acao .res { padding: 4px 0; }
+  .md pre .copiar { min-height: 32px; }
+  kbd { display: none; }
+  #btn-paleta::before { content: "⌕"; font-size: 17px; line-height: 1; }
+}
+
+@media (max-width: 640px) {
+  .inicio-centro { padding: 3vh 16px max(24px, env(safe-area-inset-bottom)); }
+  h1 { font-size: 26px; }
+  .sub { margin-bottom: 14px; }
+  /* chips de pedidos prontos numa faixa só, rolando de lado */
+  #chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  #inicio #chips { margin: 0 -16px 8px; padding: 0 16px 2px; }
+  #chips::-webkit-scrollbar { display: none; }
+  #chips button { flex: none; }
+  #recentes { margin-top: 20px; }
+  /* conversa */
+  #linha { padding-top: 14px; }
+  .msg-user .balao { max-width: 92%; }
+  .md, .cartao .det, .acao .det, .msg-vigia, .evento-vigia { overflow-wrap: anywhere; }
+  .acao { grid-template-columns: 16px auto minmax(0, 1fr) auto; }
+  .acao .rot { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
+  .cartao .botoes input { min-width: 0; flex-basis: 100%; }
+  .painel-agentes > details > summary, .ag-lista { padding-left: 12px; padding-right: 12px; }
+  .ag .ag-tit { flex-wrap: wrap; }
+  .ag .desc { white-space: normal; }
+  #cab-pasta { display: none; }
+  /* compositor colado no fundo, acima da barra do sistema */
+  .compositor { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .caixa { padding: 8px 10px 6px; }
+  .caixa-acoes { gap: 4px; }
+  #btn-enviar { margin-left: auto; }
+  #entrada { max-height: 30dvh; }
+  #inicio #entrada { min-height: 64px; }
+  .pend { max-width: 100%; }
+  /* janelas viram folhas de baixo, ocupando a largura toda */
+  .modal { place-items: end stretch; backdrop-filter: none; }
+  .modal-caixa { width: 100%; max-height: 92dvh; border-radius: 16px 16px 0 0; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); overscroll-behavior: contain; }
+  .modal-caixa .botoes { flex-wrap: wrap; }
+  .modal-caixa .botoes button { flex: 1 1 auto; }
+  .vg-campos label, .vg-campos .campo-projeto, .campo-projeto { min-width: 0; flex-basis: 100%; }
+  .proj-botao { min-width: 0; }
+  .segmentos { width: auto; }
+  .cel-qr { justify-content: center; }
+  .cel-qr-txt { min-width: 0; flex-basis: 100%; }
+  .cel-aparelho { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .ct-item { grid-template-columns: 12px minmax(0, 1fr); }
+  .ct-acoes { grid-column: 2; flex-wrap: wrap; }
+  /* paleta: em cima, largura toda (o teclado ocupa o fundo) */
+  .paleta { place-items: start stretch; padding: max(8px, env(safe-area-inset-top)) 8px 0; }
+  .paleta-caixa { width: 100%; max-height: calc(100dvh - 16px); }
+  .paleta-lista { max-height: none; flex: 1; min-height: 0; }
+  .paleta-dica { display: none; }
+  /* popovers que não estão presos no cabeçalho */
+  .proj-pop { width: auto; min-width: min(300px, calc(100vw - 32px)); max-width: calc(100vw - 32px); }
+  .proj-lista { max-height: 45dvh; }
+  .pop-uso { min-width: 0; max-height: calc(100dvh - 140px); }
+  /* quadro */
+  .quadro-cab { align-items: stretch; gap: 10px; }
+  .quadro-cab > div > .sub { display: none; }
+  .quadro-acoes { flex-wrap: wrap; width: 100%; }
+  #qd-projeto { flex: 1 1 100%; }
+  .quadro-acoes > button { flex: 1 1 auto; }
+  .qd-sel { font-size: 16px; }
+  /* mudanças */
+  .gd-corpo { grid-template-rows: auto 1fr; }
+  .gd-arquivos { max-height: 26dvh; }
+  .gd-diff { padding: 6px 6px 20px; }
+  .gd-tab { font-size: 11.5px; }
+}
+
+/* deitado / tela baixa: menos respiro vertical */
+@media (max-height: 520px) and (max-width: 1000px) {
+  .inicio-centro { padding-top: 12px; }
+  #entrada { max-height: 24dvh; }
+  #inicio #entrada { min-height: 44px; }
+  .modal-caixa { max-height: 96dvh; }
+}
+
+/* toque não tem hover: o que só aparecia no hover fica sempre à mão */
+@media (hover: none) {
+  .item.vigia .ops { display: flex; }
+  .item.vigia .q { display: none; }
+  .btn-voltar { opacity: .75; }
+  .md pre .copiar { opacity: 1; }
+}

@@ -972,7 +972,7 @@ function irInicio() {
   estado.atual = null; estado.termAtual = null;
   mostrar('inicio'); desenharLista(); desenharRecentes();
   if (!$('#nova-pasta').value) $('#nova-pasta').value = localStorage.getItem('ultimaPasta') || '';
-  $('#entrada').focus();
+  focarSemTeclado($('#entrada'));
   history.replaceState(null, '', '/');
 }
 function irAgentes() {
@@ -997,7 +997,7 @@ async function abrirSessao(id, { manterRolagem = false, depois } = {}) {
   carregarPreview(id);
   $('#pop-preview').hidden = true;
   history.replaceState(null, '', `#${id}`);
-  if (trocou || !manterRolagem) $('#entrada').focus();
+  if (trocou || !manterRolagem) focarSemTeclado($('#entrada'));
   depois?.();
 }
 function abrirTerminal(s) {
@@ -1013,7 +1013,10 @@ function abrirTerminal(s) {
     toast('Sessão trazida para a tela. Mande uma mensagem para continuar.');
   };
 }
-function abrirLateral() { document.body.classList.add('lateral-aberta'); $('#veu').hidden = false; $('#filtro').focus(); }
+// no celular, focar um campo sozinho abre o teclado e cobre metade da tela: só foca quando há mouse
+const telaDeToque = () => window.matchMedia('(pointer: coarse)').matches;
+function focarSemTeclado(campo) { if (!telaDeToque()) campo?.focus(); }
+function abrirLateral() { document.body.classList.add('lateral-aberta'); $('#veu').hidden = false; focarSemTeclado($('#filtro')); }
 function fecharLateral() { document.body.classList.remove('lateral-aberta'); $('#veu').hidden = true; }
 function navegarConversa(dir) {
   const itens = [...document.querySelectorAll('#lista .item[data-sid]')].filter((x) => x.offsetParent || !window.matchMedia('(min-width: 901px)').matches);
