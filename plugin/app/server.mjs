@@ -17,6 +17,7 @@ import { Previews, ErroPreview, sugerirComando } from './preview.mjs';
 import { Projetos, workfolderPadrao } from './projetos.mjs';
 import { Voz, NOTA_VOZ } from './voz.mjs';
 import { estadoContas, abrirLogin, instalar as instalarIa, IAS, abrirNoVscode, usarChaveNoGemini } from './ias.mjs';
+import { Atualizador, ErroAtualizacao, escutar } from './atualizar.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.resolve(AQUI, '..');
@@ -119,6 +120,10 @@ async function escolherVersao(t, conversa) {
   t.conversas = t.conversas.filter((c) => c.id === conversa);
   return { tarefa: tarefas.mudar(t.id, { escolhida: conversa }), avisos };
 }
+
+// Atualização rápida: baixa a versão nova e troca este servidor por ela na mesma porta (ver atualizar.mjs).
+const atualizador = new Atualizador({ versaoAtual: VERSAO, appDir: AQUI, porta: PORTA, arqPendente: path.join(APP, 'atualizacao.json'),
+  arqLog: path.join(APP, 'servidor.log'), sessoes: () => sessoes.lista(), emitir: (ev) => emitir(null, ev), encerrar: () => encerrarServidor() });
 
 vigias = new Vigias({ arquivo: path.join(APP, 'vigias.json'), pluginDir: PLUGIN, disparar: dispararVigia,
   emitir: (ev) => { emitir(null, ev); if (ev.acao === 'cancelado') anotarVigia(ev.vigia, 'cancelado'); } });
@@ -379,7 +384,7 @@ async function rotear(req, res) {
     return;
   }
   if (p === '/api/estado' && req.method === 'GET') {
-    return json(res, 200, { local: ehLocal(req.socket.remoteAddress), versao: VERSAO, sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, tarefas: tarefas.todas(), config: sessoes.config(), home: os.homedir() });
+    return json(res, 200, { local: ehLocal(req.socket.remoteAddress), versao: VERSAO, atualizacao: atualizador.estado(), sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, tarefas: tarefas.todas(), config: sessoes.config(), home: os.homedir() });
   }
   if (p === '/api/contas' && req.method === 'GET') return json(res, 200, { contas: await estadoContas({ forcar: url.searchParams.has('forcar') }) });
   if (p === '/api/contas/gemini/usar-chave' && req.method === 'POST') {
@@ -486,11 +491,22 @@ async function rotear(req, res) {
   if (p === '/api/desligar' && req.method === 'POST') {
     if (!soLocal(req, res)) return;
     json(res, 200, { ok: true });
-    sessoes.encerrarTodas();
-    vigias.encerrar();
-    previews.pararTodos();
-    setTimeout(() => process.exit(0), 300);
+    encerrarServidor();
     return;
+  }
+  if (p === '/api/atualizar') {
+    if (req.method === 'GET') return json(res, 200, { atualizacao: await atualizador.verificar({ forcar: url.searchParams.has('verificar') }) });
+    if (!soLocal(req, res)) return;
+    try {
+      if (req.method === 'POST') {
+        const b = await lerJson(req);
+        return json(res, 200, { atualizacao: atualizador.iniciar({ quandoLivre: !!b.quandoLivre, conversa: b.conversa && sessoes.pegar(b.conversa) ? b.conversa : null, forcar: !!b.forcar }) });
+      }
+      if (req.method === 'DELETE') return json(res, 200, { atualizacao: atualizador.cancelar() });
+    } catch (e) {
+      if (e instanceof ErroAtualizacao) return json(res, e.status, { erro: e.message, ocupadas: e.ocupadas });
+      throw e;
+    }
   }
 
   const m = p.match(/^\/api\/sessoes\/([a-f0-9]+)(?:\/([a-z]+))?(?:\/([^/]+))?$/);
@@ -577,6 +593,32 @@ function desligarRede() {
 const rede = new Rede({ dir: APP });
 if (rede.cfg.ativo) ligarRede();
 
-servidor.listen(PORTA, '127.0.0.1', () => console.log(`dev-area tela ${VERSAO} em http://127.0.0.1:${PORTA} (pid ${process.pid})`));
-servidor.on('error', (e) => { console.error(e.message); process.exit(1); });
+// Desliga tudo (sessões, vigias, previews, portas) e sai. Usado por /api/desligar, sinais e pela atualização.
+let encerrando = false;
+function encerrarServidor() {
+  if (encerrando) return;
+  encerrando = true;
+  sessoes.encerrarTodas();
+  vigias.encerrar();
+  previews.pararTodos();
+  desligarRede();
+  for (const res of clientes) res.end();
+  servidor.close();
+  servidor.closeAllConnections?.();
+  setTimeout(() => process.exit(0), 300);
+}
+
+// Na troca de versão o antigo ainda pode estar soltando a porta: tenta de novo por alguns segundos.
+escutar(servidor, PORTA, '127.0.0.1').then(() => {
+  console.log(`dev-area tela ${VERSAO} em http://127.0.0.1:${PORTA} (pid ${process.pid})`);
+  servidor.on('error', (e) => console.error(e.message));
+  // veio de uma atualização? avisa a conversa que pediu e deixa o Claude confirmar que voltou na versão nova
+  const p = atualizador.lerPendente();
+  const s = p?.conversa && sessoes.pegar(p.conversa);
+  if (s && p.ok) {
+    const nota = `(Nota da tela: o dev-area foi atualizado de ${p.de} para ${p.para} e a tela reiniciou. Confirme em uma linha que voltou na versão ${p.para} e, se havia algo em andamento antes da atualização, continue.)`;
+    s.enviar({ texto: `${p.de} → ${p.para}: a tela reiniciou e esta conversa continua daqui.`, conteudo: [{ type: 'text', text: nota }], origem: 'atualizacao' });
+  } else if (s) s.registrar({ k: 'aviso', nivel: 'erro', texto: atualizador.estado().erro });
+  atualizador.agendarVerificacao();
+}).catch((e) => { console.error(e.message); process.exit(1); });
 for (const sinal of ['SIGINT', 'SIGTERM']) process.on(sinal, () => { sessoes.encerrarTodas(); vigias.encerrar(); previews.pararTodos(); process.exit(0); });

@@ -29,7 +29,24 @@ Depois, uma vez só: abra o Claude Code e rode **`/dev-area:setup`**. Ele cria s
 numa conversa curta, confere `gh`, `git`, Node e a extensão Claude in Chrome, e cria o atalho **dev-area**
 na área de trabalho.
 
-Atualizar: rode o instalador de novo (ou `claude plugin update dev-area@dev-area`).
+Atualizar: veja [Atualizar em segundos](#atualizar-em-segundos).
+
+## Atualizar em segundos
+
+- **Na tela:** quando sai versão nova, aparece **⬆ Versão nova X · atualizar** na lateral (também em Ctrl+K → *Atualizar o dev-area*).
+  Um clique baixa a versão (`claude plugin marketplace update dev-area` + `claude plugin update dev-area@dev-area`),
+  reinicia a tela na versão nova na mesma porta e a página volta sozinha **na mesma conversa** (uns 2 s de troca).
+  Conversas, vigias, tarefas e config ficam no disco e continuam; cada conversa do Claude retoma a própria sessão.
+- **Com conversa em andamento** (trabalhando, esperando você ou com agentes em segundo plano) ela não reinicia na hora:
+  mostra quais são e oferece **Atualizar quando ficar livre** (baixa já e troca assim que todas ficarem livres; dá pra cancelar).
+- **Pedindo ao Claude:** `/dev-area:atualizar` (ou "atualiza o dev-area"). Dentro da tela, a troca acontece quando a resposta
+  termina e a conversa volta sozinha, já na versão nova, com uma nota "⟳ dev-area atualizado". No terminal, ele atualiza o plugin
+  e você digita `/reload-plugins` (ou sai e roda `claude --continue`, que volta na mesma conversa).
+- Por baixo: `node <plugin>/app/ferramentas/atualizar.mjs [--verificar] [--agora]` e `POST /api/atualizar` (só do próprio PC).
+  A versão nova é conferida no GitHub (`plugin.json` do marketplace) e no clone local do marketplace, a cada 6 h.
+- Se a versão nova não subir em 40 s, a tela volta sozinha para a anterior e avisa. O atalho **dev-area** sempre abre a versão instalada.
+- Variáveis (testes): `DEV_AREA_ATUALIZADOR` troca o comando de atualização; `DEV_AREA_VERSAO_URL` troca a URL da versão (`off` desliga).
+- Primeira vez saindo de uma versão sem esse recurso (até 0.16.x): atualize uma vez como antes (feche a tela e abra pelo atalho).
 
 ## Usar: a tela
 
@@ -184,6 +201,7 @@ Você não precisa decorar: peça normalmente e o Claude escolhe o padrão. Para
 | `/dev-area:delegar` | mandar tarefa independente para o Codex ou o Gemini (outras contas) |
 | `/dev-area:vigiar` | ficar de olho em PR, CI, comando ou conversa e agir quando acontecer |
 | `/dev-area:tela` | abrir a tela |
+| `/dev-area:atualizar` | pegar a versão nova e voltar na mesma sessão em segundos |
 | `/dev-area:adaptar` | ensinar seu jeito a um padrão |
 | `/dev-area:setup` | configuração inicial |
 
@@ -224,7 +242,7 @@ plugin/                            o que é instalado
   skills/<padrão>/SKILL.md         os padrões
   agents/                          subagentes do time (dev-rapido, dev, gate, revisor, qa-browser)
   workflows/time.js                workflow do time de agentes (skill implementar)
-  app/                             a tela: server.mjs, sessoes.mjs, vigias.mjs, ferramentas-mcp.mjs, abrir.mjs, web/, ferramentas/ (video, vigia)
+  app/                             a tela: server.mjs, sessoes.mjs, vigias.mjs, atualizar.mjs + trocar.mjs (atualização rápida), ferramentas-mcp.mjs, abrir.mjs, web/, ferramentas/ (video, vigia)
   hooks/                           início de sessão (contexto + perfil) e registro das sessões do terminal
   perfil-base/                     base dos perfis
   referencia/chrome.md             como os padrões usam o navegador

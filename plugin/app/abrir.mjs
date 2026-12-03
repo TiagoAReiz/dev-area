@@ -56,7 +56,7 @@ fs.writeFileSync(stub, `// Gerado pelo dev-area: abre a tela usando a versão in
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
 let dir = ${JSON.stringify(AQUI)};
 try {
-  const j = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude', 'plugins', 'installed_plugins.json'), 'utf8'));
+  const j = JSON.parse(fs.readFileSync(path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'plugins', 'installed_plugins.json'), 'utf8'));
   const inst = (j.plugins?.['dev-area@dev-area'] || [])[0];
   if (inst?.installPath && fs.existsSync(path.join(inst.installPath, 'app', 'abrir.mjs'))) dir = path.join(inst.installPath, 'app');
 } catch {}
