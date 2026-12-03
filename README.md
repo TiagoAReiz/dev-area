@@ -80,6 +80,10 @@ Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). 
 
 - **🔑 Contas** (pé da lateral): mostra se o Claude, o Codex e o Gemini estão instalados e logados; **Instalar** (npm, global) e **Fazer login** (abre um terminal com o login do próprio CLI: conta ou chave de API). O dev-area nunca guarda chave.
 - **Conversa com outra IA:** em *Nova conversa*, campo **IA**. Cada mensagem roda o CLI (`codex exec` / `gemini -p`) na pasta da conversa e continua a sessão dele; ações e arquivos aparecem na linha do tempo como no Claude. Permissões: "Só planeja" = só leitura; os outros modos deixam editar na pasta. Worktree, diff, preview, quadro e voz funcionam igual. Só no Claude: voltar no tempo, medidor de contexto, subagentes e effort.
+- **Trocar de IA na mesma conversa:** seletor de IA no cabeçalho. A IA nova recebe, na próxima mensagem, o resumo do que aconteceu desde a última vez que ela participou (mensagens, respostas e ações). Não troca no meio de uma resposta.
+- **Subagentes de outras IAs:** na tela, o Claude tem as ferramentas `ia_agente_iniciar`, `ia_agente_status` e `ia_agente_parar`: dispara tarefas para o Codex ou o Gemini em segundo plano (várias em paralelo), elas aparecem no painel de agentes e o resultado volta para a conversa como "🤖 Agente … terminou". Dá para continuar a sessão de um subagente para pedir ajuste.
+- **Gemini:** o login com conta Google pessoal foi descontinuado pelo Google no Gemini CLI (pede para migrar para o Antigravity); use uma chave de API do Google AI Studio (`GEMINI_API_KEY` no ambiente do usuário).
+- **Codex no Windows:** a tela já passa `windows.sandbox="unelevated"` (sem isso a sandbox do Codex bloqueia todo comando).
 - **Quadro:** "2 versões · Claude × Codex" e "3 versões · Claude × Codex × Gemini" no melhor de N.
 - **Delegar:** o Claude manda tarefas para o Codex ou o Gemini com a skill `delegar` (`plugin/scripts/agente.mjs`).
 - Próximas fases: MCP do dev-area e instruções (perfil, memória, padrões) nos outros CLIs; chat com streaming e permissões via ACP.

@@ -360,6 +360,7 @@ class Sessao {
           this.registrar({ k: 'fim', ok: msg.subtype === 'success', custo: msg.total_cost_usd, duracao: msg.duration_ms,
             erro: msg.subtype === 'success' ? undefined : (msg.errors || [msg.subtype]).join('; ') });
           this.mudar({ status: msg.subtype === 'success' ? 'pronta' : 'erro', custo: (this.meta.custo || 0) + (msg.total_cost_usd || 0) });
+          this.marcarVisto('claude');
           this.atualizarContexto().then((c) => this.talvezCompactar(c));
           this.g.aoTerminarTurno?.();
           break;
@@ -662,19 +663,41 @@ class Sessao {
   // ---- outras IAs (Codex, Gemini): cada mensagem roda o CLI e continua a sessão dele ----
   ehOutraIa() { return !!this.meta.ia && this.meta.ia !== 'claude'; }
 
+  marcarVisto(ia) { this.meta.iaVisto = { ...(this.meta.iaVisto || {}), [ia]: this.eventos().length }; this.salvarMeta(); }
+
+  // Troca a IA da conversa. A próxima mensagem leva para a IA nova o que aconteceu desde a última vez que ela participou.
+  trocarIa(ia) {
+    if (!IAS[ia]) throw new Erro400(`IA desconhecida: ${ia}`);
+    if (['trabalhando', 'esperando'].includes(this.meta.status) || this.rodandoIa) throw new Erro400('espere a resposta terminar (ou pare) antes de trocar de IA');
+    const de = this.meta.ia || 'claude';
+    const evs = this.eventos();
+    const desde = this.meta.iaVisto?.[ia] ?? 0;
+    const passagem = resumoParaPassagem(evs.slice(desde));
+    if (passagem) {
+      const nova = this.meta.iaVisto?.[ia] === undefined;
+      this.notaPendente = [this.notaPendente, `(Passagem de bastão: esta conversa ${nova ? 'começou' : 'continuou'} com outra IA na tela do dev-area. Você é o ${IAS[ia].nome} e assume daqui. ${nova ? 'O que aconteceu até agora' : 'O que aconteceu desde a sua última resposta'}:\n${passagem}\n(Os arquivos na pasta já refletem esse trabalho; confira o estado atual antes de mexer.))`].filter(Boolean).join('\n\n');
+    }
+    this.registrar({ k: 'ia', de, para: ia });
+    this.meta.ia = ia;
+    if (ia === 'claude' && this.q) { /* processo do Claude continua; recebe a passagem na próxima mensagem */ }
+  }
+
   async rodarIa() {
     if (this.rodandoIa || !this.filaIa?.length) return;
     this.rodandoIa = true;
-    const nome = IAS[this.meta.ia].nome;
+    let nome = IAS[this.meta.ia].nome;
     try {
       while (this.filaIa.length) {
         const texto = this.filaIa.shift();
-        const prompt = this.meta.iaSessao ? texto : `${instrucoesOutraIa(nome)}\n\n${texto}`;
+        nome = IAS[this.meta.ia].nome;
+        const ia = this.meta.ia;
+        const sessaoIa = this.meta.iaSessoes?.[ia] || (this.meta.iaSessao && !this.meta.iaSessoes ? this.meta.iaSessao : null);
+        const prompt = sessaoIa ? texto : `${instrucoesOutraIa(nome)}\n\n${texto}`;
         this.abortarIa = new AbortController();
         const inicio = Date.now();
         let n = 0;
         const r = await executarIa(this.meta.ia, {
-          prompt, pasta: this.meta.pasta, sessao: this.meta.iaSessao, escrever: this.meta.modo !== 'plan',
+          prompt, pasta: this.meta.pasta, sessao: sessaoIa, escrever: this.meta.modo !== 'plan',
           modelo: this.meta.modelo || undefined, sinal: this.abortarIa.signal,
           aoEvento: (ev) => {
             if (ev.k === 'delta') return this.registrar({ k: 'delta', texto: ev.texto }, { volatil: true });
@@ -685,7 +708,8 @@ class Sessao {
             if (ev.k === 'aviso') return this.registrar({ k: 'aviso', nivel: ev.nivel, texto: `${nome}: ${ev.texto}` });
           },
         });
-        if (r.sessao && r.sessao !== this.meta.iaSessao) this.meta.iaSessao = r.sessao;
+        if (r.sessao) this.meta.iaSessoes = { ...(this.meta.iaSessoes || {}), [ia]: r.sessao };
+        this.marcarVisto(ia);
         const erro = r.abortado ? 'interrompido' : r.ok ? undefined : (r.erro || 'falhou');
         this.registrar({ k: 'fim', ok: r.ok, duracao: Date.now() - inicio, erro });
         if (!r.ok && !r.abortado && /log ?in|auth|credential|api key|401|unauthor/i.test(r.erro || '')) {
@@ -713,8 +737,9 @@ class Sessao {
     this.registrar({ k: 'aviso', texto: 'Interrompido.' });
   }
 
-  async configurar({ modelo, modo, titulo, arquivada, effort }) {
+  async configurar({ modelo, modo, titulo, arquivada, effort, ia }) {
     const mud = {};
+    if (ia !== undefined && ia !== (this.meta.ia || 'claude')) this.trocarIa(ia);
     if (titulo !== undefined) mud.titulo = String(titulo).slice(0, 120);
     if (arquivada !== undefined) mud.arquivada = !!arquivada;
     if (modo && modo !== this.meta.modo) {
@@ -762,6 +787,20 @@ class Sessao {
 }
 
 // Contexto mínimo para Codex/Gemini (a fase 2 gera perfil, memória e padrões no formato de cada CLI)
+// Resumo compacto dos eventos para passar o contexto para outra IA (mensagens, respostas, ações).
+export function resumoParaPassagem(evs, limite = 12000) {
+  const linhas = [];
+  for (const e of evs) {
+    if (e.k === 'user' && e.texto && e.origem !== 'agente') linhas.push(`Usuário: ${e.texto}`);
+    else if (e.k === 'texto' && e.texto) linhas.push(`Resposta: ${e.texto}`);
+    else if (e.k === 'ferramenta' && e.tipo !== 'oculta') linhas.push(`(ação: ${[e.rotulo || e.nome, e.resumo].filter(Boolean).join(' ')})`);
+    else if (e.k === 'ia') linhas.push(`(trocou de IA: ${e.de} → ${e.para})`);
+  }
+  let t = linhas.join('\n');
+  if (t.length > limite) t = `(…início omitido…)\n${t.slice(-limite)}`;
+  return t.trim();
+}
+
 function instrucoesOutraIa(nome) {
   return `(Contexto: você é o ${nome}, rodando dentro da tela do dev-area, uma interface de chat de desenvolvimento.
 Responda em pt-BR, tom casual e direto. Commits e PRs sem atribuição de IA. Nada sai do computador (mensagem, PR, deploy)
@@ -787,6 +826,8 @@ Você está sendo usado pela tela do dev-area (uma interface de chat), não pelo
 - Vigias: você tem as ferramentas vigia_criar, vigia_listar e vigia_cancelar (servidor dev-area-tela). Um vigia fica de olho
   em algo (PR, CI, comando, ou uma conversa/página via Chrome) e, quando acontece, manda a instrução de volta para esta
   conversa para você executar. Siga a skill dev-area:vigiar para saber quando oferecer e como montar.
+- Outras IAs: com ia_agente_iniciar você dispara subagentes do Codex ou do Gemini (outras assinaturas) em segundo plano para
+  distribuir a carga; o resultado volta como mensagem "🤖 Agente ...". Use para tarefas independentes e bem especificadas.
 - Mensagens que começam com "🔔 Vigia" vêm de um vigia que disparou: execute o que está em "O que você pediu para fazer agora".
 `.trim();
 }
