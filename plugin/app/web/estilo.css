@@ -163,7 +163,7 @@ details[open] > summary.grupo-titulo::after { transform: rotate(90deg); }
 .btn-atualizar { display: block; margin: 0 10px 2px; padding: 5px 10px; text-align: left; color: var(--iris); font-weight: 650; border: 1px solid color-mix(in srgb, var(--iris) 45%, transparent); border-radius: 8px; }
 .btn-atualizar[hidden] { display: none; }
 .btn-atualizar.erro { color: var(--erro); }
-.pop-atualizar { position: fixed; left: 10px; bottom: 44px; width: 320px; max-width: calc(100vw - 20px); }
+.pop-atualizar { position: fixed; left: 10px; bottom: 44px; width: min(320px, calc(100vw - 20px)); }
 .pop-atualizar p { margin: 6px 0; }
 .atz-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .atz-erro { color: var(--erro); white-space: pre-wrap; max-height: 160px; overflow: auto; font-size: 12px; }
