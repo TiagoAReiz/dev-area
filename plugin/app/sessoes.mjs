@@ -7,7 +7,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import { resumirFerramenta, resumirResultado } from './resumo.mjs';
 import { criarWorktree, raizDoRepo, scriptDeSetup, diffDesde, descartarArquivo, removerWorktree, ErroGit } from './git.mjs';
 import { execFile } from 'node:child_process';
-import { IAS, executar as executarIa } from './ias.mjs';
+import { IAS, executar as executarIa, estadoContas, motivoIndisponivel } from './ias.mjs';
 
 const MARGEM_LIMITE_MS = 90 * 1000;     // espera um pouco além do reset antes de retomar
 const SEM_HORARIO_MS = 15 * 60 * 1000;  // sem horário de reset conhecido: tenta de novo a cada 15 min
@@ -670,16 +670,19 @@ class Sessao {
     if (!IAS[ia]) throw new Erro400(`IA desconhecida: ${ia}`);
     if (['trabalhando', 'esperando'].includes(this.meta.status) || this.rodandoIa) throw new Erro400('espere a resposta terminar (ou pare) antes de trocar de IA');
     const de = this.meta.ia || 'claude';
-    const evs = this.eventos();
-    const desde = this.meta.iaVisto?.[ia] ?? 0;
-    const passagem = resumoParaPassagem(evs.slice(desde));
-    if (passagem) {
-      const nova = this.meta.iaVisto?.[ia] === undefined;
-      this.notaPendente = [this.notaPendente, `(Passagem de bastão: esta conversa ${nova ? 'começou' : 'continuou'} com outra IA na tela do dev-area. Você é o ${IAS[ia].nome} e assume daqui. ${nova ? 'O que aconteceu até agora' : 'O que aconteceu desde a sua última resposta'}:\n${passagem}\n(Os arquivos na pasta já refletem esse trabalho; confira o estado atual antes de mexer.))`].filter(Boolean).join('\n\n');
-    }
+    const nota = this.montarPassagem(ia);
+    if (nota) this.notaPendente = [this.notaPendente, nota].filter(Boolean).join('\n\n');
     this.registrar({ k: 'ia', de, para: ia });
     this.meta.ia = ia;
-    if (ia === 'claude' && this.q) { /* processo do Claude continua; recebe a passagem na próxima mensagem */ }
+  }
+
+  // o que a IA precisa saber do que aconteceu desde a última vez que ela participou (vazio = nada novo)
+  montarPassagem(ia) {
+    const desde = this.meta.iaVisto?.[ia] ?? 0;
+    const passagem = resumoParaPassagem(this.eventos().slice(desde));
+    if (!passagem) return '';
+    const nova = this.meta.iaVisto?.[ia] === undefined;
+    return `(Passagem de bastão: esta conversa ${nova ? 'começou' : 'continuou'} com outra IA na tela do dev-area. Você é o ${IAS[ia].nome} e assume daqui. ${nova ? 'O que aconteceu até agora' : 'O que aconteceu desde a sua última resposta'}:\n${passagem}\n(Os arquivos na pasta já refletem esse trabalho; confira o estado atual antes de mexer.))`;
   }
 
   async rodarIa() {
@@ -698,7 +701,7 @@ class Sessao {
         let n = 0;
         const r = await executarIa(this.meta.ia, {
           prompt, pasta: this.meta.pasta, sessao: sessaoIa, escrever: this.meta.modo !== 'plan',
-          modelo: this.meta.modelo || undefined, sinal: this.abortarIa.signal,
+          modelo: this.meta.modelosIa?.[ia] || undefined, sinal: this.abortarIa.signal,
           aoEvento: (ev) => {
             if (ev.k === 'delta') return this.registrar({ k: 'delta', texto: ev.texto }, { volatil: true });
             if (ev.k === 'texto') return this.registrar({ k: 'texto', texto: ev.texto });
@@ -708,9 +711,10 @@ class Sessao {
             if (ev.k === 'aviso') return this.registrar({ k: 'aviso', nivel: ev.nivel, texto: `${nome}: ${ev.texto}` });
           },
         });
-        if (r.sessao) this.meta.iaSessoes = { ...(this.meta.iaSessoes || {}), [ia]: r.sessao };
-        this.marcarVisto(ia);
-        const erro = r.abortado ? 'interrompido' : r.ok ? undefined : (r.erro || 'falhou');
+        if (r.ok && r.sessao) this.meta.iaSessoes = { ...(this.meta.iaSessoes || {}), [ia]: r.sessao };
+        if (r.ok) this.marcarVisto(ia);
+        else if (!r.abortado) this.notaPendente = this.montarPassagem(ia) || null; // a próxima tentativa leva o contexto de novo
+        const erro = r.abortado ? 'interrompido' : r.ok ? undefined : (motivoIndisponivel(ia, r.erro) || r.erro || 'falhou');
         this.registrar({ k: 'fim', ok: r.ok, duracao: Date.now() - inicio, erro });
         if (!r.ok && !r.abortado && /log ?in|auth|credential|api key|401|unauthor/i.test(r.erro || '')) {
           this.registrar({ k: 'aviso', nivel: 'erro', texto: `${nome} não está logado. Use o botão Contas na lateral para entrar.` });
@@ -739,7 +743,14 @@ class Sessao {
 
   async configurar({ modelo, modo, titulo, arquivada, effort, ia }) {
     const mud = {};
-    if (ia !== undefined && ia !== (this.meta.ia || 'claude')) this.trocarIa(ia);
+    if (ia !== undefined && ia !== (this.meta.ia || 'claude')) {
+      if (ia !== 'claude') {
+        const c = (await estadoContas())[ia];
+        if (!c?.instalado) throw new Erro400(`${IAS[ia]?.nome || ia} não está instalado: abra 🔑 Contas`);
+        if (c.logado === false) throw new Erro400(c.aviso || `${IAS[ia].nome} não está logado: abra 🔑 Contas`);
+      }
+      this.trocarIa(ia);
+    }
     if (titulo !== undefined) mud.titulo = String(titulo).slice(0, 120);
     if (arquivada !== undefined) mud.arquivada = !!arquivada;
     if (modo && modo !== this.meta.modo) {

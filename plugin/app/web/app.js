@@ -720,6 +720,7 @@ function acoesDoCard(t) {
     out.push(el('button', { class: 'pequeno', textContent: '± Revisar', onclick: async (e) => { e.stopPropagation(); await abrirSessao(t.conversas[0].id); abrirGaveta(); } }));
   }
   if (t.coluna === 'revisao' || t.coluna === 'rodando') out.push(el('button', { class: 'pequeno', textContent: '✓ Feito', onclick: (e) => { e.stopPropagation(); api('PATCH', `/api/tarefas/${t.id}`, { coluna: 'feito' }); } }));
+  out.push(el('button', { class: 'pequeno', textContent: '↗ VS Code', title: 'Abrir a pasta da tarefa (ou da versão escolhida) no VS Code', onclick: (e) => { e.stopPropagation(); abrirVscode({ tarefa: t.id }); } }));
   if (t.coluna === 'feito') out.push(el('button', { class: 'pequeno', textContent: '↺ Reabrir', onclick: (e) => { e.stopPropagation(); api('PATCH', `/api/tarefas/${t.id}`, { coluna: 'fazer' }); } }));
   out.push(botaoConfirmar('✕', 'Apagar o card? (as conversas continuam)', () => api('DELETE', `/api/tarefas/${t.id}`)));
   return out;
@@ -1950,6 +1951,7 @@ function iniciar() {
     try {
       if (acao === 'arquivar') await api('PATCH', `/api/sessoes/${s.id}`, { arquivada: !s.arquivada });
       if (acao === 'remover-worktree') { await abrirGaveta(); toast('Confira as mudanças e use "Remover worktree" no rodapé.'); }
+      if (acao === 'vscode') abrirVscode({ sessao: s.id });
       if (acao === 'copiar-pasta') navigator.clipboard.writeText(s.pasta).then(() => toast('Caminho copiado'));
       if (acao === 'apagar' && confirmarApagar(s)) { await api('DELETE', `/api/sessoes/${s.id}`); estado.sessoes.delete(s.id); irInicio(); }
     } catch (x) { toast(x.message); }
@@ -2095,8 +2097,8 @@ async function abrirContas() { $('#modal-contas').hidden = false; await desenhar
 async function desenharContas() {
   trocar($('#ct-lista'), el('p', { class: 'sub', textContent: 'Verificando os CLIs…' }));
   try {
-    const { contas } = await api('GET', '/api/contas');
-    trocar($('#ct-lista'), ...['claude', 'codex', 'gemini'].map((id) => {
+    const { contas } = await api('GET', '/api/contas?forcar=1');
+    trocar($('#ct-lista'), ...['claude', 'codex', 'gemini'].filter((id) => contas[id]).map((id) => {
       const c = contas[id];
       const st = !c.instalado ? ['parada', 'não instalado'] : c.logado ? ['pronta', `conectado${c.como ? ` · ${c.como}` : ''}`] : ['esperando', 'instalado, falta login'];
       const acoes = [];
@@ -2110,8 +2112,13 @@ async function desenharContas() {
       } }));
       return el('div', { class: 'ct-item' },
         el('span', { class: `ponto ${st[0]}`, 'aria-hidden': 'true' }),
-        el('div', { class: 'ct-txt' }, el('b', { textContent: c.nome }), el('small', { textContent: `${st[1]}${c.versao ? ` · v${c.versao}` : ''}` })),
+        el('div', { class: 'ct-txt' }, el('b', { textContent: c.nome }), el('small', { textContent: `${st[1]}${c.versao ? ` · v${c.versao}` : ''}` }), c.aviso ? el('small', { class: 'ct-aviso', textContent: c.aviso }) : null),
         el('div', { class: 'ct-acoes' }, ...acoes));
     }));
   } catch (x) { trocar($('#ct-lista'), el('p', { class: 'sub', textContent: x.message })); }
+}
+
+// ---- abrir a pasta no VS Code
+async function abrirVscode(corpo) {
+  try { await api('POST', '/api/vscode', corpo); toast('Abrindo no VS Code…'); } catch (x) { toast(x.message, 6000); }
 }

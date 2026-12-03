@@ -16,7 +16,7 @@ import { Tarefas, ErroTarefa } from './tarefas.mjs';
 import { Previews, ErroPreview, sugerirComando } from './preview.mjs';
 import { Projetos, workfolderPadrao } from './projetos.mjs';
 import { Voz, NOTA_VOZ } from './voz.mjs';
-import { estadoContas, abrirLogin, instalar as instalarIa, IAS } from './ias.mjs';
+import { estadoContas, abrirLogin, instalar as instalarIa, IAS, abrirNoVscode } from './ias.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.resolve(AQUI, '..');
@@ -381,7 +381,7 @@ async function rotear(req, res) {
   if (p === '/api/estado' && req.method === 'GET') {
     return json(res, 200, { local: ehLocal(req.socket.remoteAddress), versao: VERSAO, sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, tarefas: tarefas.todas(), config: sessoes.config(), home: os.homedir() });
   }
-  if (p === '/api/contas' && req.method === 'GET') return json(res, 200, { contas: await estadoContas() });
+  if (p === '/api/contas' && req.method === 'GET') return json(res, 200, { contas: await estadoContas({ forcar: url.searchParams.has('forcar') }) });
   const mc = p.match(/^\/api\/contas\/(codex|gemini)\/(login|instalar)$/);
   if (mc && req.method === 'POST') {
     if (!ehLocal(req.socket.remoteAddress)) return json(res, 403, { erro: 'só no computador' });
@@ -389,6 +389,14 @@ async function rotear(req, res) {
       if (mc[2] === 'login') { abrirLogin(mc[1]); return json(res, 200, { ok: true }); }
       return json(res, 200, { contas: await instalarIa(mc[1]) });
     } catch (e) { return json(res, 400, { erro: e.message }); }
+  }
+  if (p === '/api/vscode' && req.method === 'POST') {
+    if (!ehLocal(req.socket.remoteAddress)) return json(res, 403, { erro: 'só no computador' });
+    const b = await lerJson(req);
+    const s = b.sessao ? sessoes.pegar(b.sessao) : null;
+    const t = b.tarefa ? tarefas.pegar(b.tarefa) : null;
+    const pasta = s ? s.meta.pasta : t ? (sessoes.pegar(t.escolhida || t.conversas?.[0]?.id)?.meta.pasta || t.pasta) : b.pasta;
+    try { abrirNoVscode(pasta); return json(res, 200, { ok: true, pasta }); } catch (e) { return json(res, 400, { erro: e.message }); }
   }
   if (p === '/api/voz' && req.method === 'GET') return json(res, 200, voz.estado());
   if (p === '/api/voz/falar' && req.method === 'POST') {
