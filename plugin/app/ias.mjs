@@ -129,7 +129,10 @@ function processo(bin, args, { cwd, entrada, aoLinha, sinal, timeoutMs = 60 * 60
 const json = (l) => { try { return JSON.parse(l); } catch { return null; } };
 
 async function execCodex({ prompt, pasta, sessao, escrever, modelo, aoEvento, sinal }) {
-  const comum = ['--json', '--skip-git-repo-check', '-s', escrever ? 'workspace-write' : 'read-only'];
+  // `exec resume` não aceita -s nem -C: sandbox vai por -c e a pasta pelo cwd do processo
+  const comum = ['--json', '--skip-git-repo-check', '-c', `sandbox_mode="${escrever ? 'workspace-write' : 'read-only'}"`];
+  // no Windows, sem isso a sandbox do Codex rejeita todo comando ("blocked by policy"), até ler arquivo
+  if (WIN) comum.push('-c', 'windows.sandbox="unelevated"');
   if (modelo) comum.push('-m', modelo);
   const args = sessao ? ['exec', 'resume', ...comum, sessao, '-'] : ['exec', '-C', pasta, ...comum, '-'];
   let texto = ''; let id = sessao || null; let uso = null;
@@ -160,7 +163,8 @@ async function execCodex({ prompt, pasta, sessao, escrever, modelo, aoEvento, si
 async function execGemini({ prompt, pasta, sessao, escrever, modelo, aoEvento, sinal }) {
   const novo = !sessao;
   const id = sessao || crypto.randomUUID();
-  const args = ['-o', 'stream-json', '--approval-mode', escrever ? 'yolo' : 'plan', '-p', ' '];
+  // --skip-trust: a pasta foi escolhida pelo usuário na tela (sem isso o modo headless cai para "default" e recusa)
+  const args = ['-o', 'stream-json', '--skip-trust', '--approval-mode', escrever ? 'yolo' : 'plan', '-p', ' '];
   args.push(...(novo ? ['--session-id', id] : ['--resume', id]));
   if (modelo) args.push('-m', modelo);
   let texto = ''; let uso = null;

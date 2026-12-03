@@ -1046,7 +1046,8 @@ function desenharCabecalho() {
   const outra = s.ia && s.ia !== 'claude';
   $('#cab-modelo').hidden = outra; $('#cab-effort').hidden = outra;
   document.body.classList.toggle('outra-ia', !!outra);
-  $('#cab-ia').hidden = !outra; $('#cab-ia').textContent = outra ? NOME_IA[s.ia] : '';
+  if (document.activeElement !== $('#cab-ia')) opcoes($('#cab-ia'), IAS_OPCOES, s.ia || 'claude');
+  $('#cab-ia').disabled = ['trabalhando', 'esperando'].includes(s.status);
   if (document.activeElement !== $('#cab-modo')) opcoes($('#cab-modo'), MODOS, s.modo || 'default');
   $('#btn-parar').hidden = !['trabalhando', 'esperando'].includes(s.status);
   const nv = [...estado.vigias.values()].filter((v) => v.conversa === s.id && v.estado === 'ativo').length;
@@ -1386,6 +1387,10 @@ function desenharLinha({ rolar = true } = {}) {
 
   estado.eventos.forEach((ev) => {
     switch (ev.k) {
+      case 'ia':
+        fecharGrupo();
+        frag.append(el('div', { class: 'bloco' }, el('div', { class: 'evento-ia' }, '↔ Trocou de ', el('b', { textContent: NOME_IA[ev.de] || ev.de }), ' para ', el('b', { textContent: NOME_IA[ev.para] || ev.para }))));
+        break;
       case 'compactou':
         fecharGrupo();
         frag.append(el('div', { class: 'bloco' }, el('div', { class: 'evento-compactou' },
@@ -1404,6 +1409,10 @@ function desenharLinha({ rolar = true } = {}) {
         fecharGrupo();
         if (ev.origem === 'limite') {
           frag.append(el('div', { class: 'bloco' }, el('div', { class: 'msg-vigia' }, el('span', { class: 'selo', textContent: '⏳ Retomada automática' }), 'O limite da assinatura voltou: continuando de onde parou.')));
+          break;
+        }
+        if (ev.origem === 'agente') {
+          frag.append(el('div', { class: 'bloco' }, el('div', { class: 'msg-vigia' }, el('span', { class: 'selo', textContent: '🤖 Subagente de outra IA' }), ev.texto)));
           break;
         }
         if (ev.origem === 'vigia') {
@@ -1834,6 +1843,12 @@ function iniciar() {
   $('#titulo').addEventListener('change', (e) => api('PATCH', `/api/sessoes/${estado.atual}`, { titulo: e.target.value }));
   $('#titulo').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
   $('#cab-effort').onchange = (e) => api('PATCH', `/api/sessoes/${estado.atual}`, { effort: e.target.value }).then(() => toast(e.target.value ? `Effort ${e.target.value} a partir da próxima resposta` : 'Effort padrão do modelo')).catch((x) => toast(x.message));
+  $('#cab-ia').onchange = (e) => {
+    const ia = e.target.value;
+    api('PATCH', `/api/sessoes/${estado.atual}`, { ia })
+      .then(() => toast(`Agora com ${NOME_IA[ia]}: a próxima mensagem leva o resumo da conversa`))
+      .catch((x) => { toast(x.message, 5000); desenharCabecalho(); });
+  };
   $('#cab-modelo').onchange = (e) => api('PATCH', `/api/sessoes/${estado.atual}`, { modelo: e.target.value }).then(() => toast('Modelo trocado')).catch((x) => toast(x.message));
   $('#cab-modo').onchange = (e) => api('PATCH', `/api/sessoes/${estado.atual}`, { modo: e.target.value }).then(() => toast('Permissões trocadas')).catch((x) => toast(x.message));
   $('#btn-parar').onclick = () => api('POST', `/api/sessoes/${estado.atual}/parar`).catch((x) => toast(x.message));
