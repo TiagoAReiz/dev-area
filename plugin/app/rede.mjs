@@ -141,6 +141,12 @@ export async function estadoTailscale(porta) {
 
 export async function ligarServeTailscale(porta, ligar = true) {
   const r = await tsExec(ligar ? ['serve', '--bg', `http://127.0.0.1:${porta}`] : ['serve', '--https=443', 'off']);
-  if (!r.ok) throw new Error(`tailscale serve falhou: ${(r.err || r.out).trim().split('\n').slice(-2).join(' ')}`);
+  const saida = `${r.out}\n${r.err}`;
+  // primeira vez: o Serve precisa ser liberado na conta (o CLI mostra um link e fica esperando)
+  const liberar = saida.match(/https:\/\/login\.tailscale\.com\/f\/serve\S*/);
+  if (/serve is not enabled/i.test(saida) || liberar) {
+    throw new Error(`O HTTPS do Tailscale ainda não foi liberado na sua conta. Abra ${liberar ? liberar[0] : 'o painel do Tailscale'}, confirme (aceite HTTPS Certificates/MagicDNS se pedir) e clique em Ligar de novo.`);
+  }
+  if (!r.ok) throw new Error(`tailscale serve falhou: ${saida.trim().split('\n').slice(-2).join(' ')}`);
   return estadoTailscale(porta);
 }
