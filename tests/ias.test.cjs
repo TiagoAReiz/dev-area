@@ -68,3 +68,10 @@ test('troca de IA: não passa modelo do Claude e explica bloqueios conhecidos', 
   const src = fs.readFileSync(path.join(__dirname, '..', 'plugin', 'app', 'sessoes.mjs'), 'utf8');
   assert.doesNotMatch(src, /modelo: this\.meta\.modelo \|\| undefined, sinal: this\.abortarIa/, 'modelo do Claude não vai para outra IA');
 });
+
+test('modo Liberado: Codex sem sandbox; outros modos com sandbox', async () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'plugin', 'app', 'ias.mjs'), 'utf8');
+  assert.match(src, /total && escrever \? 'danger-full-access' : escrever \? 'workspace-write' : 'read-only'/);
+  const ses = fs.readFileSync(path.join(__dirname, '..', 'plugin', 'app', 'sessoes.mjs'), 'utf8');
+  assert.match(ses, /total: this\.meta\.modo === 'bypassPermissions'/);
+});

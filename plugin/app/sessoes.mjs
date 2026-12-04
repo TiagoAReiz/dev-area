@@ -701,7 +701,7 @@ class Sessao {
         const inicio = Date.now();
         let n = 0;
         const r = await executarIa(this.meta.ia, {
-          prompt, pasta: this.meta.pasta, sessao: sessaoIa, escrever: this.meta.modo !== 'plan',
+          prompt, pasta: this.meta.pasta, sessao: sessaoIa, escrever: this.meta.modo !== 'plan', total: this.meta.modo === 'bypassPermissions',
           modelo: this.meta.modelosIa?.[ia] || undefined, sinal: this.abortarIa.signal,
           aoEvento: (ev) => {
             if (ev.k === 'delta') return this.registrar({ k: 'delta', texto: ev.texto }, { volatil: true });
