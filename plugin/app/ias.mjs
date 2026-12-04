@@ -10,7 +10,7 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 const WIN = process.platform === 'win32';
 
 export const IAS = {
-  claude: { nome: 'Claude', pacote: '@anthropic-ai/claude-code', bin: 'claude' },
+  claude: { nome: 'Claude', pacote: '@anthropic-ai/claude-code', bin: 'claude', login: ['auth', 'login'] },
   codex: { nome: 'Codex', pacote: '@openai/codex', bin: 'codex', login: ['login'] },
   gemini: { nome: 'Gemini', pacote: '@google/gemini-cli', bin: 'gemini', login: [] },
 };
@@ -91,14 +91,14 @@ export function ambienteHumano(env = process.env) {
 }
 
 // abre um terminal visível para o usuário fazer o login do CLI (navegador/OAuth ou chave)
-export function abrirLogin(id) {
+export function abrirLogin(id, envConta = {}) {
   const ia = IAS[id];
   if (!ia?.login) throw new Error('login não suportado para esta IA');
   const cmd = [ia.bin, ...ia.login].join(' ');
   const dica = id === 'gemini' ? 'Escolha o login (conta Google ou chave), depois digite /quit.' : 'Siga o login no navegador; depois pode fechar.';
   if (WIN) {
     // linha verbatim: o Node escaparia as aspas do título do `start` (\"...\") e o Windows leria o título como programa
-    spawn('cmd', [`/c start "Login ${ia.nome}" cmd /k "echo ${dica} && ${cmd}"`], { windowsVerbatimArguments: true, detached: true, stdio: 'ignore', windowsHide: false, env: ambienteHumano() }).unref();
+    spawn('cmd', [`/c start "Login ${ia.nome}" cmd /k "echo ${dica} && ${cmd}"`], { windowsVerbatimArguments: true, detached: true, stdio: 'ignore', windowsHide: false, env: { ...ambienteHumano(), ...envConta } }).unref();
   } else if (process.platform === 'darwin') {
     spawn('osascript', ['-e', `tell application "Terminal" to do script "${cmd}"`], { detached: true, stdio: 'ignore' }).unref();
   } else {
@@ -136,10 +136,10 @@ function anotar(id, modelo, res, avisos = []) {
 }
 
 // total: modo "Liberado" da tela (sem sandbox, como o bypass do Claude). Sem ele, o Codex só escreve na pasta da conversa.
-export function executar(id, { prompt, pasta, sessao, escrever = true, total = false, modelo, aoEvento: avisar = () => {}, sinal } = {}) {
+export function executar(id, { prompt, pasta, sessao, escrever = true, total = false, modelo, env, aoEvento: avisar = () => {}, sinal } = {}) {
   const avisos = [];
   const aoEvento = (ev) => { if (ev.k === 'aviso' && ev.nivel === 'erro') avisos.push(ev.texto); avisar(ev); };
-  if (id === 'codex') return execCodex({ prompt, pasta, sessao, escrever, total, modelo, aoEvento, sinal }).then((r) => anotar(id, modelo, r, avisos));
+  if (id === 'codex') return execCodex({ prompt, pasta, sessao, escrever, total, modelo, env, aoEvento, sinal }).then((r) => anotar(id, modelo, r, avisos));
   if (id === 'gemini') {
     // cota gratuita da chave: o modelo padrão vive dando 503 (e o CLI insiste ~6 min antes de desistir), então o padrão é o Flash
     modelo = modelo || modeloGeminiPadrao();
@@ -153,10 +153,10 @@ export function executar(id, { prompt, pasta, sessao, escrever = true, total = f
   return Promise.reject(new Error(`IA sem motor exec: ${id}`));
 }
 
-function processo(bin, args, { cwd, entrada, aoLinha, sinal, timeoutMs = 60 * 60_000 }) {
+function processo(bin, args, { cwd, entrada, aoLinha, sinal, env, timeoutMs = 60 * 60_000 }) {
   return new Promise((ok) => {
     const { cmd, pre } = comando(bin);
-    const p = spawn(cmd, [...pre, ...args], { cwd, windowsHide: true, env: { ...process.env, NO_COLOR: '1' } });
+    const p = spawn(cmd, [...pre, ...args], { cwd, windowsHide: true, env: { ...process.env, ...(env || {}), NO_COLOR: '1' } });
     let buf = ''; let err = '';
     const t = setTimeout(() => matar(), timeoutMs);
     const matar = () => { try { if (WIN) spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }); else p.kill('SIGTERM'); } catch { /* já foi */ } };
@@ -175,7 +175,7 @@ function processo(bin, args, { cwd, entrada, aoLinha, sinal, timeoutMs = 60 * 60
 }
 const json = (l) => { try { return JSON.parse(l); } catch { return null; } };
 
-async function execCodex({ prompt, pasta, sessao, escrever, total, modelo, aoEvento, sinal }) {
+async function execCodex({ prompt, pasta, sessao, escrever, total, modelo, env, aoEvento, sinal }) {
   // `exec resume` não aceita -s nem -C: sandbox vai por -c e a pasta pelo cwd do processo
   const sandbox = total && escrever ? 'danger-full-access' : escrever ? 'workspace-write' : 'read-only';
   const comum = ['--json', '--skip-git-repo-check', '-c', `sandbox_mode="${sandbox}"`];
@@ -185,7 +185,7 @@ async function execCodex({ prompt, pasta, sessao, escrever, total, modelo, aoEve
   const args = sessao ? ['exec', 'resume', ...comum, sessao, '-'] : ['exec', '-C', pasta, ...comum, '-'];
   let texto = ''; let id = sessao || null; let uso = null;
   const r = await processo('codex', args, {
-    cwd: pasta, entrada: prompt, sinal,
+    cwd: pasta, entrada: prompt, sinal, env,
     aoLinha: (l) => {
       const ev = json(l); if (!ev) return;
       if (ev.type === 'thread.started') id = ev.thread_id || id;

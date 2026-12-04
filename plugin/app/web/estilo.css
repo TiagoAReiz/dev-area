@@ -814,3 +814,10 @@ body.outra-ia .btn-voltar { display: none; }
 .lim-linha .mono { color: var(--sub); }
 .aviso .mini, .fim-turno .mini { margin-left: 8px; }
 .nova-proj { margin-top: 4px; align-self: flex-start; }
+/* várias contas por IA */
+.ct-extras { border-top: 1px solid var(--linha); margin-top: 8px; padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.ct-extras h4 { margin: 4px 0 2px; }
+.ct-conta { display: grid; grid-template-columns: 12px 1fr auto; gap: 10px; align-items: center; padding: 6px 10px; border: 1px solid var(--linha); border-radius: 10px; }
+.ct-nova { display: flex; gap: 6px; }
+.ct-nova input { flex: 1; min-width: 0; }
+#cab-conta { max-width: min(160px, 40vw); }

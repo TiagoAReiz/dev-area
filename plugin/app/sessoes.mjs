@@ -15,7 +15,8 @@ const SEM_HORARIO_MS = 15 * 60 * 1000;  // sem horário de reset conhecido: tent
 const OCIOSA_MS = 30 * 60 * 1000; // fecha o processo do Claude depois de 30 min parado (retoma sozinho)
 
 export class Sessoes {
-  constructor({ dir, pluginDir, emitir, mcp }) {
+  constructor({ dir, pluginDir, emitir, mcp, contas }) {
+    this.contas = contas;           // Contas (várias assinaturas por IA); opcional
     this.mcp = mcp;                 // (sessao) => { nome: config } ferramentas extras para o Claude da tela
     this.dir = dir;                 // ~/.dev-area/app/sessoes
     this.pluginDir = pluginDir;
@@ -188,7 +189,8 @@ class Sessao {
 
   publica() {
     const { id, pasta, titulo, modelo, modeloReal, modo, effort, status, criada, atualizada, custo, arquivada, claudeSid, contexto, retomarEm, ia } = this.meta;
-    return { id, ia: ia || 'claude', pasta, titulo: titulo || path.basename(pasta), modelo, modeloReal, modo, effort: effort || '', status, retomarEm: status === 'limite' ? retomarEm || null : null, criada, atualizada, custo, arquivada,
+    const contaAtual = this.contaDe(ia || 'claude');
+    return { id, ia: ia || 'claude', conta: contaAtual, pasta, titulo: titulo || path.basename(pasta), modelo, modeloReal, modo, effort: effort || '', status, retomarEm: status === 'limite' ? retomarEm || null : null, criada, atualizada, custo, arquivada,
       claudeSid, contexto: contexto || null, pendentes: this.pendentes.size,
       agentes: this.meta.agentes || [], agentesAtivos: this.agentesAtivos(),
       worktree: this.meta.worktree ? { branch: this.meta.worktree.branch, base: this.meta.worktree.base, raiz: this.meta.worktree.raiz, removida: !!this.meta.worktree.removida } : null,
@@ -277,7 +279,7 @@ class Sessao {
           }],
         }],
       },
-      env: { ...process.env, DEV_AREA_TELA: '1', DEV_AREA_CONVERSA: m.id },
+      env: { ...process.env, DEV_AREA_TELA: '1', DEV_AREA_CONVERSA: m.id, ...this.ambienteDaConta('claude') },
       // Sem isso o SDK não liga o Claude in Chrome (GMUD, mensagens e vigias de Slack dependem dele)
       // janela de autocompact: a do limite (75%) se já sabemos o tamanho real do modelo; senão uma enorme, que o
       // Claude Code limita ao máximo do modelo e assim revela o tamanho real (a config global do usuário distorce isso)
@@ -665,6 +667,20 @@ class Sessao {
   // ---- outras IAs (Codex, Gemini): cada mensagem roda o CLI e continua a sessão dele ----
   ehOutraIa() { return !!this.meta.ia && this.meta.ia !== 'claude'; }
 
+  // conta usada por esta conversa para a IA (undefined = a padrão; null = a principal)
+  contaDe(ia) { const v = this.meta.contas?.[ia]; return v === undefined ? (this.g.contas?.padrao(ia) || null) : v; }
+  ambienteDaConta(ia) { return this.g.contas ? this.g.contas.ambiente(ia, this.contaDe(ia)) : {}; }
+
+  // Troca a conta (assinatura) da IA nesta conversa. Claude: reabre o processo na próxima mensagem com a mesma sessão.
+  trocarConta(ia, id) {
+    if (['trabalhando', 'esperando'].includes(this.meta.status) || this.rodandoIa) throw new Erro400('espere a resposta terminar (ou pare) antes de trocar de conta');
+    if (id && !this.g.contas?.pegar(ia, id)) throw new Erro400('conta não encontrada');
+    this.meta.contas = { ...(this.meta.contas || {}), [ia]: id || null };
+    const nome = id ? this.g.contas.pegar(ia, id).nome : 'Principal';
+    this.registrar({ k: 'aviso', texto: `Conta ${IAS[ia]?.nome || ia}: ${nome}. A conversa continua na mesma sessão.` });
+    if (ia === 'claude' && this.q) this.encerrar();
+  }
+
   marcarVisto(ia) { this.meta.iaVisto = { ...(this.meta.iaVisto || {}), [ia]: this.eventos().length }; this.salvarMeta(); }
 
   // Troca a IA da conversa. A próxima mensagem leva para a IA nova o que aconteceu desde a última vez que ela participou.
@@ -702,7 +718,7 @@ class Sessao {
         const inicio = Date.now();
         let n = 0;
         const r = await executarIa(this.meta.ia, {
-          prompt, pasta: this.meta.pasta, sessao: sessaoIa, escrever: this.meta.modo !== 'plan', total: this.meta.modo === 'bypassPermissions',
+          prompt, pasta: this.meta.pasta, sessao: sessaoIa, escrever: this.meta.modo !== 'plan', total: this.meta.modo === 'bypassPermissions', env: this.ambienteDaConta(ia),
           modelo: this.meta.modelosIa?.[ia] || undefined, sinal: this.abortarIa.signal,
           aoEvento: (ev) => {
             if (ev.k === 'delta') return this.registrar({ k: 'delta', texto: ev.texto }, { volatil: true });
@@ -748,8 +764,9 @@ class Sessao {
     this.registrar({ k: 'aviso', texto: 'Interrompido.' });
   }
 
-  async configurar({ modelo, modo, titulo, arquivada, effort, ia }) {
+  async configurar({ modelo, modo, titulo, arquivada, effort, ia, conta }) {
     const mud = {};
+    if (conta !== undefined) this.trocarConta(this.meta.ia || 'claude', conta === '0' ? null : conta); // '0' = conta principal
     if (ia !== undefined && ia !== (this.meta.ia || 'claude')) {
       if (ia !== 'claude') {
         const c = (await estadoContas())[ia];

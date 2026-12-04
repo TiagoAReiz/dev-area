@@ -93,6 +93,14 @@ Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). 
   da janela configurada; para 75% num modelo de 1M use `783000` (o `/dev-area:setup` oferece). Obs.: a variável
   `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` não teve efeito nos testes; use a janela.
 
+## Várias contas (assinaturas) por IA
+
+- Em **🔑 Contas**, "Contas do Claude" e "Contas do Codex": **+ Adicionar conta** cria uma pasta de configuração própria (`CLAUDE_CONFIG_DIR` / `CODEX_HOME` em `~/.dev-area/contas/`) e abre o login dela num terminal. O login fica separado; plugins, skills, agentes e o **histórico das conversas** são compartilhados com a conta principal (junção de pasta), e o `settings.json` é copiado.
+- **Usar como padrão** define a conta das conversas novas. No cabeçalho da conversa, o seletor 👤 troca a conta na hora: o Claude reabre na mesma sessão (mesmo histórico) usando a outra assinatura.
+- Quando a conversa para no **limite da assinatura**, o aviso ganha "Continuar com <conta>": troca e continua na hora.
+- Use para contas realmente separadas (ex.: pessoal e trabalho); rodar várias assinaturas só para driblar limites pode ir contra os termos do provedor.
+- O painel de uso/limites mostra a conta principal do Claude.
+
 ## Projeto novo
 
 - Em *Nova conversa*, **+ Projeto novo** (ou Ctrl+K → "Criar projeto novo"), como o antigo `project create`: cria `~/workfolder/<nome>` (ou o `workfolder` da config) com git e commit inicial, a memória do projeto nos dados do dev-area (modelos da skill `memoria`, com linha no índice; commita e manda os dados se forem um repo git) e o `CLAUDE.md` apontando para ela, e o repositório no GitHub com `gh repo create` (privado, público ou só local). Depois abre a conversa na pasta já fazendo o **kickoff**.
