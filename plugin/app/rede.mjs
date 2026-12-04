@@ -21,7 +21,8 @@ export function ehPrivado(endereco) {
   const m = a.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
   if (m) {
     const [x, y] = [Number(m[1]), Number(m[2])];
-    return x === 10 || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168) || (x === 169 && y === 254);
+    // 100.64.0.0/10: faixa do Tailscale (rede privada entre os seus aparelhos)
+    return x === 10 || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168) || (x === 169 && y === 254) || (x === 100 && y >= 64 && y <= 127);
   }
   return a.startsWith('fe80:') || a.startsWith('fd') || a.startsWith('fc');
 }
@@ -63,14 +64,14 @@ export class Rede {
   ativar(ativo) { this.cfg.ativo = !!ativo; this.salvar(); }
 
   // Gera um código de pareamento de uso único e o QR (SVG) com a URL para o celular abrir.
-  async parear(porta, ipEscolhido) {
+  async parear(porta, ipEscolhido, base) {
     const ips = ipsDaRede();
     const ip = ipEscolhido && ips.some((x) => x.ip === ipEscolhido) ? ipEscolhido : ips[0]?.ip;
-    if (!ip) throw new Error('não achei um IP de rede local nesta máquina (está conectado no Wi-Fi/cabo?)');
+    if (!ip && !base) throw new Error('não achei um IP de rede local nesta máquina (está conectado no Wi-Fi/cabo?)');
     const codigo = crypto.randomBytes(16).toString('hex');
     for (const [c, exp] of this.pareamentos) if (exp < Date.now()) this.pareamentos.delete(c);
     this.pareamentos.set(codigo, Date.now() + PAREAMENTO_MS);
-    const url = `http://${ip}:${porta}/parear?c=${codigo}`;
+    const url = base ? `${base}/parear?c=${codigo}` : `http://${ip}:${porta}/parear?c=${codigo}`;
     const svg = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
     return { url, svg, expira: Date.now() + PAREAMENTO_MS };
   }
@@ -109,4 +110,31 @@ export function nomeDoAparelho(ua = '') {
   const so = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'aparelho';
   const nav = /EdgA?\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'navegador';
   return `${so} · ${nav}`;
+}
+
+// ---- Tailscale: acesso de qualquer lugar sem expor nada na internet. `tailscale serve` dá HTTPS (microfone funciona)
+// e repassa para a tela em 127.0.0.1; o servidor reconhece esse repasse pelos cabeçalhos e trata como aparelho remoto.
+import { execFile as execFileTs } from 'node:child_process';
+const tsExec = (args) => new Promise((ok) => execFileTs('tailscale', args, { timeout: 15000, windowsHide: true },
+  (e, out, err) => ok({ ok: !e, out: String(out || ''), err: String(err || e?.message || '') })));
+
+export async function estadoTailscale(porta) {
+  const st = await tsExec(['status', '--json']);
+  if (!st.ok && /not found|ENOENT|não é reconhecido/i.test(st.err)) return { instalado: false };
+  let j = {};
+  try { j = JSON.parse(st.out); } catch { return { instalado: true, logado: false, erro: st.err.trim().slice(0, 200) }; }
+  const logado = j.BackendState === 'Running';
+  const dns = String(j.Self?.DNSName || '').replace(/\.$/, '') || null;
+  let servindo = false;
+  if (logado) {
+    const sv = await tsExec(['serve', 'status', '--json']);
+    servindo = sv.ok && new RegExp(`127\\.0\\.0\\.1:${porta}|localhost:${porta}`).test(sv.out);
+  }
+  return { instalado: true, logado, dns, servindo, url: dns && servindo ? `https://${dns}` : null };
+}
+
+export async function ligarServeTailscale(porta, ligar = true) {
+  const r = await tsExec(ligar ? ['serve', '--bg', `http://127.0.0.1:${porta}`] : ['serve', '--https=443', 'off']);
+  if (!r.ok) throw new Error(`tailscale serve falhou: ${(r.err || r.out).trim().split('\n').slice(-2).join(' ')}`);
+  return estadoTailscale(porta);
 }
