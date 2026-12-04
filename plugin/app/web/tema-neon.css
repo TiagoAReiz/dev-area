@@ -242,3 +242,9 @@ html[data-tema="neon"] ::-webkit-scrollbar-track { background: transparent; }
 @media (hover: none) {
   html[data-tema="neon"] .item:hover { transform: none; }
 }
+
+/* topo da lateral: no neon o título e o "+ Nova" (itálico, maiúsculo) não cabiam e o botão era cortado */
+html[data-tema="neon"] .marca { gap: 6px; padding-inline: 12px; }
+html[data-tema="neon"] .marca b { font-size: 16px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html[data-tema="neon"] .marca button { flex: none; white-space: nowrap; }
+html[data-tema="neon"] .marca .primario.pequeno { padding-inline: 9px; letter-spacing: .02em; }
