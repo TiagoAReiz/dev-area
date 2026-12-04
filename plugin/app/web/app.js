@@ -148,6 +148,7 @@ function conectar() {
     if (ev.k === 'vigia') { aoMudarVigia(ev); return; }
     if (ev.k === 'tarefa') { aoMudarTarefa(ev); return; }
     if (ev.k === 'config') { estado.config = ev.config; return; }
+    if (ev.k === 'contas') { api('GET', '/api/estado').then((j) => { estado.contas = j.contas || {}; desenharCabecalho(); }).catch(() => {}); if (!$('#modal-contas').hidden) desenharContas(); return; }
     if (ev.k === 'projeto-novo') { if (!$('#modal-projeto').hidden) $('#pn-progresso').textContent = ev.texto; return; }
     if (ev.k === 'preview') { estado.previews[sid] = { ...(estado.previews[sid] || {}), preview: ev.preview }; if (sid === estado.atual) desenharBotaoPreview(); return; }
     if (sid !== estado.atual) return;
@@ -166,6 +167,7 @@ async function carregarEstado() {
   const j = await api('GET', '/api/estado');
   if (atualizador?.aoEstado(j, estado.versao)) return; // servidor voltou numa versão nova: recarrega
   estado.versao = j.versao; $('#versao').textContent = `tela ${j.versao}`;
+  estado.contas = j.contas || {};
   // no celular (acesso pela rede) a configuração de rede não aparece
   estado.local = j.local !== false;
   $('#btn-celular').hidden = !estado.local;
@@ -1085,7 +1087,17 @@ function desenharCabecalho() {
     ag ? el('span', { class: 'ag-tag', style: 'color:var(--ciano)', textContent: `· ${ag} agente${ag > 1 ? 's' : ''} rodando` }) : null,
     s.status === 'limite' ? el('span', { class: 'cab-limite' }, ` · volta às ${horaCurta(s.retomarEm)} `,
       el('button', { class: 'mini', textContent: 'Retomar agora', title: 'Tenta continuar já (se o limite ainda não voltou, volta a esperar)', onclick: () => acaoLimite(s.id, 'agora') }),
-      el('button', { class: 'mini', textContent: 'Cancelar', title: 'Não continuar sozinho', onclick: () => acaoLimite(s.id, 'cancelar') })) : null);
+      el('button', { class: 'mini', textContent: 'Cancelar', title: 'Não continuar sozinho', onclick: () => acaoLimite(s.id, 'cancelar') }),
+      ...((estado.contas || {})[s.ia || 'claude'] || []).filter((c) => (c.id || null) !== (s.conta || null)).slice(0, 3).map((c) => el('button', { class: 'mini primario', textContent: `Continuar com ${c.nome}`,
+        title: 'Troca para esta conta e continua agora, na mesma sessão', onclick: async () => {
+          try { await acaoLimite(s.id, 'cancelar'); await api('PATCH', `/api/sessoes/${s.id}`, { conta: c.id || '0' });
+            await api('POST', `/api/sessoes/${s.id}/mensagens`, { texto: `Continue de onde parou (troquei para a conta ${c.nome}).` }); }
+          catch (x) { toast(x.message, 6000); }
+        } }))) : null);
+  const contasIa = (estado.contas || {})[s.ia || 'claude'] || [];
+  $('#cab-conta').hidden = contasIa.length < 2;
+  if (contasIa.length > 1 && document.activeElement !== $('#cab-conta')) opcoes($('#cab-conta'), contasIa.map((c) => [c.id || '0', `👤 ${c.nome}`]), s.conta || '0');
+  $('#cab-conta').disabled = ['trabalhando', 'esperando'].includes(s.status);
   if (document.activeElement !== $('#cab-modelo')) opcoes($('#cab-modelo'), MODELOS, s.modelo || '');
   if (document.activeElement !== $('#cab-effort')) opcoes($('#cab-effort'), EFFORTS, s.effort || '');
   const outra = s.ia && s.ia !== 'claude';
@@ -1978,6 +1990,12 @@ function iniciar() {
   $('#titulo').addEventListener('change', (e) => api('PATCH', `/api/sessoes/${estado.atual}`, { titulo: e.target.value }));
   $('#titulo').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
   $('#cab-effort').onchange = (e) => api('PATCH', `/api/sessoes/${estado.atual}`, { effort: e.target.value }).then(() => toast(e.target.value ? `Effort ${e.target.value} a partir da próxima resposta` : 'Effort padrão do modelo')).catch((x) => toast(x.message));
+  $('#cab-conta').onchange = (e) => {
+    const conta = e.target.value;
+    api('PATCH', `/api/sessoes/${estado.atual}`, { conta })
+      .then(() => toast(`Conta trocada: a próxima mensagem já usa ${e.target.selectedOptions[0]?.textContent.replace('👤 ', '')}`))
+      .catch((x) => { toast(x.message, 5000); desenharCabecalho(); });
+  };
   $('#cab-ia').onchange = (e) => {
     const ia = e.target.value;
     api('PATCH', `/api/sessoes/${estado.atual}`, { ia })
@@ -2247,7 +2265,7 @@ async function abrirContas() { $('#modal-contas').hidden = false; await desenhar
 async function desenharContas() {
   trocar($('#ct-lista'), el('p', { class: 'sub', textContent: 'Verificando os CLIs…' }));
   try {
-    const { contas } = await api('GET', '/api/contas?forcar=1');
+    const { contas, extras } = await api('GET', '/api/contas?forcar=1');
     trocar($('#ct-lista'), ...['claude', 'codex', 'gemini'].filter((id) => contas[id]).map((id) => {
       const c = contas[id];
       const st = !c.instalado ? ['parada', 'não instalado'] : c.logado ? ['pronta', `conectado${c.como ? ` · ${c.como}` : ''}`] : ['esperando', 'instalado, falta login'];
@@ -2269,7 +2287,35 @@ async function desenharContas() {
         el('div', { class: 'ct-txt' }, el('b', { textContent: c.nome }), el('small', { textContent: `${st[1]}${c.versao ? ` · v${c.versao}` : ''}` }), c.aviso ? el('small', { class: 'ct-aviso', textContent: c.aviso }) : null),
         el('div', { class: 'ct-acoes' }, ...acoes));
     }));
+    $('#ct-lista').append(...['claude', 'codex'].map((ia) => blocoContasExtras(ia, (extras || {})[ia] || [])));
   } catch (x) { trocar($('#ct-lista'), el('p', { class: 'sub', textContent: x.message })); }
+}
+// Várias contas (assinaturas) por IA: cada uma com login próprio; plugins, skills e histórico compartilhados
+function blocoContasExtras(ia, lista) {
+  const nome = { claude: 'Claude', codex: 'Codex' }[ia];
+  const entrada = el('input', { placeholder: 'Nome (ex.: Trabalho)', 'aria-label': `Nome da nova conta do ${nome}`, maxLength: 40 });
+  const adicionar = async () => {
+    try { await api('POST', `/api/contas/${ia}/extra`, { nome: entrada.value }); toast('Conta criada. Abri um terminal com o login dela; depois clique em Atualizar.', 7000); desenharContas(); }
+    catch (x) { toast(x.message, 6000); }
+  };
+  entrada.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); adicionar(); } };
+  return el('div', { class: 'ct-extras' },
+    el('h4', { textContent: `Contas do ${nome}` }),
+    ...lista.map((c) => el('div', { class: 'ct-conta' },
+      el('span', { class: `ponto ${c.logado ? 'pronta' : 'esperando'}`, 'aria-hidden': 'true' }),
+      el('div', { class: 'ct-txt' }, el('b', { textContent: `${c.nome}${c.padrao ? ' · padrão' : ''}` }),
+        el('small', { textContent: c.logado ? [c.email, c.plano || c.como].filter(Boolean).join(' · ') || 'logada' : 'falta login' })),
+      el('div', { class: 'ct-acoes' },
+        el('button', { class: c.logado ? 'pequeno' : 'primario pequeno', textContent: c.logado ? 'Relogar' : 'Fazer login', onclick: async () => {
+          try { await api('POST', `/api/contas/${ia}/extra/${c.id || '0'}/login`); toast('Abri um terminal com o login. Depois clique em Atualizar.', 6000); } catch (x) { toast(x.message, 5000); }
+        } }),
+        c.padrao ? null : el('button', { class: 'pequeno', textContent: 'Usar como padrão', title: 'Conversas novas (e as que não escolheram conta) usam esta', onclick: async () => {
+          try { await api('POST', `/api/contas/${ia}/extra/${c.id || '0'}/padrao`); desenharContas(); } catch (x) { toast(x.message, 5000); }
+        } }),
+        c.principal ? null : botaoConfirmar('Remover', `Remover a conta ${c.nome}? (só tira o login dela daqui; não mexe na assinatura)`, async () => {
+          await api('DELETE', `/api/contas/${ia}/extra/${c.id}`); desenharContas();
+        })))),
+    el('div', { class: 'ct-nova' }, entrada, el('button', { class: 'pequeno', textContent: '+ Adicionar conta', onclick: adicionar })));
 }
 
 // ---- abrir a pasta no VS Code

@@ -18,6 +18,7 @@ import { Projetos, workfolderPadrao } from './projetos.mjs';
 import { criarProjeto, problemaNoNome, ErroProjeto } from './criar-projeto.mjs';
 import { Voz, NOTA_VOZ } from './voz.mjs';
 import { estadoContas, abrirLogin, instalar as instalarIa, IAS, abrirNoVscode, usarChaveNoGemini, aoExecutar, comando, modeloGeminiPadrao } from './ias.mjs';
+import { Contas, ErroConta, statusLogin } from './contas.mjs';
 import { RegistroUso, ultimoSnapshotCodex, limitesCodexAoVivo, itemClaude, itemCodex, itemGemini } from './limites.mjs';
 import { Atualizador, ErroAtualizacao, escutar } from './atualizar.mjs';
 
@@ -45,7 +46,8 @@ const emitir = (sid, ev) => {
   for (const res of clientes) res.write(linha);
 };
 let vigias;
-const sessoes = new Sessoes({ dir: path.join(APP, 'sessoes'), pluginDir: PLUGIN, emitir,
+const contas = new Contas({ arquivo: path.join(APP, 'contas.json'), raiz: path.join(AREA, 'contas') });
+const sessoes = new Sessoes({ contas, dir: path.join(APP, 'sessoes'), pluginDir: PLUGIN, emitir,
   mcp: (sessao) => ferramentasDeVigia({ vigias, sessao, aoCriar: (v) => anotarVigia(v, 'criado') }) });
 
 // Quando um vigia dispara: manda a instrução para a conversa de origem (ou abre uma nova na pasta).
@@ -429,9 +431,28 @@ async function rotear(req, res) {
     return;
   }
   if (p === '/api/estado' && req.method === 'GET') {
-    return json(res, 200, { local: ehLocalReq(req), versao: VERSAO, atualizacao: atualizador.estado(), sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, tarefas: tarefas.todas(), config: sessoes.config(), home: os.homedir() });
+    return json(res, 200, { local: ehLocalReq(req), versao: VERSAO, atualizacao: atualizador.estado(), sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, tarefas: tarefas.todas(), contas: contas.publico(), config: sessoes.config(), home: os.homedir() });
   }
-  if (p === '/api/contas' && req.method === 'GET') return json(res, 200, { contas: await estadoContas({ forcar: url.searchParams.has('forcar') }) });
+  if (p === '/api/contas' && req.method === 'GET') {
+    const extras = contas.publico();
+    // login de cada conta (o CLI responde rodando com a pasta da conta; nada de ler credenciais)
+    await Promise.all(Object.entries(extras).flatMap(([ia, lista]) => lista.map(async (x) => {
+      Object.assign(x, await statusLogin(ia, contas.ambiente(ia, x.id), comando));
+    })));
+    return json(res, 200, { contas: await estadoContas({ forcar: url.searchParams.has('forcar') }), extras });
+  }
+  const mx = p.match(/^\/api\/contas\/(claude|codex)\/extra(?:\/([a-f0-9]+))?(?:\/(login|padrao))?$/);
+  if (mx) {
+    if (!soLocal(req, res)) return;
+    try {
+      const [, ia, id, acao] = mx;
+      const alvo = id === '0' ? null : id; // "0" = conta principal
+      if (!id && req.method === 'POST') { const b = await lerJson(req); const conta = contas.criar(ia, b.nome); abrirLogin(ia, contas.ambiente(ia, conta.id)); emitir(null, { k: 'contas' }); return json(res, 200, { conta, extras: contas.publico() }); }
+      if (id && acao === 'login' && req.method === 'POST') { abrirLogin(ia, contas.ambiente(ia, alvo)); return json(res, 200, { ok: true }); }
+      if (id && acao === 'padrao' && req.method === 'POST') { contas.definirPadrao(ia, alvo); emitir(null, { k: 'contas' }); return json(res, 200, { extras: contas.publico() }); }
+      if (id && !acao && req.method === 'DELETE') { contas.remover(ia, id); emitir(null, { k: 'contas' }); return json(res, 200, { extras: contas.publico() }); }
+    } catch (e) { return json(res, e instanceof ErroConta ? 400 : 500, { erro: e.message }); }
+  }
   if (p === '/api/contas/gemini/usar-chave' && req.method === 'POST') {
     if (!ehLocalReq(req)) return json(res, 403, { erro: 'só no computador' });
     usarChaveNoGemini();
