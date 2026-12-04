@@ -15,6 +15,7 @@ import { ErroGit, raizDoRepo } from './git.mjs';
 import { Tarefas, ErroTarefa } from './tarefas.mjs';
 import { Previews, ErroPreview, sugerirComando } from './preview.mjs';
 import { Projetos, workfolderPadrao } from './projetos.mjs';
+import { criarProjeto, problemaNoNome, ErroProjeto } from './criar-projeto.mjs';
 import { Voz, NOTA_VOZ } from './voz.mjs';
 import { estadoContas, abrirLogin, instalar as instalarIa, IAS, abrirNoVscode, usarChaveNoGemini, aoExecutar, comando, modeloGeminiPadrao } from './ias.mjs';
 import { RegistroUso, ultimoSnapshotCodex, limitesCodexAoVivo, itemClaude, itemCodex, itemGemini } from './limites.mjs';
@@ -22,6 +23,7 @@ import { Atualizador, ErroAtualizacao, escutar } from './atualizar.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.resolve(AQUI, '..');
+const DADOS = () => process.env.DEV_AREA_DADOS || path.join(process.env.DEV_AREA_HOME || path.join(os.homedir(), '.dev-area'), 'dados');
 const AREA = process.env.DEV_AREA_HOME || path.join(os.homedir(), '.dev-area');
 const APP = path.join(AREA, 'app');
 const PORTA = Number(process.env.DEV_AREA_PORTA || 4848);
@@ -460,6 +462,21 @@ async function rotear(req, res) {
     } catch (e) { return json(res, 400, { erro: e.message }); }
   }
   if (p === '/api/projetos' && req.method === 'GET') return json(res, 200, await projetos.listar({ forcar: url.searchParams.has('forcar') }));
+  if (p === '/api/projetos/novo' && req.method === 'GET') {
+    const wf = sessoes.config().workfolder || workfolderPadrao();
+    const nome = url.searchParams.get('nome') || '';
+    return json(res, 200, { workfolder: wf, problema: nome ? problemaNoNome(nome, { workfolder: wf, dados: DADOS() }) : null });
+  }
+  if (p === '/api/projetos/novo' && req.method === 'POST') {
+    if (!soLocal(req, res)) return;
+    const b = await lerJson(req);
+    try {
+      const r = await criarProjeto({ nome: b.nome, descricao: String(b.descricao || '').slice(0, 300), visibilidade: b.visibilidade || 'privado',
+        workfolder: sessoes.config().workfolder || workfolderPadrao(), dados: DADOS(), modelos: path.join(PLUGIN, 'templates'),
+        progresso: (texto) => emitir(null, { k: 'projeto-novo', texto }) });
+      return json(res, 200, r);
+    } catch (e) { return json(res, e instanceof ErroProjeto ? 400 : 500, { erro: e.message }); }
+  }
   if (p === '/api/projetos/clonar' && req.method === 'POST') {
     try { return json(res, 200, await projetos.clonar((await lerJson(req)).repo)); } catch (e) { return json(res, 400, { erro: e.message }); }
   }

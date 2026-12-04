@@ -148,6 +148,7 @@ function conectar() {
     if (ev.k === 'vigia') { aoMudarVigia(ev); return; }
     if (ev.k === 'tarefa') { aoMudarTarefa(ev); return; }
     if (ev.k === 'config') { estado.config = ev.config; return; }
+    if (ev.k === 'projeto-novo') { if (!$('#modal-projeto').hidden) $('#pn-progresso').textContent = ev.texto; return; }
     if (ev.k === 'preview') { estado.previews[sid] = { ...(estado.previews[sid] || {}), preview: ev.preview }; if (sid === estado.atual) desenharBotaoPreview(); return; }
     if (sid !== estado.atual) return;
     if (ev.k === 'delta') { estado.delta = ev.texto; desenharDelta(); voz?.aoDelta(ev.texto); return; }
@@ -864,7 +865,7 @@ function acoesDaPaleta() {
   const s = estado.sessoes.get(estado.atual);
   const a = [
     ['+', 'Nova conversa', irInicio], ['▦', 'Quadro de tarefas', irQuadro], ['+', 'Nova tarefa', () => { irQuadro(); abrirNovaTarefa(); }],
-    ['⇣', 'Importar issues do GitHub', () => { irQuadro(); abrirIssues(); }], ['◌', 'Agentes rodando', irAgentes], ['📱', 'Celular na rede local', abrirCelular],
+    ['⇣', 'Importar issues do GitHub', () => { irQuadro(); abrirIssues(); }], ['✦', 'Criar projeto novo', () => { irInicio(); abrirProjetoNovo(); }], ['◌', 'Agentes rodando', irAgentes], ['📱', 'Celular na rede local', abrirCelular],
     ['◔', 'Limites das IAs', abrirLimites],
   ];
   if (s && estado.visao === 'conversa') {
@@ -1989,6 +1990,20 @@ function iniciar() {
   $('#btn-vigiar').onclick = abrirModalVigia;
   $('#btn-celular').onclick = abrirCelular;
   $('#btn-contas').onclick = abrirContas;
+  $('#btn-projeto-novo').onclick = abrirProjetoNovo;
+  $('#pn-cancelar').onclick = () => { $('#modal-projeto').hidden = true; };
+  $('#modal-projeto').addEventListener('mousedown', (e) => { if (e.target === $('#modal-projeto')) $('#modal-projeto').hidden = true; });
+  $('#form-projeto').onsubmit = (e) => { e.preventDefault(); criarProjetoNovo(); };
+  let tNome;
+  $('#pn-nome').oninput = (e) => {
+    e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+    clearTimeout(tNome);
+    tNome = setTimeout(async () => {
+      const nome = $('#pn-nome').value.trim();
+      const r = nome ? await api('GET', `/api/projetos/novo?nome=${encodeURIComponent(nome)}`).catch(() => null) : null;
+      $('#pn-problema').hidden = !r?.problema; $('#pn-problema').textContent = r?.problema || '';
+    }, 250);
+  };
   $('#ct-fechar').onclick = () => { $('#modal-contas').hidden = true; };
   $('#ct-atualizar').onclick = () => desenharContas();
   $('#modal-contas').addEventListener('mousedown', (e) => { if (e.target === $('#modal-contas')) $('#modal-contas').hidden = true; });
@@ -2260,4 +2275,37 @@ async function desenharContas() {
 // ---- abrir a pasta no VS Code
 async function abrirVscode(corpo) {
   try { await api('POST', '/api/vscode', corpo); toast('Abrindo no VS Code…'); } catch (x) { toast(x.message, 6000); }
+}
+
+// ---- projeto novo (como o antigo project create): pasta + git + memória + repo no GitHub, depois kickoff
+async function abrirProjetoNovo() {
+  $('#modal-projeto').hidden = false;
+  $('#pn-nome').value = ''; $('#pn-desc').value = ''; $('#pn-problema').hidden = true; $('#pn-progresso').hidden = true;
+  $('#pn-criar').disabled = false;
+  const r = await api('GET', '/api/projetos/novo').catch(() => null);
+  $('#pn-wf').textContent = r?.workfolder || '~/workfolder';
+  $('#pn-nome').focus();
+}
+async function criarProjetoNovo() {
+  const nome = $('#pn-nome').value.trim();
+  const descricao = $('#pn-desc').value.trim();
+  const kickoff = $('#pn-kickoff').checked;
+  $('#pn-criar').disabled = true;
+  $('#pn-progresso').hidden = false; $('#pn-progresso').textContent = 'Criando…';
+  try {
+    const r = await api('POST', '/api/projetos/novo', { nome, descricao, visibilidade: $('#pn-vis').value });
+    $('#modal-projeto').hidden = true;
+    for (const av of r.avisos || []) toast(av, 7000);
+    toast(r.repo ? `Projeto ${r.nome} criado: ${r.repo}` : `Projeto ${r.nome} criado em ${r.pasta}`, 6000);
+    $('#nova-pasta').value = r.pasta;
+    localStorage.setItem('ultimaPasta', r.pasta);
+    if (typeof carregarProjetos === 'function') carregarProjetos(true).catch(() => {});
+    if (kickoff) {
+      $('#entrada').value = `Projeto novo "${r.nome}"${descricao ? ` (${descricao})` : ''}${r.repo ? `, repo ${r.repo}` : ''}. Use a skill dev-area:kickoff para preencher a memória do projeto ${r.nome} comigo.`;
+      enviar();
+    } else $('#entrada').focus();
+  } catch (x) {
+    $('#pn-progresso').textContent = x.message;
+    $('#pn-criar').disabled = false;
+  }
 }

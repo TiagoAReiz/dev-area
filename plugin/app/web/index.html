@@ -71,6 +71,7 @@
           <label class="campo-pasta">
             <span>Projeto</span>
             <input id="nova-pasta" class="mono" list="pastas" placeholder="C:\caminho\do\projeto" autocomplete="off" spellcheck="false">
+            <button type="button" id="btn-projeto-novo" class="fantasma pequeno nova-proj" title="Criar um projeto novo: pasta, git, memória e repo no GitHub">+ Projeto novo</button>
             <datalist id="pastas"></datalist>
           </label>
           <label><span>IA</span><select id="nova-ia"></select></label>
@@ -273,6 +274,19 @@
     <div id="paleta-lista" class="paleta-lista" role="listbox"></div>
     <div class="paleta-dica sub"><kbd>↑</kbd><kbd>↓</kbd> navegar · <kbd>Enter</kbd> abrir · <kbd>Esc</kbd> fechar</div>
   </div>
+</div>
+<div id="modal-projeto" class="modal" hidden>
+  <form class="modal-caixa" id="form-projeto" autocomplete="off" role="dialog" aria-modal="true" aria-labelledby="pn-titulo">
+    <h3 id="pn-titulo"><span aria-hidden="true">✦</span> Projeto novo</h3>
+    <p class="sub">Cria a pasta em <code id="pn-wf" class="mono"></code>, git com commit inicial, a memória do projeto e o repositório no GitHub. Depois abre a conversa fazendo o kickoff.</p>
+    <label class="largo"><span>Nome (pasta, repo e memória)</span><input id="pn-nome" class="mono" required placeholder="meu-app" pattern="[a-z0-9]+(-[a-z0-9]+)*" autocapitalize="off" spellcheck="false"></label>
+    <small id="pn-problema" class="texto-perigo" hidden></small>
+    <label class="largo"><span>Em uma linha, o que é (opcional)</span><input id="pn-desc" placeholder="Marketplace de serviços com Next.js e Supabase"></label>
+    <label class="largo"><span>GitHub</span><select id="pn-vis"><option value="privado">Repositório privado</option><option value="publico">Repositório público</option><option value="local">Só local (sem GitHub)</option></select></label>
+    <label class="check"><input type="checkbox" id="pn-kickoff" checked> Começar a conversa com o kickoff (objetivo, stack, arquitetura, roadmap)</label>
+    <p id="pn-progresso" class="sub" hidden></p>
+    <div class="botoes"><button type="button" id="pn-cancelar">Cancelar</button><button class="primario" id="pn-criar">Criar projeto</button></div>
+  </form>
 </div>
 <div id="modal-contas" class="modal" hidden>
   <div class="modal-caixa" role="dialog" aria-modal="true" aria-labelledby="ct-titulo">
