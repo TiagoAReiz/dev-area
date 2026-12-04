@@ -3,6 +3,7 @@
 // Uso: node agente.mjs --ia codex|gemini [--repo DIR] [--escrever] [--modelo M] [--continuar SESSAO] [--] [prompt | -]
 // Sem prompt (ou "-"), lê do stdin. Diagnóstico vai para o stderr.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -46,7 +47,14 @@ async function main() {
   let antes = '';
   try { antes = execFileSync('git', ['-C', o.repo, 'status', '--porcelain'], { encoding: 'utf8' }); }
   catch { if (o.escrever) sair(2, { status: 'uso', resumo: '--escrever exige um repositório git' }); }
-  const { executar, estadoContas } = await import(pathToFileURL(path.join(AQUI, '..', 'app', 'ias.mjs')).href);
+  const { executar, estadoContas, aoExecutar } = await import(pathToFileURL(path.join(AQUI, '..', 'app', 'ias.mjs')).href);
+  // conta a execução no painel de limites da tela (mesmo arquivo que o servidor usa)
+  try {
+    const { RegistroUso } = await import(pathToFileURL(path.join(AQUI, '..', 'app', 'limites.mjs')).href);
+    const area = process.env.DEV_AREA_HOME || path.join(os.homedir(), '.dev-area');
+    const reg = new RegistroUso({ arquivo: path.join(area, 'app', 'limites.json') });
+    aoExecutar((ia, r) => reg.anotar(ia, r));
+  } catch { /* sem registro */ }
   const contas = await estadoContas();
   if (!contas[o.ia]?.instalado) sair(3, { status: 'indisponivel', resumo: `${o.ia} não está instalado (abra Contas na tela do dev-area)` });
   if (contas[o.ia].logado === false) sair(3, { status: 'indisponivel', resumo: `${o.ia} não está logado (abra Contas na tela do dev-area)` });

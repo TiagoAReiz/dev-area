@@ -125,6 +125,21 @@ Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). 
 - **Voz natural (Piper, local e offline):** `node <plugin>/app/ferramentas/voz-instalar.mjs` baixa o Piper (GitHub, ~22 MB) e a voz `pt_BR-faber-medium` (Hugging Face, ~63 MB) para `~/.dev-area/voz`. Com ele instalado a tela usa essa voz; sem ele, a voz do sistema (no Windows, Microsoft Maria/Daniel).
 - No celular pela rede local o microfone não funciona (o navegador exige HTTPS fora do localhost).
 
+## Limites das IAs (painel)
+
+Clique na caixa de uso no pé da lateral (ou **Ctrl+K → Limites das IAs**) para ver, lado a lado, o uso de cada conta conectada,
+com barra por janela, horário em que volta (no seu fuso) e o último erro de limite. A caixa da lateral mostra também `Codex 22%` / `Gemini 7 hoje`.
+
+- **Claude:** as janelas da assinatura (5 h, semana, por modelo, uso extra) da API de uso do Agent SDK (a mesma da barra).
+- **Codex (conta ChatGPT):** `codex app-server` → `account/rateLimits/read`, que não roda modelo nem gasta cota (plano, % usado
+  por janela, reset, créditos). Sem ele, vale o último `rate_limits` gravado em `~/.codex/sessions/**` (ou `CODEX_HOME`).
+- **Gemini (chave do AI Studio):** o Google não informa a cota restante da chave. A tela conta as execuções e os tokens do dia
+  (do `result.stats` do `gemini -o stream-json`), guarda o último 429/503 (com a cota e o "tente em N s" que o Google manda) e
+  mostra o reset da cota diária (meia-noite do Pacífico). Para ver % do dia, defina `DEV_AREA_GEMINI_LIMITE_DIA` (execuções/dia);
+  a cota real fica em [AI Studio → Rate limit](https://aistudio.google.com/rate-limit).
+- Execuções do Codex/Gemini (conversas, subagentes e a skill `delegar`) ficam em `~/.dev-area/app/limites.json` (14 dias).
+  Quando uma delas bate no limite, a conversa mostra o aviso com o botão **Abrir Limites**.
+
 ## Effort e limite da assinatura
 
 - **Effort por conversa:** seletor no cabeçalho (e na criação da conversa): padrão, low, medium, high, xhigh ou max.
@@ -252,7 +267,7 @@ plugin/                            o que é instalado
   skills/<padrão>/SKILL.md         os padrões
   agents/                          subagentes do time (dev-rapido, dev, gate, revisor, qa-browser)
   workflows/time.js                workflow do time de agentes (skill implementar)
-  app/                             a tela: server.mjs, sessoes.mjs, vigias.mjs, atualizar.mjs + trocar.mjs (atualização rápida), ferramentas-mcp.mjs, abrir.mjs, web/, ferramentas/ (video, vigia)
+  app/                             a tela: server.mjs, sessoes.mjs, vigias.mjs, atualizar.mjs + trocar.mjs (atualização rápida), ferramentas-mcp.mjs, limites.mjs (painel de limites), abrir.mjs, web/, ferramentas/ (video, vigia)
   hooks/                           início de sessão (contexto + perfil) e registro das sessões do terminal
   perfil-base/                     base dos perfis
   referencia/chrome.md             como os padrões usam o navegador

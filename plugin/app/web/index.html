@@ -45,8 +45,8 @@
     <nav id="lista" aria-label="Lista de conversas"></nav>
 
     <div id="uso" class="uso" hidden>
-      <button id="uso-resumo" class="uso-resumo" aria-haspopup="dialog" aria-expanded="false" aria-controls="pop-uso" title="Uso da assinatura (clique para detalhes)"></button>
-      <div id="pop-uso" class="popover pop-uso" role="dialog" aria-label="Uso da assinatura" hidden></div>
+      <button id="uso-resumo" class="uso-resumo" aria-haspopup="dialog" aria-expanded="false" aria-controls="modal-limites" title="Limites das IAs (clique para ver Claude, Codex e Gemini)"></button>
+      <button id="uso-outras" class="uso-outras" type="button" title="Limites do Codex e do Gemini" hidden></button>
     </div>
     <button id="btn-atualizar" class="fantasma pequeno btn-atualizar" hidden aria-haspopup="dialog" aria-controls="pop-atualizar"></button>
     <div id="pop-atualizar" class="popover pop-atualizar" role="dialog" aria-label="Atualizar o dev-area" hidden></div>
@@ -280,6 +280,14 @@
     <p class="sub">Cada IA usa o login do próprio CLI (conta ou chave de API no ambiente dele). O dev-area nunca guarda chave.</p>
     <div id="ct-lista" class="ct-lista"></div>
     <div class="botoes"><button type="button" id="ct-atualizar">↻ Atualizar</button><button type="button" class="primario" id="ct-fechar">Fechar</button></div>
+  </div>
+</div>
+<div id="modal-limites" class="modal" hidden>
+  <div class="modal-caixa modal-limites" role="dialog" aria-modal="true" aria-labelledby="lim-titulo">
+    <h3 id="lim-titulo"><span aria-hidden="true">◔</span> Limites das IAs</h3>
+    <p class="sub">Uso e limite de cada conta conectada. Os horários estão no seu fuso.</p>
+    <div id="lim-lista" class="lim-lista"></div>
+    <div class="botoes"><button type="button" id="lim-atualizar">↻ Atualizar</button><button type="button" class="primario" id="lim-fechar">Fechar</button></div>
   </div>
 </div>
 <div id="modal-celular" class="modal" hidden>
