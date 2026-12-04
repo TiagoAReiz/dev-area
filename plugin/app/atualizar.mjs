@@ -71,12 +71,18 @@ export function marketplaceLocal({ configDir = dirConfigClaude() } = {}) {
 // Versão publicada no GitHub (sem baixar nada além do plugin.json). DEV_AREA_VERSAO_URL troca a URL; "off" desliga.
 export async function versaoRemota({ repo, ref = 'HEAD', sub = 'plugin', url, fetcher = globalThis.fetch } = {}) {
   if (url === 'off') return null;
-  const alvo = url || (repo && `https://raw.githubusercontent.com/${repo}/${ref}/${sub}/.claude-plugin/plugin.json`);
-  if (!alvo) return null;
-  try {
-    const r = await fetcher(alvo, { signal: AbortSignal.timeout(8000) });
-    return r.ok ? (await r.json()).version || null : null;
-  } catch { return null; }
+  const ler = async (alvo, headers) => {
+    try {
+      const r = await fetcher(alvo, { headers, signal: AbortSignal.timeout(8000) });
+      return r.ok ? (await r.json()).version || null : null;
+    } catch { return null; }
+  };
+  if (url) return ler(url);
+  if (!repo) return null;
+  // API primeiro: o raw.githubusercontent passa por CDN e fica alguns minutos com a versão antiga logo após um merge
+  const api = `https://api.github.com/repos/${repo}/contents/${sub}/.claude-plugin/plugin.json${ref && ref !== 'HEAD' ? `?ref=${encodeURIComponent(ref)}` : ''}`;
+  return (await ler(api, { accept: 'application/vnd.github.raw+json', 'user-agent': 'dev-area' }))
+    || ler(`https://raw.githubusercontent.com/${repo}/${ref}/${sub}/.claude-plugin/plugin.json`);
 }
 
 // Conversas que não podem ser interrompidas por um reinício (permissões/perguntas pendentes não sobrevivem).
