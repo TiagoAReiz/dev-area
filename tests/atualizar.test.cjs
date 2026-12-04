@@ -67,7 +67,12 @@ test('acha a versão instalada, a do marketplace e a do GitHub', async () => {
     let pedida;
     const fetcher = async (u) => { pedida = u; return { ok: true, json: async () => ({ version: '2.0.0' }) }; };
     assert.equal(await versaoRemota({ repo: mk.repo, ref: mk.ref, sub: mk.sub, fetcher }), '2.0.0');
-    assert.equal(pedida, 'https://raw.githubusercontent.com/dono/dev-area/HEAD/plugin/.claude-plugin/plugin.json');
+    assert.equal(pedida, 'https://api.github.com/repos/dono/dev-area/contents/plugin/.claude-plugin/plugin.json', 'API primeiro (sem cache de CDN)');
+    // API fora do ar: cai no raw
+    const pedidas = [];
+    const soRaw = async (u) => { pedidas.push(u); return u.includes('api.github.com') ? { ok: false } : { ok: true, json: async () => ({ version: '2.0.1' }) }; };
+    assert.equal(await versaoRemota({ repo: mk.repo, ref: mk.ref, sub: mk.sub, fetcher: soRaw }), '2.0.1');
+    assert.equal(pedidas[1], 'https://raw.githubusercontent.com/dono/dev-area/HEAD/plugin/.claude-plugin/plugin.json');
     assert.equal(await versaoRemota({ repo: 'x/y', url: 'off', fetcher }), null);
     assert.equal(await versaoRemota({ repo: 'x/y', fetcher: async () => { throw new Error('sem rede'); } }), null);
   } finally { fs.rmSync(cfg, { recursive: true, force: true }); }
