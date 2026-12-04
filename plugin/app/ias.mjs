@@ -84,6 +84,12 @@ export async function estadoContas({ forcar } = {}) {
   return r;
 }
 
+// Terminal aberto para uma pessoa: sem as variáveis do Claude/agente. Com AI_AGENT/CLAUDECODE herdados, CLIs como o
+// do Supabase entram em "modo agente" (saída JSON) e recusam pedir o código de login.
+export function ambienteHumano(env = process.env) {
+  return Object.fromEntries(Object.entries(env).filter(([k]) => !/^(CLAUDE|ANTHROPIC|DEV_AREA|AI_AGENT|CODEX_|GEMINI_CLI|MCP_)/i.test(k)));
+}
+
 // abre um terminal visível para o usuário fazer o login do CLI (navegador/OAuth ou chave)
 export function abrirLogin(id) {
   const ia = IAS[id];
@@ -92,7 +98,7 @@ export function abrirLogin(id) {
   const dica = id === 'gemini' ? 'Escolha o login (conta Google ou chave), depois digite /quit.' : 'Siga o login no navegador; depois pode fechar.';
   if (WIN) {
     // linha verbatim: o Node escaparia as aspas do título do `start` (\"...\") e o Windows leria o título como programa
-    spawn('cmd', [`/c start "Login ${ia.nome}" cmd /k "echo ${dica} && ${cmd}"`], { windowsVerbatimArguments: true, detached: true, stdio: 'ignore', windowsHide: false }).unref();
+    spawn('cmd', [`/c start "Login ${ia.nome}" cmd /k "echo ${dica} && ${cmd}"`], { windowsVerbatimArguments: true, detached: true, stdio: 'ignore', windowsHide: false, env: ambienteHumano() }).unref();
   } else if (process.platform === 'darwin') {
     spawn('osascript', ['-e', `tell application "Terminal" to do script "${cmd}"`], { detached: true, stdio: 'ignore' }).unref();
   } else {

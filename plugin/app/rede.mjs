@@ -115,7 +115,13 @@ export function nomeDoAparelho(ua = '') {
 // ---- Tailscale: acesso de qualquer lugar sem expor nada na internet. `tailscale serve` dá HTTPS (microfone funciona)
 // e repassa para a tela em 127.0.0.1; o servidor reconhece esse repasse pelos cabeçalhos e trata como aparelho remoto.
 import { execFile as execFileTs } from 'node:child_process';
-const tsExec = (args) => new Promise((ok) => execFileTs('tailscale', args, { timeout: 15000, windowsHide: true },
+// recém-instalado o Tailscale não está no PATH dos processos já abertos: no Windows usa o caminho padrão
+const binTs = () => {
+  if (process.platform !== 'win32') return 'tailscale';
+  const p = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Tailscale', 'tailscale.exe');
+  return fs.existsSync(p) ? p : 'tailscale';
+};
+const tsExec = (args) => new Promise((ok) => execFileTs(binTs(), args, { timeout: 15000, windowsHide: true },
   (e, out, err) => ok({ ok: !e, out: String(out || ''), err: String(err || e?.message || '') })));
 
 export async function estadoTailscale(porta) {
