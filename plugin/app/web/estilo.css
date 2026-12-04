@@ -813,3 +813,4 @@ body.outra-ia .btn-voltar { display: none; }
 .lim-linha { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 2px 0; }
 .lim-linha .mono { color: var(--sub); }
 .aviso .mini, .fim-turno .mini { margin-left: 8px; }
+.nova-proj { margin-top: 4px; align-self: flex-start; }

@@ -93,6 +93,10 @@ Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). 
   da janela configurada; para 75% num modelo de 1M use `783000` (o `/dev-area:setup` oferece). Obs.: a variável
   `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` não teve efeito nos testes; use a janela.
 
+## Projeto novo
+
+- Em *Nova conversa*, **+ Projeto novo** (ou Ctrl+K → "Criar projeto novo"), como o antigo `project create`: cria `~/workfolder/<nome>` (ou o `workfolder` da config) com git e commit inicial, a memória do projeto nos dados do dev-area (modelos da skill `memoria`, com linha no índice; commita e manda os dados se forem um repo git) e o `CLAUDE.md` apontando para ela, e o repositório no GitHub com `gh repo create` (privado, público ou só local). Depois abre a conversa na pasta já fazendo o **kickoff**.
+
 ## Outras IAs (Codex e Gemini)
 
 - **🔑 Contas** (pé da lateral): mostra se o Claude, o Codex e o Gemini estão instalados e logados; **Instalar** (npm, global) e **Fazer login** (abre um terminal com o login do próprio CLI: conta ou chave de API). O dev-area nunca guarda chave.
