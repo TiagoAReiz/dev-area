@@ -8,6 +8,7 @@ import { resumirFerramenta, resumirResultado } from './resumo.mjs';
 import { criarWorktree, raizDoRepo, scriptDeSetup, diffDesde, descartarArquivo, removerWorktree, ErroGit } from './git.mjs';
 import { execFile } from 'node:child_process';
 import { IAS, executar as executarIa, estadoContas, motivoIndisponivel } from './ias.mjs';
+import { classificarErro } from './limites.mjs';
 
 const MARGEM_LIMITE_MS = 90 * 1000;     // espera um pouco além do reset antes de retomar
 const SEM_HORARIO_MS = 15 * 60 * 1000;  // sem horário de reset conhecido: tenta de novo a cada 15 min
@@ -716,7 +717,12 @@ class Sessao {
         else if (!r.abortado) this.notaPendente = this.montarPassagem(ia) || null; // a próxima tentativa leva o contexto de novo
         const erro = r.abortado ? 'interrompido' : r.ok ? undefined : (motivoIndisponivel(ia, r.erro) || r.erro || 'falhou');
         this.registrar({ k: 'fim', ok: r.ok, duracao: Date.now() - inicio, erro });
-        if (!r.ok && !r.abortado && /log ?in|auth|credential|api key|401|unauthor/i.test(r.erro || '')) {
+        const lim = !r.ok && !r.abortado && classificarErro(ia, [r.erro, ...(r.avisos || [])].join(' '));
+        if (lim) {
+          this.registrar({ k: 'aviso', nivel: 'erro', acao: 'limites', texto: lim.tipo === 'limite'
+            ? `${nome} bateu o limite da conta${lim.tentarEm ? ` (o Google pede para tentar de novo em ${lim.tentarEm} s)` : ''}. Veja quanto falta e quando volta no painel Limites.`
+            : `${nome} está sobrecarregado agora (503). Tente de novo em alguns minutos; o painel Limites mostra o último erro.` });
+        } else if (!r.ok && !r.abortado && /log ?in|auth|credential|api key|401|unauthor/i.test(r.erro || '')) {
           this.registrar({ k: 'aviso', nivel: 'erro', texto: `${nome} não está logado. Use o botão Contas na lateral para entrar.` });
         }
         this.mudar({ status: r.abortado ? 'parada' : r.ok ? 'pronta' : 'erro' });

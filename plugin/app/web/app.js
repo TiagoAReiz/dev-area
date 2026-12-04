@@ -49,7 +49,7 @@ const estado = {
   sessoes: new Map(), terminal: [], atual: null, termAtual: null, visao: 'inicio',
   eventos: [], pendentes: new Set(), delta: '', anexos: [], filtro: '',
   versao: '', notifPedida: false, vigias: new Map(), tiposVigia: {},
-  uso: null, limite: null, limiteDispensado: null, popCtx: null, agAberto: new Map(),
+  uso: null, limites: null, limite: null, limiteDispensado: null, popCtx: null, agAberto: new Map(),
 };
 
 // replaceChildren/append transformam null em texto "null": filtra antes
@@ -134,7 +134,7 @@ function conectar() {
     c.querySelector('span').textContent = on ? 'conectado' : 'sem conexão, tentando…';
     c.title = on ? 'conectado ao servidor da tela' : 'sem conexão com o servidor da tela (reconecta sozinho)';
   };
-  es.onopen = () => { con(true); carregarEstado(); carregarUso(); };
+  es.onopen = () => { con(true); carregarEstado(); carregarUso(); setTimeout(() => carregarLimites(), 3000); };
   es.onerror = () => con(false);
   es.onmessage = (m) => {
     const { sid, ev } = JSON.parse(m.data);
@@ -142,6 +142,7 @@ function conectar() {
     if (ev.k === 'atualizacao') { atualizador?.aoEvento(ev.atualizacao); return; }
     if (ev.k === 'rede') { if (!$('#modal-celular').hidden) desenharCelular(ev.rede); return; }
     if (ev.k === 'limite') { aoLimite(ev.info); return; }
+    if (ev.k === 'limites') { aoMudarLimites(ev); return; }
     if (ev.k === 'meta') { atualizarMeta(ev.meta); return; }
     if (ev.k === 'apagada') { estado.sessoes.delete(sid); if (estado.atual === sid) irInicio(); desenharLista(); return; }
     if (ev.k === 'vigia') { aoMudarVigia(ev); return; }
@@ -864,6 +865,7 @@ function acoesDaPaleta() {
   const a = [
     ['+', 'Nova conversa', irInicio], ['▦', 'Quadro de tarefas', irQuadro], ['+', 'Nova tarefa', () => { irQuadro(); abrirNovaTarefa(); }],
     ['⇣', 'Importar issues do GitHub', () => { irQuadro(); abrirIssues(); }], ['◌', 'Agentes rodando', irAgentes], ['📱', 'Celular na rede local', abrirCelular],
+    ['◔', 'Limites das IAs', abrirLimites],
   ];
   if (s && estado.visao === 'conversa') {
     a.push(['±', 'Mudanças desta conversa', abrirGaveta], ['▶', 'Preview desta conversa', () => alternarPopPreview()], ['◎', 'Vigiar algo', abrirModalVigia]);
@@ -1231,7 +1233,16 @@ function textoLimite(l) {
 function desenharUso() {
   const u = estado.uso;
   const box = $('#uso');
-  if (!u) { box.hidden = true; return; }
+  if (!u) {
+    // sem a leitura da assinatura do Claude o painel continua acessível pelas outras IAs conectadas
+    const outras = (estado.limites?.ias || []).some((it) => it.conectado);
+    box.hidden = !outras;
+    box.className = 'uso';
+    if (outras) trocar($('#uso-resumo'), el('span', { class: 'uso-cab' }, el('span', { textContent: 'Limites das IAs' })),
+      el('span', { class: 'janela', textContent: 'Claude: sem leitura da assinatura agora' }));
+    desenharFaixaLimite();
+    return;
+  }
   box.hidden = false;
   const lim = limiteAtivo();
   const pior = (u.janelas || []).map(nivelJanela).reduce((a, n) => (n === 'critico' || a === 'critico' ? 'critico' : n === 'aviso' || a === 'aviso' ? 'aviso' : 'normal'), 'normal');
@@ -1241,35 +1252,10 @@ function desenharUso() {
     el('span', { class: 'uso-cab' }, el('span', { textContent: 'Assinatura' }), el('span', { class: 'plano', textContent: u.plano || '' })),
     lim ? el('span', { class: 'uso-alerta', textContent: lim.status === 'rejected' ? `■ Limite atingido${lim.resetsAt ? ` · ${emQuanto(lim.resetsAt)}` : ''}` : '▲ Perto do limite' }) : null,
     ...(janelas.length ? janelas.map((j) => linhaJanela(j, false)) : [el('span', { class: 'janela', textContent: u.disponivel ? 'Sem limites informados' : 'Limites indisponíveis' })]));
-  if (!$('#pop-uso').hidden) desenharPopUso();
+  desenharMiniLimites();
+  if (!$('#modal-limites').hidden) desenharLimites();
   desenharFaixaLimite();
 }
-function desenharPopUso() {
-  const u = estado.uso;
-  if (!u) return;
-  const pop = $('#pop-uso');
-  const btn = el('button', { class: 'pequeno', textContent: '↻ Atualizar', onclick: async () => {
-    btn.disabled = true; btn.textContent = 'atualizando…';
-    await carregarUso(true);
-  } });
-  const lim = limiteAtivo();
-  trocar(pop, 
-    el('h4', {}, el('span', { textContent: 'Uso da assinatura' }), u.plano ? el('span', { class: 'chip-padrao', textContent: u.plano }) : null),
-    el('div', { class: 'meta', textContent: u.disponivel ? 'Janelas de limite do seu plano' : 'O servidor não conseguiu ler os limites agora' }),
-    lim ? el('div', { class: `ctx-alerta${lim.status === 'rejected' ? ' n90' : ''}`, style: 'margin:0 0 10px', textContent: textoLimite(lim) }) : null,
-    ...(u.janelas || []).map((j) => linhaJanela(j, true)),
-    (u.divisao || []).length ? el('h5', { textContent: 'Divisão por produto (semana)' }) : null,
-    (u.divisao || []).length ? el('div', { class: 'divisao' }, u.divisao.map((d) => el('div', { class: 'd' },
-      el('span', { textContent: d.nome }),
-      el('span', { class: 'mono', textContent: `${Math.round(d.pct ?? 0)}%`, title: 'Parte do seu uso' }),
-      el('span', { class: 'mono', textContent: d.pctDoLimite != null ? `${Math.round(d.pctDoLimite)}% lim.` : '', title: 'Parte do limite' })))) : null,
-    u.extra ? el('h5', { textContent: 'Uso extra' }) : null,
-    u.extra ? el('div', { style: 'font-size:12.5px;color:var(--sub)', textContent: u.extra.ativo
-      ? `Ligado${u.extra.usado != null ? ` · usado ${u.extra.usado}` : ''}${u.extra.limite != null ? ` de ${u.extra.limite}` : ''}` : 'Desligado' }) : null,
-    el('div', { class: 'rodape-pop' }, el('span', { textContent: u.atualizado ? `atualizado ${ha(u.atualizado)}` : '' }), btn));
-}
-function abrirPopUso() { desenharPopUso(); $('#pop-uso').hidden = false; $('#uso-resumo').setAttribute('aria-expanded', 'true'); }
-function fecharPopUso() { $('#pop-uso').hidden = true; $('#uso-resumo').setAttribute('aria-expanded', 'false'); }
 function aoLimite(info) {
   const antes = estado.limite?.status;
   estado.limite = info;
@@ -1287,12 +1273,111 @@ function desenharFaixaLimite() {
   f.hidden = false;
   trocar(f, el('div', { class: l.status === 'rejected' ? 'rejeitado' : '' },
     el('span', { textContent: textoLimite(l) }),
-    el('button', { class: 'fantasma pequeno', textContent: 'Detalhes', onclick: () => { abrirLateralSeEstreita(); abrirPopUso(); } }),
+    el('button', { class: 'fantasma pequeno', textContent: 'Detalhes', onclick: abrirLimites }),
     el('button', { class: 'fantasma pequeno', textContent: '✕', 'aria-label': 'Dispensar aviso', onclick: () => { estado.limiteDispensado = `${l.status}${l.resetsAt}`; f.hidden = true; } })));
 }
-function abrirLateralSeEstreita() { if (window.matchMedia('(max-width: 900px)').matches) abrirLateral(); }
+// ---------------------------------------------------------------- painel de limites (Claude, Codex, Gemini)
+// GET /api/limites: um cartão por IA com janelas (pct ou usado/limite), reset, uso de hoje pela tela e último erro.
+function nivelLimite(j) {
+  if (j.pct == null) return 'normal';
+  return nivelJanela(j);
+}
+const milhar = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mi` : n >= 1e3 ? `${(n / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : String(n || 0));
+function textoVolta(t) {
+  const ms = paraMs(t);
+  if (!ms) return '';
+  const d = new Date(ms);
+  const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const dia = d.toDateString() === new Date().toDateString() ? '' : ` de ${d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}`;
+  return `volta às ${hora}${dia} · ${emQuanto(ms)}`;
+}
+function linhaLimite(j) {
+  const nv = nivelLimite(j);
+  const temPct = j.pct != null;
+  const valor = temPct ? `${Math.round(j.pct)}%` : j.usado != null ? `${j.usado}${j.limite ? ` / ${j.limite}` : ''}` : '—';
+  return el('div', { class: `janela nivel-${nv}` },
+    el('span', { class: 'rot' }, SEV_IC[nv] ? el('span', { class: 'sev-ic', textContent: SEV_IC[nv] }) : null, j.rotulo),
+    el('span', { class: 'pct', textContent: valor }),
+    temPct ? el('span', { class: 'barra', role: 'meter', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(j.pct)), 'aria-label': j.rotulo },
+      el('i', { style: `width:${Math.min(100, Math.max(0, j.pct))}%` })) : null,
+    j.reseta || j.nota ? el('span', { class: 'reset', textContent: [j.nota, j.reseta ? textoVolta(j.reseta) : ''].filter(Boolean).join(' · ') }) : null);
+}
+function cartaoLimite(it) {
+  const pior = it.janelas.map(nivelLimite).reduce((a, n) => (n === 'critico' || a === 'critico' ? 'critico' : n === 'aviso' || a === 'aviso' ? 'aviso' : 'normal'), 'normal');
+  const bloq = !!it.bloqueado || (it.id === 'claude' && limiteAtivo()?.status === 'rejected');
+  const semDados = !it.janelas.length && !it.hoje?.execucoes;
+  const estadoTxt = !it.instalado ? 'não instalado' : it.conectado ? (it.como || 'conectado') : 'não conectado';
+  const e = it.ultimoErro;
+  const reset = it.janelas.find((j) => j.reseta)?.reseta;
+  return el('section', { class: `lim-card nivel-${bloq ? 'critico' : pior}${bloq ? ' bloqueado' : ''}${it.conectado ? '' : ' off'}`, 'aria-label': it.nome },
+    el('header', {},
+      el('b', { textContent: it.nome }),
+      it.plano ? el('span', { class: 'chip-padrao', textContent: it.plano }) : null,
+      el('span', { class: 'lim-estado', textContent: estadoTxt })),
+    bloq ? el('div', { class: 'lim-alerta', textContent: `■ Limite atingido${reset ? ` · ${textoVolta(reset)}` : ''}` }) : null,
+    it.id === 'claude' && limiteAtivo()?.status === 'allowed_warning' ? el('div', { class: 'lim-alerta aviso', textContent: textoLimite(limiteAtivo()) }) : null,
+    it.modelo ? el('div', { class: 'lim-meta', textContent: `Modelo: ${it.modelo}` }) : null,
+    ...it.janelas.map(linhaLimite),
+    semDados ? el('div', { class: 'lim-vazio', textContent: it.conectado ? 'sem dados ainda — use uma vez' : 'conecte em 🔑 Contas para ver os limites' }) : null,
+    it.id === 'claude' && (it.divisao || []).length ? el('details', { class: 'lim-det' }, el('summary', { textContent: 'Divisão por produto (semana)' }),
+      ...it.divisao.map((d) => el('div', { class: 'lim-linha' }, el('span', { textContent: d.nome }),
+        el('span', { class: 'mono', textContent: `${Math.round(d.pct ?? 0)}%${d.pctDoLimite != null ? ` · ${Math.round(d.pctDoLimite)}% lim.` : ''}` })))) : null,
+    it.extra ? el('div', { class: 'lim-meta', textContent: `Uso extra: ${it.extra.ativo ? `ligado${it.extra.usado != null ? ` · usado ${it.extra.usado}` : ''}${it.extra.limite != null ? ` de ${it.extra.limite}` : ''}` : 'desligado'}` }) : null,
+    it.creditos && (it.creditos.tem || it.creditos.ilimitado) ? el('div', { class: 'lim-meta', textContent: `Créditos: ${it.creditos.ilimitado ? 'ilimitados' : it.creditos.saldo ?? 'sim'}` }) : null,
+    it.hoje && it.hoje.execucoes ? el('div', { class: 'lim-meta', textContent: `Hoje pela tela: ${it.hoje.execucoes} ${it.hoje.execucoes === 1 ? 'execução' : 'execuções'}${it.hoje.erros ? ` (${it.hoje.erros} com erro)` : ''} · ${milhar(it.hoje.tokens.entrada)} tokens de entrada · ${milhar(it.hoje.tokens.saida)} de saída` }) : null,
+    e ? el('div', { class: `lim-erro${e.tipo === 'limite' ? ' limite' : ''}`, title: e.texto },
+      `Último ${e.codigo === 429 ? 'limite (429)' : 'erro (503)'} ${horaLocal(e.quando)}${e.modelo ? ` · ${e.modelo}` : ''}${e.limite ? ` · cota ${e.limite}` : ''}${e.tentarEm ? ` · pediu ${e.tentarEm} s` : ''}`) : null,
+    el('div', { class: 'lim-fonte' }, `Fonte: ${it.fonte}${it.atualizado ? ` · ${ha(it.atualizado)}` : ''}`,
+      it.link ? el('a', { href: it.link, target: '_blank', rel: 'noopener', textContent: 'cota real no AI Studio ↗' }) : null));
+}
+async function carregarLimites(forcar = false) {
+  const btn = $('#lim-atualizar');
+  if (forcar) { btn.disabled = true; btn.textContent = 'atualizando…'; }
+  try { estado.limites = await api('GET', `/api/limites${forcar ? '?forcar' : ''}`); }
+  catch (e) { if (forcar) toast(e.message); }
+  finally { btn.disabled = false; btn.textContent = '↻ Atualizar'; }
+  desenharMiniLimites();
+  if (!$('#modal-limites').hidden) desenharLimites();
+}
+function desenharLimites() {
+  const l = estado.limites;
+  if (!l) { trocar($('#lim-lista'), el('div', { class: 'lim-vazio', textContent: 'carregando…' })); return; }
+  // o Claude usa o uso mais novo que chegou pelo SSE (o servidor só relê a cada minuto)
+  const u = estado.uso;
+  const ias = l.ias.map((it) => (it.id === 'claude' && u && u.atualizado > (it.atualizado || 0)
+    ? { ...it, plano: u.plano || it.plano, janelas: u.janelas || [], divisao: u.divisao || [], extra: u.extra, atualizado: u.atualizado } : it));
+  trocar($('#lim-lista'), ...ias.map(cartaoLimite));
+}
+function abrirLimites() {
+  if (window.matchMedia('(max-width: 900px)').matches) fecharLateral(); // no celular a gaveta sai da frente da folha
+  $('#modal-limites').hidden = false;
+  $('#uso-resumo').setAttribute('aria-expanded', 'true');
+  desenharLimites();
+  if (!estado.limites || Date.now() - estado.limites.atualizado > 60_000) carregarLimites();
+  $('#lim-fechar').focus();
+}
+function fecharLimites() { $('#modal-limites').hidden = true; $('#uso-resumo').setAttribute('aria-expanded', 'false'); }
+// indicadores pequenos do Codex e do Gemini embaixo da barra do Claude
+function desenharMiniLimites() {
+  const box = $('#uso-outras');
+  if (!box) return;
+  if (!estado.uso) desenharUso(); // a caixa da lateral depende das outras IAs quando o Claude não respondeu
+  const ias = (estado.limites?.ias || []).filter((it) => it.id !== 'claude' && it.conectado);
+  box.hidden = !ias.length;
+  trocar(box, ...ias.map((it) => {
+    const j = it.janelas.find((x) => x.pct != null);
+    const nv = it.bloqueado ? 'critico' : j ? nivelLimite(j) : 'normal';
+    const txt = it.bloqueado ? 'limite' : j ? `${Math.round(j.pct)}%` : `${it.hoje?.execucoes || 0} hoje`;
+    return el('span', { class: `mini-lim nivel-${nv}`, title: `${it.nome}: ${j ? `${j.rotulo} ${Math.round(j.pct)}%` : txt}` }, el('span', { textContent: it.nome }), el('b', { textContent: txt }));
+  }));
+}
+function aoMudarLimites(ev) {
+  if (ev.erro?.tipo === 'limite') toast(`${ev.ia === 'codex' ? 'Codex' : 'Gemini'} bateu o limite da conta. Veja em Limites das IAs.`, 6000);
+  clearTimeout(aoMudarLimites.t);
+  aoMudarLimites.t = setTimeout(() => carregarLimites(), 1500);
+}
 
-function fecharPopovers() { fecharPopCtx(); fecharPopUso(); $('#menu').hidden = true; $('#btn-menu').setAttribute('aria-expanded', 'false'); }
+function fecharPopovers() { fecharPopCtx(); $('#menu').hidden = true; $('#btn-menu').setAttribute('aria-expanded', 'false'); }
 
 // ---------------------------------------------------------------- agentes
 const rodandoAg = (a) => a.status === 'rodando' || a.status === 'pausado';
@@ -1516,10 +1601,12 @@ function desenharLinha({ rolar = true } = {}) {
       case 'fim':
         fecharGrupo();
         frag.append(el('div', { class: 'bloco' }, el('div', { class: `fim-turno${ev.ok ? '' : ' erro'}` },
-          ev.ok ? `✓ pronto em ${segundos(ev.duracao)}` : `✗ ${ev.erro || 'erro'}`)));
+          ev.ok ? `✓ pronto em ${segundos(ev.duracao)}` : `✗ ${ev.erro || 'erro'}`,
+          !ev.ok && ev.erro === 'limite da assinatura' ? el('button', { class: 'mini', textContent: 'Ver limites', onclick: abrirLimites }) : null)));
         break;
       case 'aviso':
-        frag.append(el('div', { class: 'bloco' }, el('div', { class: `aviso${ev.nivel === 'erro' ? ' erro' : ''}`, textContent: ev.texto })));
+        frag.append(el('div', { class: 'bloco' }, el('div', { class: `aviso${ev.nivel === 'erro' ? ' erro' : ''}` }, ev.texto,
+          ev.acao === 'limites' ? el('button', { class: 'mini', textContent: 'Abrir Limites', onclick: abrirLimites }) : null)));
         break;
       default: break;
     }
@@ -1853,7 +1940,7 @@ function iniciar() {
     // Esc: fecha o que estiver aberto; se nada estiver, para o Claude (com o foco no compositor)
     if (!$('#modal-vigia').hidden) { fecharModalVigia(); return; }
     if (!$('#pop-ctx').hidden) { fecharPopCtx(); $('#ctx-btn').focus(); return; }
-    if (!$('#pop-uso').hidden) { fecharPopUso(); $('#uso-resumo').focus(); return; }
+    if (!$('#modal-limites').hidden) { fecharLimites(); return; }
     if (!$('#menu').hidden) { $('#menu').hidden = true; $('#btn-menu').focus(); return; }
     if (document.body.classList.contains('lateral-aberta')) { fecharLateral(); return; }
     if (estado.atual && ['trabalhando', 'esperando'].includes(estado.sessoes.get(estado.atual)?.status)
@@ -1980,12 +2067,14 @@ function iniciar() {
   };
   $('#pop-ctx').addEventListener('click', (e) => { e.stopPropagation(); if (estado.popCtx) estado.popCtx = 'fixo'; });
   // uso da assinatura
-  $('#uso-resumo').onclick = (e) => { e.stopPropagation(); if ($('#pop-uso').hidden) abrirPopUso(); else fecharPopUso(); };
-  $('#pop-uso').addEventListener('click', (e) => e.stopPropagation());
+  $('#uso-resumo').onclick = (e) => { e.stopPropagation(); abrirLimites(); };
+  $('#uso-outras').onclick = (e) => { e.stopPropagation(); abrirLimites(); };
+  $('#lim-fechar').onclick = fecharLimites;
+  $('#lim-atualizar').onclick = () => carregarLimites(true);
+  $('#modal-limites').addEventListener('mousedown', (e) => { if (e.target === $('#modal-limites')) fecharLimites(); });
 
   document.addEventListener('click', () => {
     $('#menu').hidden = true; $('#btn-menu').setAttribute('aria-expanded', 'false');
-    fecharPopUso();
     if (estado.popCtx === 'fixo') fecharPopCtx();
   });
   $('#menu').onclick = async (e) => {

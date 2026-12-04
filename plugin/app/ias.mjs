@@ -121,16 +121,33 @@ export async function instalar(id) {
 const SOBRECARGA = /\b(503|429)\b|overloaded|unavailable|resource_exhausted|quota/i;
 const GEMINI_RESERVA = process.env.DEV_AREA_GEMINI_RESERVA || 'gemini-2.5-flash';
 
+// modelo que a tela usa no Gemini quando a conversa não escolhe um (undefined = padrão do CLI)
+export function modeloGeminiPadrao() {
+  return process.env.DEV_AREA_GEMINI_MODELO || (process.env.GEMINI_API_KEY ? GEMINI_RESERVA : undefined);
+}
+
+// Cada execução terminada (ok ou não) é anotada aqui para o painel de limites: (id, { ok, uso, erro, modelo }).
+let anotarExecucao = null;
+export function aoExecutar(fn) { anotarExecucao = fn; }
+function anotar(id, modelo, res, avisos = []) {
+  res.avisos = avisos; // erros que o CLI mandou no fluxo (ex.: "You've hit your usage limit") e não no stderr
+  if (!res.abortado) { try { anotarExecucao?.(id, { ok: res.ok, uso: res.uso, erro: [res.erro, ...(res.avisos || [])].filter(Boolean).join(' '), modelo }); } catch { /* o registro nunca derruba a conversa */ } }
+  return res;
+}
+
 // total: modo "Liberado" da tela (sem sandbox, como o bypass do Claude). Sem ele, o Codex só escreve na pasta da conversa.
-export function executar(id, { prompt, pasta, sessao, escrever = true, total = false, modelo, aoEvento = () => {}, sinal } = {}) {
-  if (id === 'codex') return execCodex({ prompt, pasta, sessao, escrever, total, modelo, aoEvento, sinal });
+export function executar(id, { prompt, pasta, sessao, escrever = true, total = false, modelo, aoEvento: avisar = () => {}, sinal } = {}) {
+  const avisos = [];
+  const aoEvento = (ev) => { if (ev.k === 'aviso' && ev.nivel === 'erro') avisos.push(ev.texto); avisar(ev); };
+  if (id === 'codex') return execCodex({ prompt, pasta, sessao, escrever, total, modelo, aoEvento, sinal }).then((r) => anotar(id, modelo, r, avisos));
   if (id === 'gemini') {
     // cota gratuita da chave: o modelo padrão vive dando 503 (e o CLI insiste ~6 min antes de desistir), então o padrão é o Flash
-    modelo = modelo || process.env.DEV_AREA_GEMINI_MODELO || (process.env.GEMINI_API_KEY ? GEMINI_RESERVA : undefined);
+    modelo = modelo || modeloGeminiPadrao();
     return execGemini({ prompt, pasta, sessao, escrever, modelo, aoEvento, sinal }).then((res) => {
+      anotar(id, modelo, res, avisos.splice(0));
       if (res.ok || res.abortado || modelo === GEMINI_RESERVA || !SOBRECARGA.test(res.erro || '')) return res;
       aoEvento({ k: 'aviso', texto: `modelo padrão sobrecarregado (${(res.erro.match(/\b(503|429)\b/) || ['erro'])[0]}); tentando de novo com ${GEMINI_RESERVA}` });
-      return execGemini({ prompt, pasta, sessao, escrever, modelo: GEMINI_RESERVA, aoEvento, sinal });
+      return execGemini({ prompt, pasta, sessao, escrever, modelo: GEMINI_RESERVA, aoEvento, sinal }).then((r) => anotar(id, GEMINI_RESERVA, r, avisos.splice(0)));
     });
   }
   return Promise.reject(new Error(`IA sem motor exec: ${id}`));

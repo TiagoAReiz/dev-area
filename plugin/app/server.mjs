@@ -16,7 +16,8 @@ import { Tarefas, ErroTarefa } from './tarefas.mjs';
 import { Previews, ErroPreview, sugerirComando } from './preview.mjs';
 import { Projetos, workfolderPadrao } from './projetos.mjs';
 import { Voz, NOTA_VOZ } from './voz.mjs';
-import { estadoContas, abrirLogin, instalar as instalarIa, IAS, abrirNoVscode, usarChaveNoGemini } from './ias.mjs';
+import { estadoContas, abrirLogin, instalar as instalarIa, IAS, abrirNoVscode, usarChaveNoGemini, aoExecutar, comando, modeloGeminiPadrao } from './ias.mjs';
+import { RegistroUso, ultimoSnapshotCodex, limitesCodexAoVivo, itemClaude, itemCodex, itemGemini } from './limites.mjs';
 import { Atualizador, ErroAtualizacao, escutar } from './atualizar.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
@@ -78,6 +79,35 @@ const publicarUso = (forcar = true) => {
 sessoes.aoTerminarTurno = () => publicarUso();
 sessoes.aoLimite = (info) => { emitir(null, { k: 'limite', info }); publicarUso(); };
 setInterval(() => { if (clientes.size) publicarUso(false); }, 3 * 60_000).unref();
+
+// Painel de limites: Claude (uso da assinatura já buscado acima), Codex (app-server ou logs de sessão) e Gemini (contagem local).
+const registroUso = new RegistroUso({ arquivo: path.join(APP, 'limites.json') });
+let cacheCodex = null;
+aoExecutar((ia, r) => {
+  const erro = registroUso.anotar(ia, r);
+  if (ia === 'codex') cacheCodex = null; // o Codex acabou de mudar o uso
+  emitir(null, { k: 'limites', ia, erro });
+});
+async function limitesCodex(forcar) {
+  if (!forcar && cacheCodex && Date.now() - cacheCodex.t < 5 * 60_000) return cacheCodex.r;
+  const vivo = await limitesCodexAoVivo({ comando }).catch(() => null);
+  const r = { vivo, log: vivo ? null : ultimoSnapshotCodex() };
+  cacheCodex = { t: Date.now(), r };
+  return r;
+}
+async function montarLimites(forcar) {
+  const ate = (p, ms) => Promise.race([p, new Promise((ok) => setTimeout(() => ok(null), ms))]);
+  const [contas, uso] = await Promise.all([
+    estadoContas({ forcar }).catch(() => ({})),
+    ate(sessoes.uso({ forcar }).catch(() => null), 25_000),
+  ]);
+  const codex = contas.codex?.instalado ? await limitesCodex(forcar) : { vivo: null, log: null };
+  const ias = [itemClaude(uso, contas.claude)];
+  ias.push(itemCodex({ conta: contas.codex, ...codex, registro: registroUso }));
+  ias.push(itemGemini({ conta: contas.gemini, registro: registroUso, modelo: modeloGeminiPadrao() || 'padrão do CLI', limiteDia: process.env.DEV_AREA_GEMINI_LIMITE_DIA }));
+  for (const it of ias) it.instalado = contas[it.id] ? !!contas[it.id].instalado : it.id === 'claude';
+  return { ias, atualizado: Date.now() };
+}
 
 tarefas = new Tarefas({ arquivo: path.join(APP, 'tarefas.json'), emitir: (ev) => emitir(null, ev) });
 const previews = new Previews({ arquivoConfig: path.join(APP, 'preview.json'), emitir });
@@ -461,6 +491,7 @@ async function rotear(req, res) {
     if (mt[2] === 'iniciar' && req.method === 'POST') return json(res, 200, { tarefa: await iniciarTarefa(tf, await lerJson(req)) });
     if (mt[2] === 'escolher' && req.method === 'POST') return json(res, 200, await escolherVersao(tf, (await lerJson(req)).conversa));
   }
+  if (p === '/api/limites' && req.method === 'GET') return json(res, 200, await montarLimites(url.searchParams.has('forcar')));
   if (p === '/api/uso') return json(res, 200, { uso: await sessoes.uso({ forcar: url.searchParams.has('forcar') }) });
   if (p === '/api/vigias' && req.method === 'GET') return json(res, 200, { vigias: vigias.todas(), tipos: TIPOS_VIGIA });
   if (p === '/api/vigias' && req.method === 'POST') {
