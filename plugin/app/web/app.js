@@ -918,13 +918,45 @@ function aoDigitarPaleta() {
 // ---------------------------------------------------------------- celular (acesso pela rede local)
 async function abrirCelular() {
   $('#modal-celular').hidden = false;
-  const { rede } = await api('GET', '/api/rede');
+  const { rede, tailscale } = await api('GET', '/api/rede');
+  estado.tailscale = tailscale;
   desenharCelular(rede);
   if (rede.ativo) gerarQr();
   $('#cel-ativo').focus();
 }
 function fecharCelular() { $('#modal-celular').hidden = true; $('#btn-celular').focus(); }
+// Tailscale: de qualquer lugar, com HTTPS (o microfone funciona), sem expor nada na internet
+function desenharTailscale() {
+  const ts = estado.tailscale || {};
+  const box = $('#cel-ts');
+  if (!box) return;
+  const qrTs = (ligado) => { estado.qrTailscale = ligado; gerarQr(); };
+  if (!ts.instalado) {
+    trocar(box, el('b', { textContent: '🌐 De qualquer lugar (Tailscale)' }),
+      el('p', { class: 'sub', textContent: 'Instale o Tailscale neste PC e no celular, entre com a mesma conta e abra esta janela de novo. Nada fica exposto na internet: só os seus aparelhos enxergam a tela.' }));
+  } else if (!ts.logado) {
+    trocar(box, el('b', { textContent: '🌐 De qualquer lugar (Tailscale)' }), el('p', { class: 'sub', textContent: 'O Tailscale está instalado mas não conectado: entre na sua conta pelo ícone dele na bandeja.' }));
+  } else if (!ts.servindo) {
+    trocar(box, el('b', { textContent: '🌐 De qualquer lugar (Tailscale)' }),
+      el('p', { class: 'sub', textContent: `Conectado como ${ts.dns}. Ligue o HTTPS para usar a tela de qualquer lugar (inclusive o microfone).` }),
+      el('button', { class: 'primario pequeno', textContent: 'Ligar HTTPS pelo Tailscale', onclick: async () => {
+        try { estado.tailscale = (await api('POST', '/api/rede/tailscale', { ligar: true })).tailscale; desenharTailscale(); qrTs(true); }
+        catch (x) { toast(x.message, 7000); }
+      } }));
+  } else {
+    trocar(box, el('b', { textContent: '🌐 De qualquer lugar (Tailscale)' }),
+      el('p', { class: 'sub' }, 'Ligado: ', el('code', { class: 'mono', textContent: ts.url })),
+      el('div', { class: 'cel-ts-acoes' },
+        el('button', { class: estado.qrTailscale ? 'primario pequeno' : 'pequeno', textContent: 'QR pelo Tailscale', onclick: () => { qrTs(true); desenharTailscale(); } }),
+        el('button', { class: !estado.qrTailscale ? 'primario pequeno' : 'pequeno', textContent: 'QR da rede local', onclick: () => { qrTs(false); desenharTailscale(); } }),
+        el('button', { class: 'perigo pequeno', textContent: 'Desligar HTTPS', onclick: async () => {
+          try { estado.tailscale = (await api('POST', '/api/rede/tailscale', { ligar: false })).tailscale; qrTs(false); desenharTailscale(); }
+          catch (x) { toast(x.message, 7000); }
+        } })));
+  }
+}
 function desenharCelular(rede) {
+  desenharTailscale();
   $('#cel-ativo').checked = rede.ativo;
   $('#cel-corpo').hidden = !rede.ativo;
   const sel = $('#cel-ip');
@@ -943,7 +975,7 @@ function desenharCelular(rede) {
 }
 async function gerarQr() {
   try {
-    const r = await api('POST', '/api/rede/parear', { ip: $('#cel-ip').value || undefined });
+    const r = await api('POST', '/api/rede/parear', estado.qrTailscale ? { tailscale: true } : { ip: $('#cel-ip').value || undefined });
     $('#cel-qr-img').innerHTML = r.svg; // SVG gerado pelo próprio servidor (biblioteca qrcode)
     $('#cel-url').textContent = r.url;
   } catch (e) { toast(e.message, 5000); }

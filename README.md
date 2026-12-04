@@ -107,6 +107,16 @@ Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). 
 - **Delegar:** o Claude manda tarefas para o Codex ou o Gemini com a skill `delegar` (`plugin/scripts/agente.mjs`).
 - Próximas fases: MCP do dev-area e instruções (perfil, memória, padrões) nos outros CLIs; chat com streaming e permissões via ACP.
 
+## Celular de qualquer lugar (Tailscale)
+
+- No **📱 Celular**, a seção **🌐 De qualquer lugar** usa o [Tailscale](https://tailscale.com): rede privada só entre os seus aparelhos, nada exposto na internet. Instale no PC e no celular com a mesma conta, ligue o acesso pelo celular e clique **Ligar HTTPS pelo Tailscale** (`tailscale serve`): a tela ganha um endereço `https://<pc>.<sua-rede>.ts.net`, com HTTPS de verdade (o microfone funciona). Gere o QR "pelo Tailscale" e pareie como na rede local.
+- Segurança: o repasse do `tailscale serve` chega de 127.0.0.1, mas a tela reconhece os cabeçalhos do proxy e trata como **aparelho remoto**: o token do dono não vale por ali, precisa da chave do pareamento, e ações só-do-computador (rede, atualizar, logins, desligar) continuam bloqueadas.
+- Não use ngrok/túnel público: a tela executa comandos no seu PC.
+
+## Chrome fechado
+
+- Se a extensão Claude in Chrome não responder porque o Chrome está fechado, o Claude da tela roda `plugin/app/ferramentas/chrome.mjs`: abre o Chrome com o seu perfil, espera a extensão conectar e tenta de novo.
+
 ## Voz
 
 - **🎙 Ditado** (ou Alt+V): o texto aparece no compositor enquanto você fala; Enter manda. Usa o reconhecimento de voz do Chrome/Edge (o áudio vai para o serviço de fala do navegador).

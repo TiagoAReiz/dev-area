@@ -820,6 +820,7 @@ sem confirmação explícita do usuário. Nunca leia ou exponha segredos (.env, 
 
 function instrucoesDaTela(pluginDir) {
   const video = path.join(pluginDir, 'app', 'ferramentas', 'video.mjs').replace(/\\/g, '/');
+  const chrome = path.join(pluginDir, 'app', 'ferramentas', 'chrome.mjs').replace(/\\/g, '/');
   return `
 # Tela do dev-area
 Você está sendo usado pela tela do dev-area (uma interface de chat), não pelo terminal.
@@ -834,6 +835,8 @@ Você está sendo usado pela tela do dev-area (uma interface de chat), não pelo
   (e a legenda/transcrição de links, quando existir) numa pasta e lista os arquivos; depois leia os quadros com Read
   e explique o passo a passo. Se faltar ffmpeg ou yt-dlp, o script diz como instalar: pergunte antes de instalar.
 - Links comuns: use WebFetch; páginas que exigem login, use o Claude in Chrome.
+- Se as ferramentas do Claude in Chrome disserem que não há navegador/extensão conectada, o Chrome pode estar fechado:
+  rode \`node "${chrome}"\` (abre o Chrome com o perfil do usuário e espera a extensão) e chame tabs_context_mcp de novo.
 - Vigias: você tem as ferramentas vigia_criar, vigia_listar e vigia_cancelar (servidor dev-area-tela). Um vigia fica de olho
   em algo (PR, CI, comando, ou uma conversa/página via Chrome) e, quando acontece, manda a instrução de volta para esta
   conversa para você executar. Siga a skill dev-area:vigiar para saber quando oferecer e como montar.

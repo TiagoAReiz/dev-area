@@ -10,7 +10,7 @@ import { Sessoes, Erro400 } from './sessoes.mjs';
 import { Vigias, ErroVigia, TIPOS as TIPOS_VIGIA } from './vigias.mjs';
 import { ferramentasDeVigia } from './ferramentas-mcp.mjs';
 import { execFile } from 'node:child_process';
-import { Rede, ehLocal, ehPrivado, nomeDoAparelho, ipsDaRede } from './rede.mjs';
+import { Rede, ehLocal, ehPrivado, nomeDoAparelho, ipsDaRede, estadoTailscale, ligarServeTailscale } from './rede.mjs';
 import { ErroGit, raizDoRepo } from './git.mjs';
 import { Tarefas, ErroTarefa } from './tarefas.mjs';
 import { Previews, ErroPreview, sugerirComando } from './preview.mjs';
@@ -185,21 +185,34 @@ function cookie(req, nome) {
   const m = (req.headers.cookie || '').match(new RegExp(`(?:^|;\\s*)${nome}=([^;]+)`));
   return m ? m[1] : null;
 }
+// Quem fez o pedido. Um repasse local (tailscale serve / proxy) chega de 127.0.0.1 mas NÃO é o dono do computador:
+// vale o IP do cliente que o proxy informa, e ele precisa de chave de aparelho como qualquer celular.
+function origemReq(req) {
+  const sock = req.socket.remoteAddress;
+  if (!ehLocal(sock)) return sock;
+  const ts = req.headers['tailscale-user-login'];
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  if (ts || xff) return xff && !ehLocal(xff) ? xff : 'proxy';
+  return sock;
+}
+const ehLocalReq = (req) => ehLocal(origemReq(req));
+
 function autorizado(req) {
   const c = cookie(req, COOKIE);
   if (!c) return false;
-  const local = ehLocal(req.socket.remoteAddress);
+  const local = ehLocalReq(req);
   const okToken = local && c.length === TOKEN.length && crypto.timingSafeEqual(Buffer.from(c), Buffer.from(TOKEN));
-  if (!okToken && !(rede.cfg.ativo && rede.aparelhoValido(c, req.socket.remoteAddress))) return false;
+  if (!okToken && !(rede.cfg.ativo && rede.aparelhoValido(c, origemReq(req)))) return false;
   if (req.method !== 'GET') {
     // mesma origem: o Origin tem que ser o próprio endereço que o navegador usou
     const origem = req.headers.origin;
-    if (origem && origem !== `http://${req.headers.host}`) return false;
+    const hosts = [req.headers.host, req.headers['x-forwarded-host']].filter(Boolean);
+    if (origem && !hosts.some((h) => origem === `http://${h}` || origem === `https://${h}`)) return false;
   }
   return true;
 }
 const soLocal = (req, res) => {
-  if (ehLocal(req.socket.remoteAddress)) return true;
+  if (ehLocalReq(req)) return true;
   json(res, 403, { erro: 'isso só pode ser feito no próprio computador' });
   return false;
 };
@@ -345,14 +358,14 @@ async function rotear(req, res) {
 
   if (p === '/api/saude') return json(res, 200, { ok: true, versao: VERSAO, pid: process.pid });
   if (p === '/parear') {
-    const chave = rede.cfg.ativo && rede.usarCodigo(url.searchParams.get('c'), { nome: nomeDoAparelho(req.headers['user-agent']), ip: req.socket.remoteAddress });
+    const chave = rede.cfg.ativo && rede.usarCodigo(url.searchParams.get('c'), { nome: nomeDoAparelho(req.headers['user-agent']), ip: origemReq(req) });
     if (!chave) { res.writeHead(403, { 'content-type': 'text/html; charset=utf-8' }); return res.end('<p style="font-family:sans-serif;padding:20px">Código expirado ou já usado. Gere um QR novo no computador (dev-area → Celular).</p>'); }
     emitir(null, { k: 'rede', rede: rede.publico() });
-    res.writeHead(302, { 'set-cookie': `${COOKIE}=${chave}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`, location: '/' });
+    res.writeHead(302, { 'set-cookie': `${COOKIE}=${chave}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000${req.headers['x-forwarded-proto'] === 'https' || req.headers['tailscale-user-login'] ? '; Secure' : ''}`, location: '/' });
     return res.end();
   }
   if (p === '/entrar') {
-    if (!ehLocal(req.socket.remoteAddress) || url.searchParams.get('t') !== TOKEN) { res.writeHead(403); return res.end('link de acesso inválido: abra pela tela do dev-area'); }
+    if (!ehLocalReq(req) || url.searchParams.get('t') !== TOKEN) { res.writeHead(403); return res.end('link de acesso inválido: abra pela tela do dev-area'); }
     res.writeHead(302, { 'set-cookie': `${COOKIE}=${TOKEN}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`, location: '/' });
     return res.end();
   }
@@ -384,24 +397,24 @@ async function rotear(req, res) {
     return;
   }
   if (p === '/api/estado' && req.method === 'GET') {
-    return json(res, 200, { local: ehLocal(req.socket.remoteAddress), versao: VERSAO, atualizacao: atualizador.estado(), sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, tarefas: tarefas.todas(), config: sessoes.config(), home: os.homedir() });
+    return json(res, 200, { local: ehLocalReq(req), versao: VERSAO, atualizacao: atualizador.estado(), sessoes: sessoes.lista(), terminal: sessoesTerminal(), vigias: vigias.todas(), tiposVigia: TIPOS_VIGIA, tarefas: tarefas.todas(), config: sessoes.config(), home: os.homedir() });
   }
   if (p === '/api/contas' && req.method === 'GET') return json(res, 200, { contas: await estadoContas({ forcar: url.searchParams.has('forcar') }) });
   if (p === '/api/contas/gemini/usar-chave' && req.method === 'POST') {
-    if (!ehLocal(req.socket.remoteAddress)) return json(res, 403, { erro: 'só no computador' });
+    if (!ehLocalReq(req)) return json(res, 403, { erro: 'só no computador' });
     usarChaveNoGemini();
     return json(res, 200, { contas: await estadoContas({ forcar: true }) });
   }
   const mc = p.match(/^\/api\/contas\/(codex|gemini)\/(login|instalar)$/);
   if (mc && req.method === 'POST') {
-    if (!ehLocal(req.socket.remoteAddress)) return json(res, 403, { erro: 'só no computador' });
+    if (!ehLocalReq(req)) return json(res, 403, { erro: 'só no computador' });
     try {
       if (mc[2] === 'login') { abrirLogin(mc[1]); return json(res, 200, { ok: true }); }
       return json(res, 200, { contas: await instalarIa(mc[1]) });
     } catch (e) { return json(res, 400, { erro: e.message }); }
   }
   if (p === '/api/vscode' && req.method === 'POST') {
-    if (!ehLocal(req.socket.remoteAddress)) return json(res, 403, { erro: 'só no computador' });
+    if (!ehLocalReq(req)) return json(res, 403, { erro: 'só no computador' });
     const b = await lerJson(req);
     const s = b.sessao ? sessoes.pegar(b.sessao) : null;
     const t = b.tarefa ? tarefas.pegar(b.tarefa) : null;
@@ -466,7 +479,11 @@ async function rotear(req, res) {
     if (acao === 'retomar') { vigias.pausar(id, false); return json(res, 200, { ok: true }); }
     if (acao === 'checar') return json(res, 200, { vigia: await vigias.checarAgora(id) });
   }
-  if (p === '/api/rede' && req.method === 'GET') { if (!soLocal(req, res)) return; return json(res, 200, { rede: rede.publico(), escutando: [...servidoresRede.keys()] }); }
+  if (p === '/api/rede' && req.method === 'GET') { if (!soLocal(req, res)) return; return json(res, 200, { rede: rede.publico(), escutando: [...servidoresRede.keys()], tailscale: await estadoTailscale(PORTA) }); }
+  if (p === '/api/rede/tailscale' && req.method === 'POST') {
+    if (!soLocal(req, res)) return;
+    try { return json(res, 200, { tailscale: await ligarServeTailscale(PORTA, (await lerJson(req)).ligar !== false) }); } catch (e) { return json(res, 400, { erro: e.message }); }
+  }
   if (p === '/api/rede' && req.method === 'POST') {
     if (!soLocal(req, res)) return;
     const b = await lerJson(req);
@@ -479,7 +496,13 @@ async function rotear(req, res) {
     if (!soLocal(req, res)) return;
     if (!rede.cfg.ativo) return json(res, 400, { erro: 'ligue o acesso pelo celular primeiro' });
     const b = await lerJson(req);
-    return json(res, 200, await rede.parear(PORTA, b.ip));
+    let base;
+    if (b.tailscale) {
+      const ts = await estadoTailscale(PORTA);
+      if (!ts.url) return json(res, 400, { erro: 'ligue o HTTPS do Tailscale primeiro' });
+      base = ts.url;
+    }
+    return json(res, 200, await rede.parear(PORTA, b.ip, base));
   }
   const mr = p.match(/^\/api\/rede\/aparelhos\/([a-f0-9]+)$/);
   if (mr && req.method === 'DELETE') {
@@ -563,8 +586,10 @@ async function rotear(req, res) {
 
 function atender(req, res) {
   // Portão: fora do próprio PC, só com o acesso pela rede ligado e de IP privado.
-  const de = req.socket.remoteAddress;
-  if (!ehLocal(de) && (!rede.cfg.ativo || !ehPrivado(de))) { res.writeHead(403); return res.end(); }
+  const de = origemReq(req);
+  // repasse do tailscale serve: só com o acesso remoto ligado (a rede do Tailscale é só sua)
+  const repasse = de === 'proxy' || (ehLocal(req.socket.remoteAddress) && !ehLocal(de));
+  if (!ehLocal(de) && (!rede.cfg.ativo || !(repasse || ehPrivado(de)))) { res.writeHead(403); return res.end(); }
   rotear(req, res).catch((e) => {
     const status = e instanceof Erro400 || e instanceof ErroVigia || e instanceof ErroGit || e instanceof ErroTarefa || e instanceof ErroPreview ? 400 : 500;
     if (status === 500) console.error(e);
