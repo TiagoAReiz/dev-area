@@ -72,7 +72,7 @@ Workflow({
 })
 ```
 
-3. Espere a notificação de fim; não fique consultando. O usuário acompanha pelo `/workflows` e pela tela (`/dev-area:tela`).
+3. Espere a notificação de fim; não fique consultando. O usuário acompanha pelo `/workflows` no terminal ou pelo painel de agentes na tela (`/dev-area:tela`), onde o workflow e cada subagente aparecem.
 
 ## 5. Ler o resultado e a leitura final
 
