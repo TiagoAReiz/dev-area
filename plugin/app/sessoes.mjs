@@ -281,7 +281,8 @@ class Sessao {
       // Sem isso o SDK não liga o Claude in Chrome (GMUD, mensagens e vigias de Slack dependem dele)
       // janela de autocompact: a do limite (75%) se já sabemos o tamanho real do modelo; senão uma enorme, que o
       // Claude Code limita ao máximo do modelo e assim revela o tamanho real (a config global do usuário distorce isso)
-      extraArgs: { chrome: null, settings: JSON.stringify({ autoCompactWindow: this.janelaAutocompact() || 100_000_000 }) },
+      // enableWorkflows: sem isso o SDK não carrega a ferramenta Workflow, e o implementar (time de agentes) não roda na tela
+      extraArgs: { chrome: null, settings: JSON.stringify({ autoCompactWindow: this.janelaAutocompact() || 100_000_000, enableWorkflows: true }) },
     };
     const extras = this.g.mcp ? this.g.mcp(this) : null;
     if (extras) {
@@ -386,7 +387,7 @@ class Sessao {
       case 'task_started':
         this.mexerAgente(msg.task_id, {
           id: msg.task_id, ferramenta: msg.tool_use_id || null, descricao: msg.description,
-          tipo: String(msg.subagent_type || msg.task_type || 'agente').replace(/^dev-area:/, ''),
+          tipo: msg.task_type === 'local_workflow' ? `workflow${msg.workflow_name ? ` · ${msg.workflow_name}` : ''}` : String(msg.subagent_type || msg.task_type || 'agente').replace(/^dev-area:/, ''),
           segundoPlano: !!msg.is_backgrounded, pai: msg.parent_task_id || null, status: 'rodando', inicio: Date.now(),
         });
         break;
