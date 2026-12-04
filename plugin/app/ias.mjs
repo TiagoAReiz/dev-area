@@ -121,8 +121,9 @@ export async function instalar(id) {
 const SOBRECARGA = /\b(503|429)\b|overloaded|unavailable|resource_exhausted|quota/i;
 const GEMINI_RESERVA = process.env.DEV_AREA_GEMINI_RESERVA || 'gemini-2.5-flash';
 
-export function executar(id, { prompt, pasta, sessao, escrever = true, modelo, aoEvento = () => {}, sinal } = {}) {
-  if (id === 'codex') return execCodex({ prompt, pasta, sessao, escrever, modelo, aoEvento, sinal });
+// total: modo "Liberado" da tela (sem sandbox, como o bypass do Claude). Sem ele, o Codex só escreve na pasta da conversa.
+export function executar(id, { prompt, pasta, sessao, escrever = true, total = false, modelo, aoEvento = () => {}, sinal } = {}) {
+  if (id === 'codex') return execCodex({ prompt, pasta, sessao, escrever, total, modelo, aoEvento, sinal });
   if (id === 'gemini') {
     // cota gratuita da chave: o modelo padrão vive dando 503 (e o CLI insiste ~6 min antes de desistir), então o padrão é o Flash
     modelo = modelo || process.env.DEV_AREA_GEMINI_MODELO || (process.env.GEMINI_API_KEY ? GEMINI_RESERVA : undefined);
@@ -157,11 +158,12 @@ function processo(bin, args, { cwd, entrada, aoLinha, sinal, timeoutMs = 60 * 60
 }
 const json = (l) => { try { return JSON.parse(l); } catch { return null; } };
 
-async function execCodex({ prompt, pasta, sessao, escrever, modelo, aoEvento, sinal }) {
+async function execCodex({ prompt, pasta, sessao, escrever, total, modelo, aoEvento, sinal }) {
   // `exec resume` não aceita -s nem -C: sandbox vai por -c e a pasta pelo cwd do processo
-  const comum = ['--json', '--skip-git-repo-check', '-c', `sandbox_mode="${escrever ? 'workspace-write' : 'read-only'}"`];
+  const sandbox = total && escrever ? 'danger-full-access' : escrever ? 'workspace-write' : 'read-only';
+  const comum = ['--json', '--skip-git-repo-check', '-c', `sandbox_mode="${sandbox}"`];
   // no Windows, sem isso a sandbox do Codex rejeita todo comando ("blocked by policy"), até ler arquivo
-  if (WIN) comum.push('-c', 'windows.sandbox="unelevated"');
+  if (WIN && sandbox !== 'danger-full-access') comum.push('-c', 'windows.sandbox="unelevated"');
   if (modelo) comum.push('-m', modelo);
   const args = sessao ? ['exec', 'resume', ...comum, sessao, '-'] : ['exec', '-C', pasta, ...comum, '-'];
   let texto = ''; let id = sessao || null; let uso = null;
