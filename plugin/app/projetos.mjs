@@ -1,5 +1,6 @@
 // Projetos para o seletor da tela: repos do GitHub (via gh, como o antigo comando `project`) + repos que já
-// estão no computador. Um repo do GitHub que ainda não está clonado é clonado com `gh repo clone` no workfolder.
+// estão no computador. Um repo do GitHub que ainda não está clonado é clonado com `gh repo clone` no workfolder
+// (padrão: Documentos/Projetos).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -90,4 +91,17 @@ export class Projetos {
   }
 }
 
-export const workfolderPadrao = () => process.env.WORKFOLDER || path.join(os.homedir(), 'workfolder');
+// Pasta Documentos de verdade: no Windows pode estar movida (OneDrive, outro disco); no Linux vem do xdg-user-dir.
+import { execFileSync } from 'node:child_process';
+let cacheDocs = null;
+export function pastaDocumentos({ plataforma = process.platform, home = os.homedir(), env = process.env, rodar = execFileSync } = {}) {
+  const ler = (cmd, args) => { try { return String(rodar(cmd, args, { encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })).trim(); } catch { return ''; } };
+  let d = '';
+  if (plataforma === 'win32') {
+    const m = ler('reg', ['query', 'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders', '/v', 'Personal']).match(/Personal\s+REG_(?:EXPAND_)?SZ\s+(.+)/i);
+    if (m) d = m[1].trim().replace(/%([^%]+)%/g, (x, v) => env[v] ?? env[Object.keys(env).find((k) => k.toLowerCase() === v.toLowerCase())] ?? x);
+  } else if (plataforma === 'linux') d = ler('xdg-user-dir', ['DOCUMENTS']);
+  return d && !d.includes('%') && path.isAbsolute(d) && d !== home ? d : path.join(home, 'Documents');
+}
+// onde clonar e criar projetos: WORKFOLDER, senão Documentos/Projetos
+export const workfolderPadrao = () => process.env.WORKFOLDER || path.join(cacheDocs ??= pastaDocumentos(), 'Projetos');

@@ -10,7 +10,7 @@ import { Sessoes, Erro400 } from './sessoes.mjs';
 import { Vigias, ErroVigia, TIPOS as TIPOS_VIGIA } from './vigias.mjs';
 import { ferramentasDeVigia } from './ferramentas-mcp.mjs';
 import { execFile } from 'node:child_process';
-import { Rede, ehLocal, ehPrivado, nomeDoAparelho, ipsDaRede, estadoTailscale, ligarServeTailscale } from './rede.mjs';
+import { Rede, ehLocal, ehPrivado, nomeDoAparelho, ipsDaRede, estadoTailscale, ligarServeTailscale, instalarTailscale, loginTailscale, abrirNoNavegador } from './rede.mjs';
 import { ErroGit, raizDoRepo } from './git.mjs';
 import { Tarefas, ErroTarefa } from './tarefas.mjs';
 import { Previews, ErroPreview, sugerirComando } from './preview.mjs';
@@ -549,6 +549,18 @@ async function rotear(req, res) {
     if (acao === 'checar') return json(res, 200, { vigia: await vigias.checarAgora(id) });
   }
   if (p === '/api/rede' && req.method === 'GET') { if (!soLocal(req, res)) return; return json(res, 200, { rede: rede.publico(), escutando: [...servidoresRede.keys()], tailscale: await estadoTailscale(PORTA) }); }
+  if (p === '/api/rede/tailscale/instalar' && req.method === 'POST') {
+    if (!soLocal(req, res)) return;
+    try { instalarTailscale(); return json(res, 200, { tailscale: await estadoTailscale(PORTA) }); } catch (e) { return json(res, 400, { erro: e.message }); }
+  }
+  if (p === '/api/rede/tailscale/login' && req.method === 'POST') {
+    if (!soLocal(req, res)) return;
+    try {
+      const { url } = await loginTailscale();
+      if (url) abrirNoNavegador(url);
+      return json(res, 200, { url, tailscale: await estadoTailscale(PORTA) });
+    } catch (e) { return json(res, 400, { erro: e.message }); }
+  }
   if (p === '/api/rede/tailscale' && req.method === 'POST') {
     if (!soLocal(req, res)) return;
     try { return json(res, 200, { tailscale: await ligarServeTailscale(PORTA, (await lerJson(req)).ligar !== false) }); } catch (e) { return json(res, 400, { erro: e.message }); }

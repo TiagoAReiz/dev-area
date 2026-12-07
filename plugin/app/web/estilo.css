@@ -206,7 +206,7 @@ h1 { font-size: 30px; letter-spacing: -.025em; margin: 0 0 4px; font-weight: 680
 h2 { font-size: 22px; letter-spacing: -.02em; margin: 0 0 4px; }
 .sub { color: var(--sub); margin: 0 0 18px; }
 .config-nova { display: grid; grid-template-columns: 1fr 130px 140px 180px; gap: 10px; margin-bottom: 12px; }
-.config-nova label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--sub); }
+.config-nova label, .config-nova .campo-pasta { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--sub); }
 .config-nova input, .config-nova select { color: var(--txt); font-size: 13.5px; font-weight: 400; }
 #recentes { margin-top: 28px; }
 #recentes h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--fraco); margin: 0 0 8px; font-weight: 650; }

@@ -609,6 +609,15 @@ function botaoVoltar(ev) {
   return b;
 }
 
+// nova conversa: projeto pelo seletor (no PC, repo do GitHub que clona ao escolher, ou caminho colado)
+function definirPastaNova(pasta) {
+  $('#nova-pasta').value = pasta || '';
+  trocar($('#nova-projeto'), seletorProjeto({ valor: pasta || '', aoEscolher: (p) => {
+    $('#nova-pasta').value = p.pasta; localStorage.setItem('ultimaPasta', p.pasta); checarWorktree(); focarSemTeclado($('#entrada'));
+  } }));
+  checarWorktree();
+}
+
 // nova conversa: oferece worktree quando a pasta é um repo git
 let tWt;
 function checarWorktree() {
@@ -936,18 +945,15 @@ function desenharTailscale() {
   const box = $('#cel-ts');
   if (!box) return;
   const qrTs = (ligado) => { estado.qrTailscale = ligado; gerarQr(); };
-  if (!ts.instalado) {
+  if (!ts.servindo) {
+    const txt = estado.tsPasso || (!ts.instalado ? (ts.erroInstalacao ? `Não deu para instalar: ${ts.erroInstalacao}` : 'O Tailscale não está instalado neste PC. O botão instala, abre o login e liga o HTTPS.')
+      : !ts.logado ? 'O Tailscale está instalado mas não conectado. O botão abre o login no navegador e depois liga o HTTPS.'
+        : `Conectado como ${ts.dns}. Ligue o HTTPS para usar a tela de qualquer lugar (inclusive o microfone).`);
     trocar(box, el('b', { textContent: '🌐 De qualquer lugar (Tailscale)' }),
-      el('p', { class: 'sub', textContent: 'Instale o Tailscale neste PC e no celular, entre com a mesma conta e abra esta janela de novo. Nada fica exposto na internet: só os seus aparelhos enxergam a tela.' }));
-  } else if (!ts.logado) {
-    trocar(box, el('b', { textContent: '🌐 De qualquer lugar (Tailscale)' }), el('p', { class: 'sub', textContent: 'O Tailscale está instalado mas não conectado: entre na sua conta pelo ícone dele na bandeja.' }));
-  } else if (!ts.servindo) {
-    trocar(box, el('b', { textContent: '🌐 De qualquer lugar (Tailscale)' }),
-      el('p', { class: 'sub', textContent: `Conectado como ${ts.dns}. Ligue o HTTPS para usar a tela de qualquer lugar (inclusive o microfone).` }),
-      el('button', { class: 'primario pequeno', textContent: 'Ligar HTTPS pelo Tailscale', onclick: async () => {
-        try { estado.tailscale = (await api('POST', '/api/rede/tailscale', { ligar: true })).tailscale; desenharTailscale(); qrTs(true); }
-        catch (x) { toast(x.message, 7000); }
-      } }));
+      el('p', { class: 'sub', textContent: txt }),
+      estado.tsLogin ? el('p', { class: 'sub' }, 'Não abriu? ', el('a', { href: estado.tsLogin, target: '_blank', rel: 'noopener', textContent: 'entrar no Tailscale' })) : null,
+      el('p', { class: 'sub', textContent: 'Instale o Tailscale também no celular e entre com a mesma conta. Nada fica exposto na internet: só os seus aparelhos enxergam a tela.' }),
+      el('button', { class: 'primario pequeno', textContent: estado.tsPasso ? 'Ativando…' : 'Ativar HTTPS do Tailscale', disabled: !!estado.tsPasso, onclick: ativarTailscale }));
   } else {
     trocar(box, el('b', { textContent: '🌐 De qualquer lugar (Tailscale)' }),
       el('p', { class: 'sub' }, 'Ligado: ', el('code', { class: 'mono', textContent: ts.url })),
@@ -959,6 +965,41 @@ function desenharTailscale() {
           catch (x) { toast(x.message, 7000); }
         } })));
   }
+}
+// Ativar do zero: instala se faltar, abre o login no navegador e espera, depois liga o tailscale serve
+async function ativarTailscale() {
+  const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+  const passo = (t) => { estado.tsPasso = t; desenharTailscale(); };
+  const status = async () => (estado.tailscale = (await api('GET', '/api/rede')).tailscale);
+  const aberto = () => !$('#modal-celular').hidden;
+  try {
+    let ts = estado.tailscale || {};
+    if (!ts.instalado) {
+      passo('Instalando o Tailscale… pode levar alguns minutos (se o Windows pedir permissão, aceite).');
+      ts = (await api('POST', '/api/rede/tailscale/instalar')).tailscale;
+      for (let i = 0; i < 300 && !ts.instalado && !ts.erroInstalacao && aberto(); i++) { await esperar(3000); ts = await status(); }
+      if (ts.erroInstalacao) throw new Error(ts.erroInstalacao);
+      if (!ts.instalado) return;
+    }
+    for (let i = 0; i < 10 && ts.instalado && !ts.logado && ts.erro; i++) { await esperar(1500); ts = await status(); } // serviço subindo
+    if (!ts.logado) {
+      passo('Abrindo o login do Tailscale no navegador…');
+      const r = await api('POST', '/api/rede/tailscale/login');
+      estado.tsLogin = r.url; ts = r.tailscale;
+      passo('Entre na sua conta na aba que abriu e autorize este PC. Fico esperando…');
+      for (let i = 0; i < 200 && !ts.logado && aberto(); i++) { await esperar(3000); ts = await status(); }
+      if (!ts.logado) return;
+    }
+    if (!$('#cel-ativo').checked) { // o repasse do Tailscale só é aceito com o acesso pelo celular ligado
+      passo('Ligando o acesso pelo celular…');
+      desenharCelular((await api('POST', '/api/rede', { ativo: true })).rede);
+    }
+    passo('Ligando o HTTPS…');
+    estado.tailscale = (await api('POST', '/api/rede/tailscale', { ligar: true })).tailscale;
+    estado.qrTailscale = true; gerarQr();
+    toast('HTTPS do Tailscale ligado');
+  } catch (x) { toast(x.message, 8000); }
+  finally { estado.tsPasso = null; estado.tsLogin = null; desenharTailscale(); }
 }
 function desenharCelular(rede) {
   desenharTailscale();
@@ -1000,7 +1041,7 @@ function desenharRecentes() {
   trocar(r, );
   if (!pastas.length) return;
   r.append(el('h3', { textContent: 'Projetos recentes' }),
-    el('div', { class: 'pastas-rec' }, pastas.map((p) => el('button', { textContent: nomePasta(p), title: p, onclick: () => { $('#nova-pasta').value = p; $('#entrada').focus(); } }))));
+    el('div', { class: 'pastas-rec' }, pastas.map((p) => el('button', { textContent: nomePasta(p), title: p, onclick: () => { definirPastaNova(p); $('#entrada').focus(); } }))));
 }
 
 // ---------------------------------------------------------------- navegação
@@ -1014,7 +1055,8 @@ function mostrar(id) {
 function irInicio() {
   estado.atual = null; estado.termAtual = null;
   mostrar('inicio'); desenharLista(); desenharRecentes();
-  if (!$('#nova-pasta').value) $('#nova-pasta').value = localStorage.getItem('ultimaPasta') || '';
+  if (!$('#nova-pasta').value) definirPastaNova(localStorage.getItem('ultimaPasta') || '');
+  else if (!$('#nova-projeto').childElementCount) definirPastaNova($('#nova-pasta').value);
   focarSemTeclado($('#entrada'));
   history.replaceState(null, '', '/');
 }
@@ -1814,7 +1856,7 @@ async function enviar() {
     let id = estado.atual;
     if (!id) {
       const pasta = $('#nova-pasta').value.trim();
-      if (!pasta) { toast('Escolha a pasta do projeto.'); $('#nova-pasta').focus(); return; }
+      if (!pasta) { toast('Escolha o projeto.'); $('#nova-projeto .proj-botao')?.click(); return; }
       const worktree = !$('#nova-wt-l').hidden && $('#nova-wt').checked;
       if (worktree) toast('Criando a worktree…');
       const { sessao } = await api('POST', '/api/sessoes', { pasta, ia: $('#nova-ia').value, modelo: $('#nova-ia').value === 'claude' ? $('#nova-modelo').value : '', modo: $('#nova-modo').value, worktree, effort: $('#nova-ia').value === 'claude' ? $('#nova-effort').value : '' });
@@ -1969,19 +2011,6 @@ function iniciar() {
   let tRolar;
   $('#linha').addEventListener('scroll', () => { clearTimeout(tRolar); tRolar = setTimeout(verPendente, 80); }, { passive: true });
 
-  // pastas: sugestões conforme digita
-  let tPasta;
-  $('#nova-pasta').addEventListener('input', (e) => {
-    clearTimeout(tPasta);
-    tPasta = setTimeout(async () => {
-      try {
-        const { pastas } = await api('GET', `/api/pastas?q=${encodeURIComponent(e.target.value)}`);
-        trocar($('#pastas'), ...pastas.map((p) => el('option', { value: p })));
-      } catch { /* offline */ }
-    }, 180);
-  });
-  $('#nova-pasta').addEventListener('focus', () => $('#nova-pasta').dispatchEvent(new Event('input')));
-
   // lateral em janela estreita
   document.querySelectorAll('.btn-lateral').forEach((b) => { b.onclick = abrirLateral; });
   $('#veu').onclick = fecharLateral;
@@ -2058,8 +2087,6 @@ function iniciar() {
   $('#gd-atualizar').onclick = () => atualizarDiff();
   $('#gd-enviar').onclick = enviarComentarios;
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#gaveta-diff').hidden && !e.defaultPrevented) fecharGaveta(); });
-  $('#nova-pasta').addEventListener('input', checarWorktree);
-  $('#nova-pasta').addEventListener('change', checarWorktree);
   $('#cel-ativo').onchange = alternarRede;
   $('#cel-novo').onclick = gerarQr;
   $('#cel-ip').onchange = gerarQr;
@@ -2343,7 +2370,7 @@ async function criarProjetoNovo() {
     $('#modal-projeto').hidden = true;
     for (const av of r.avisos || []) toast(av, 7000);
     toast(r.repo ? `Projeto ${r.nome} criado: ${r.repo}` : `Projeto ${r.nome} criado em ${r.pasta}`, 6000);
-    $('#nova-pasta').value = r.pasta;
+    definirPastaNova(r.pasta);
     localStorage.setItem('ultimaPasta', r.pasta);
     if (typeof carregarProjetos === 'function') carregarProjetos(true).catch(() => {});
     if (kickoff) {

@@ -103,7 +103,7 @@ Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). 
 
 ## Projeto novo
 
-- Em *Nova conversa*, **+ Projeto novo** (ou Ctrl+K → "Criar projeto novo"), como o antigo `project create`: cria `~/workfolder/<nome>` (ou o `workfolder` da config) com git e commit inicial, a memória do projeto nos dados do dev-area (modelos da skill `memoria`, com linha no índice; commita e manda os dados se forem um repo git) e o `CLAUDE.md` apontando para ela, e o repositório no GitHub com `gh repo create` (privado, público ou só local). Depois abre a conversa na pasta já fazendo o **kickoff**.
+- Em *Nova conversa*, **+ Projeto novo** (ou Ctrl+K → "Criar projeto novo"), como o antigo `project create`: cria `Documentos/Projetos/<nome>` (ou o `workfolder` da config / `WORKFOLDER`) com git e commit inicial, a memória do projeto nos dados do dev-area (modelos da skill `memoria`, com linha no índice; commita e manda os dados se forem um repo git) e o `CLAUDE.md` apontando para ela, e o repositório no GitHub com `gh repo create` (privado, público ou só local). Depois abre a conversa na pasta já fazendo o **kickoff**.
 
 ## Outras IAs (Codex e Gemini)
 
@@ -121,7 +121,7 @@ Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). 
 
 ## Celular de qualquer lugar (Tailscale)
 
-- No **📱 Celular**, a seção **🌐 De qualquer lugar** usa o [Tailscale](https://tailscale.com): rede privada só entre os seus aparelhos, nada exposto na internet. Instale no PC e no celular com a mesma conta, ligue o acesso pelo celular e clique **Ligar HTTPS pelo Tailscale** (`tailscale serve`): a tela ganha um endereço `https://<pc>.<sua-rede>.ts.net`, com HTTPS de verdade (o microfone funciona). Gere o QR "pelo Tailscale" e pareie como na rede local.
+- No **📱 Celular**, a seção **🌐 De qualquer lugar** usa o [Tailscale](https://tailscale.com): rede privada só entre os seus aparelhos, nada exposto na internet. Ligue o acesso pelo celular e clique **Ativar HTTPS do Tailscale**: se faltar, instala o Tailscale (winget no Windows, brew no Mac), abre o login no navegador e espera você entrar, e liga o `tailscale serve`. No celular, instale o app e entre com a mesma conta. a tela ganha um endereço `https://<pc>.<sua-rede>.ts.net`, com HTTPS de verdade (o microfone funciona). Gere o QR "pelo Tailscale" e pareie como na rede local.
 - Segurança: o repasse do `tailscale serve` chega de 127.0.0.1, mas a tela reconhece os cabeçalhos do proxy e trata como **aparelho remoto**: o token do dono não vale por ali, precisa da chave do pareamento, e ações só-do-computador (rede, atualizar, logins, desligar) continuam bloqueadas.
 - Não use ngrok/túnel público: a tela executa comandos no seu PC.
 
@@ -176,7 +176,7 @@ com barra por janela, horário em que volta (no seu fuso) e o último erro de li
 
 **▦ Quadro de tarefas** (lateral, ou Alt+Q): colunas *A fazer → Rodando → Revisão → Feito*, com arrastar e soltar.
 
-**Seletor de projeto** (topo do quadro, e nos modais de tarefa e de issues): lista os repos do GitHub via `gh repo list` (seus e das suas orgs) junto com os que já estão no computador. Escolher um repo que ainda não está clonado roda `gh repo clone` em `~/workfolder` (ou `WORKFOLDER`). O projeto escolhido filtra o quadro e já vale para **+ Tarefa** e **Importar issues** (que busca as issues sozinho). Dá para colar um caminho também.
+**Seletor de projeto** (em *Nova conversa*, no topo do quadro e nos modais de tarefa e de issues): lista os repos do GitHub via `gh repo list` (seus e das suas orgs) junto com os que já estão no computador. Escolher um repo que ainda não está clonado roda `gh repo clone` em `Documentos/Projetos` (a pasta Documentos real, mesmo movida para o OneDrive; ou o `workfolder` da config / `WORKFOLDER`). O projeto escolhido filtra o quadro e já vale para **+ Tarefa** e **Importar issues** (que busca as issues sozinho). Dá para colar um caminho também.
 
 - **+ Tarefa** (título, descrição, projeto, modelo) ou **⇣ Importar issues** abertas do GitHub do projeto.
 - **▶ Iniciar** abre uma conversa em worktree própria com o pedido da tarefa. O card vai sozinho para *Revisão* quando a
