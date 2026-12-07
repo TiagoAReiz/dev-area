@@ -2,7 +2,7 @@
 export function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
-function inline(s: string): string {
+export function inline(s: string): string {
   const codigos: string[] = [];
   s = s.replace(/`([^`\n]+)`/g, (_, c) => { codigos.push(c); return `\u0000${codigos.length - 1}\u0000`; });
   s = esc(s)
