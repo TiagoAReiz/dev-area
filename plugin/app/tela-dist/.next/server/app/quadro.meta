@@ -1,0 +1,33 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/quadro/layout,_N_T_/quadro/page,_N_T_/quadro"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/quadro/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 64,
+    "slots": {
+      "children": {
+        "hints": 96,
+        "slots": {
+          "children": {
+            "hints": 160,
+            "slots": null
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/5ba8fa41106495c8a8d94167db75be4d5bd6fddc6d4faf268ed53b7a82c1feeb/$/quadro",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/quadro/page"
+    },
+    "isFallback": false
+  }
+}

@@ -1,0 +1,367 @@
+{
+  "version": 3,
+  "pages404": true,
+  "appType": "app",
+  "caseSensitive": false,
+  "basePath": "",
+  "redirects": [
+    {
+      "source": "/:path+/",
+      "destination": "/:path+",
+      "internal": true,
+      "priority": true,
+      "statusCode": 308,
+      "regex": "^(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))/$"
+    }
+  ],
+  "headers": [],
+  "onMatchHeaders": [],
+  "rewrites": {
+    "beforeFiles": [],
+    "afterFiles": [],
+    "fallback": []
+  },
+  "dynamicRoutes": [
+    {
+      "page": "/api/contas/[ia]/extra",
+      "regex": "^/api/contas/([^/]+?)/extra(?:/)?$",
+      "routeKeys": {
+        "nxtPia": "nxtPia"
+      },
+      "namedRegex": "^/api/contas/(?<nxtPia>[^/]+?)/extra(?:/)?$"
+    },
+    {
+      "page": "/api/contas/[ia]/extra/[extra]",
+      "regex": "^/api/contas/([^/]+?)/extra/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPia": "nxtPia",
+        "nxtPextra": "nxtPextra"
+      },
+      "namedRegex": "^/api/contas/(?<nxtPia>[^/]+?)/extra/(?<nxtPextra>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/contas/[ia]/extra/[extra]/[acao]",
+      "regex": "^/api/contas/([^/]+?)/extra/([^/]+?)/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPia": "nxtPia",
+        "nxtPextra": "nxtPextra",
+        "nxtPacao": "nxtPacao"
+      },
+      "namedRegex": "^/api/contas/(?<nxtPia>[^/]+?)/extra/(?<nxtPextra>[^/]+?)/(?<nxtPacao>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/contas/[ia]/[acao]",
+      "regex": "^/api/contas/([^/]+?)/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPia": "nxtPia",
+        "nxtPacao": "nxtPacao"
+      },
+      "namedRegex": "^/api/contas/(?<nxtPia>[^/]+?)/(?<nxtPacao>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/rede/aparelhos/[id]",
+      "regex": "^/api/rede/aparelhos/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/api/rede/aparelhos/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/sessoes/[id]",
+      "regex": "^/api/sessoes/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/api/sessoes/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/sessoes/[id]/[acao]",
+      "regex": "^/api/sessoes/([^/]+?)/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid",
+        "nxtPacao": "nxtPacao"
+      },
+      "namedRegex": "^/api/sessoes/(?<nxtPid>[^/]+?)/(?<nxtPacao>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/sessoes/[id]/[acao]/[arg]",
+      "regex": "^/api/sessoes/([^/]+?)/([^/]+?)/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid",
+        "nxtPacao": "nxtPacao",
+        "nxtParg": "nxtParg"
+      },
+      "namedRegex": "^/api/sessoes/(?<nxtPid>[^/]+?)/(?<nxtPacao>[^/]+?)/(?<nxtParg>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/tarefas/[id]",
+      "regex": "^/api/tarefas/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/api/tarefas/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/tarefas/[id]/[acao]",
+      "regex": "^/api/tarefas/([^/]+?)/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid",
+        "nxtPacao": "nxtPacao"
+      },
+      "namedRegex": "^/api/tarefas/(?<nxtPid>[^/]+?)/(?<nxtPacao>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/vigias/[id]",
+      "regex": "^/api/vigias/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/api/vigias/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/vigias/[id]/[acao]",
+      "regex": "^/api/vigias/([^/]+?)/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid",
+        "nxtPacao": "nxtPacao"
+      },
+      "namedRegex": "^/api/vigias/(?<nxtPid>[^/]+?)/(?<nxtPacao>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/[...resto]",
+      "regex": "^/api/(.+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPresto": "nxtPresto"
+      },
+      "namedRegex": "^/api/(?<nxtPresto>.+?)(?:/)?$"
+    },
+    {
+      "page": "/conversa/[id]",
+      "regex": "^/conversa/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/conversa/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/terminal/[id]",
+      "regex": "^/terminal/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/terminal/(?<nxtPid>[^/]+?)(?:/)?$"
+    }
+  ],
+  "staticRoutes": [
+    {
+      "page": "/",
+      "regex": "^/(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/(?:/)?$"
+    },
+    {
+      "page": "/_global-error",
+      "regex": "^/_global\\-error(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/_global\\-error(?:/)?$"
+    },
+    {
+      "page": "/_not-found",
+      "regex": "^/_not\\-found(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/_not\\-found(?:/)?$"
+    },
+    {
+      "page": "/agentes",
+      "regex": "^/agentes(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/agentes(?:/)?$"
+    },
+    {
+      "page": "/api/atualizar",
+      "regex": "^/api/atualizar(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/atualizar(?:/)?$"
+    },
+    {
+      "page": "/api/busca",
+      "regex": "^/api/busca(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/busca(?:/)?$"
+    },
+    {
+      "page": "/api/config",
+      "regex": "^/api/config(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/config(?:/)?$"
+    },
+    {
+      "page": "/api/contas",
+      "regex": "^/api/contas(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/contas(?:/)?$"
+    },
+    {
+      "page": "/api/contas/gemini/usar-chave",
+      "regex": "^/api/contas/gemini/usar\\-chave(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/contas/gemini/usar\\-chave(?:/)?$"
+    },
+    {
+      "page": "/api/contexto",
+      "regex": "^/api/contexto(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/contexto(?:/)?$"
+    },
+    {
+      "page": "/api/desligar",
+      "regex": "^/api/desligar(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/desligar(?:/)?$"
+    },
+    {
+      "page": "/api/estado",
+      "regex": "^/api/estado(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/estado(?:/)?$"
+    },
+    {
+      "page": "/api/eventos",
+      "regex": "^/api/eventos(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/eventos(?:/)?$"
+    },
+    {
+      "page": "/api/issues",
+      "regex": "^/api/issues(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/issues(?:/)?$"
+    },
+    {
+      "page": "/api/limites",
+      "regex": "^/api/limites(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/limites(?:/)?$"
+    },
+    {
+      "page": "/api/pastas",
+      "regex": "^/api/pastas(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/pastas(?:/)?$"
+    },
+    {
+      "page": "/api/projetos",
+      "regex": "^/api/projetos(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/projetos(?:/)?$"
+    },
+    {
+      "page": "/api/projetos/clonar",
+      "regex": "^/api/projetos/clonar(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/projetos/clonar(?:/)?$"
+    },
+    {
+      "page": "/api/projetos/novo",
+      "regex": "^/api/projetos/novo(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/projetos/novo(?:/)?$"
+    },
+    {
+      "page": "/api/rede",
+      "regex": "^/api/rede(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/rede(?:/)?$"
+    },
+    {
+      "page": "/api/rede/parear",
+      "regex": "^/api/rede/parear(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/rede/parear(?:/)?$"
+    },
+    {
+      "page": "/api/rede/tailscale",
+      "regex": "^/api/rede/tailscale(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/rede/tailscale(?:/)?$"
+    },
+    {
+      "page": "/api/rede/tailscale/instalar",
+      "regex": "^/api/rede/tailscale/instalar(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/rede/tailscale/instalar(?:/)?$"
+    },
+    {
+      "page": "/api/rede/tailscale/login",
+      "regex": "^/api/rede/tailscale/login(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/rede/tailscale/login(?:/)?$"
+    },
+    {
+      "page": "/api/sessoes",
+      "regex": "^/api/sessoes(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/sessoes(?:/)?$"
+    },
+    {
+      "page": "/api/tarefas",
+      "regex": "^/api/tarefas(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/tarefas(?:/)?$"
+    },
+    {
+      "page": "/api/uso",
+      "regex": "^/api/uso(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/uso(?:/)?$"
+    },
+    {
+      "page": "/api/vigias",
+      "regex": "^/api/vigias(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/vigias(?:/)?$"
+    },
+    {
+      "page": "/api/voz",
+      "regex": "^/api/voz(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/voz(?:/)?$"
+    },
+    {
+      "page": "/api/voz/falar",
+      "regex": "^/api/voz/falar(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/voz/falar(?:/)?$"
+    },
+    {
+      "page": "/api/vscode",
+      "regex": "^/api/vscode(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/vscode(?:/)?$"
+    },
+    {
+      "page": "/quadro",
+      "regex": "^/quadro(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/quadro(?:/)?$"
+    }
+  ],
+  "dataRoutes": [],
+  "rsc": {
+    "header": "rsc",
+    "varyHeader": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+    "prefetchHeader": "next-router-prefetch",
+    "didPostponeHeader": "x-nextjs-postponed",
+    "contentTypeHeader": "text/x-component",
+    "suffix": ".rsc",
+    "prefetchSegmentHeader": "next-router-segment-prefetch",
+    "prefetchSegmentSuffix": ".segment.rsc",
+    "prefetchSegmentDirSuffix": ".segments",
+    "clientParamParsing": false,
+    "dynamicRSCPrerender": false
+  },
+  "rewriteHeaders": {
+    "pathHeader": "x-nextjs-rewritten-path",
+    "queryHeader": "x-nextjs-rewritten-query"
+  }
+}
