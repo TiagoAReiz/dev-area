@@ -126,7 +126,7 @@ const tsExec = (args) => new Promise((ok) => execFileTs(binTs(), args, { timeout
 
 export async function estadoTailscale(porta) {
   const st = await tsExec(['status', '--json']);
-  if (!st.ok && /not found|ENOENT|não é reconhecido/i.test(st.err)) return { instalado: false };
+  if (!st.ok && /not found|ENOENT|não é reconhecido/i.test(st.err)) return { instalado: false, instalando: instalacaoTs.rodando, erroInstalacao: instalacaoTs.erro };
   let j = {};
   try { j = JSON.parse(st.out); } catch { return { instalado: true, logado: false, erro: st.err.trim().slice(0, 200) }; }
   const logado = j.BackendState === 'Running';
@@ -149,4 +149,66 @@ export async function ligarServeTailscale(porta, ligar = true) {
   }
   if (!r.ok) throw new Error(`tailscale serve falhou: ${saida.trim().split('\n').slice(-2).join(' ')}`);
   return estadoTailscale(porta);
+}
+
+// ---- Ativar do zero pela tela: instala (winget/brew) em segundo plano e faz o login abrindo o link no navegador.
+import { spawn as spawnTs } from 'node:child_process';
+const instalacaoTs = { rodando: false, erro: null };
+export const statusInstalacaoTailscale = () => ({ ...instalacaoTs });
+
+// comando de instalação por plataforma (null: sem instalação automática)
+export function comandoInstalarTailscale(plataforma = process.platform) {
+  if (plataforma === 'win32') return ['winget', ['install', '--id', 'Tailscale.Tailscale', '-e', '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity']];
+  if (plataforma === 'darwin') return ['brew', ['install', '--cask', 'tailscale']];
+  return null;
+}
+
+// Começa a instalação e volta na hora (pode levar minutos; a tela acompanha pelo GET /api/rede).
+export function instalarTailscale({ plataforma = process.platform, exec = execFileTs } = {}) {
+  if (instalacaoTs.rodando) return statusInstalacaoTailscale();
+  const cmd = comandoInstalarTailscale(plataforma);
+  if (!cmd) throw new Error('Neste sistema instale pelo terminal: curl -fsSL https://tailscale.com/install.sh | sh (pede sudo). Depois clique de novo.');
+  Object.assign(instalacaoTs, { rodando: true, erro: null });
+  exec(cmd[0], cmd[1], { timeout: 15 * 60_000, windowsHide: true, maxBuffer: 8 << 20 }, (e, out, err) => {
+    const saida = `${out || ''}\n${err || ''}`;
+    instalacaoTs.rodando = false;
+    if (e && !/already installed|existing package|já instalad/i.test(saida)) {
+      instalacaoTs.erro = e.code === 'ENOENT'
+        ? `${cmd[0]} não encontrado: baixe o Tailscale em https://tailscale.com/download e clique de novo`
+        : `a instalação falhou: ${saida.trim().split('\n').filter(Boolean).slice(-2).join(' ') || e.message}`;
+      return;
+    }
+    // Windows: abre o app (ícone na bandeja) para o serviço ficar de pé
+    const ipn = path.join(process.env.ProgramFiles || 'C:\Program Files', 'Tailscale', 'tailscale-ipn.exe');
+    if (plataforma === 'win32' && fs.existsSync(ipn)) { try { spawnTs(ipn, [], { detached: true, stdio: 'ignore' }).unref(); } catch { /* */ } }
+  });
+  return statusInstalacaoTailscale();
+}
+
+export function abrirNoNavegador(url) {
+  if (!/^https:\/\/login\.tailscale\.com\//.test(url)) return;
+  if (process.platform === 'win32') spawnTs('rundll32', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  else spawnTs(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+}
+
+// `tailscale login` mostra um link e fica esperando até a pessoa entrar. Devolve o link assim que aparece
+// (o processo segue vivo e termina sozinho com o login); { url: null } se já estava logado.
+let loginTs = null;
+export function loginTailscale({ bin = binTs(), args = ['login'], espera = 20000 } = {}) {
+  if (loginTs?.url) return Promise.resolve({ url: loginTs.url });
+  return new Promise((ok, falha) => {
+    const p = spawnTs(bin, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    loginTs = { p, url: null };
+    let txt = ''; let feito = false;
+    const fim = (fn, v) => { if (!feito) { feito = true; clearTimeout(t); fn(v); } };
+    const ler = (b) => {
+      txt += b;
+      const m = txt.match(/https:\/\/login\.tailscale\.com\/\S+/);
+      if (m && loginTs) { loginTs.url = m[0]; fim(ok, { url: m[0] }); }
+    };
+    p.stdout.on('data', ler); p.stderr.on('data', ler);
+    p.on('error', (e) => { loginTs = null; fim(falha, new Error(`tailscale login falhou: ${e.message}`)); });
+    p.on('exit', (code) => { loginTs = null; fim(code === 0 ? ok : falha, code === 0 ? { url: null } : new Error(`tailscale login falhou: ${txt.trim().split('\n').slice(-1)[0] || `saiu com ${code}`}`)); });
+    const t = setTimeout(() => { try { p.kill(); } catch { /* */ } fim(falha, new Error('o Tailscale não mostrou o link de login a tempo; entre pelo ícone dele na bandeja')); }, espera);
+  });
 }

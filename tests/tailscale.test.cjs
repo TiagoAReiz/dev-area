@@ -58,3 +58,31 @@ test('repasse local com cabeçalhos de proxy é tratado como aparelho remoto', {
     srv.kill();
   }
 });
+
+test('instalar Tailscale: comando por plataforma e erros amigáveis', async () => {
+  const ts = await import('../plugin/app/rede.mjs');
+  assert.equal(ts.comandoInstalarTailscale('win32')[0], 'winget');
+  assert.ok(ts.comandoInstalarTailscale('win32')[1].includes('Tailscale.Tailscale'));
+  assert.deepEqual(ts.comandoInstalarTailscale('darwin'), ['brew', ['install', '--cask', 'tailscale']]);
+  assert.equal(ts.comandoInstalarTailscale('linux'), null);
+  assert.throws(() => ts.instalarTailscale({ plataforma: 'linux' }), /install\.sh/);
+  // roda em segundo plano: marca "instalando" e guarda o erro quando acaba
+  let fimExec;
+  assert.equal(ts.instalarTailscale({ plataforma: 'darwin', exec: (c, a, o, cb) => { fimExec = cb; } }).rodando, true);
+  assert.equal(ts.statusInstalacaoTailscale().rodando, true);
+  fimExec(Object.assign(new Error('x'), { code: 'ENOENT' }), '', '');
+  assert.deepEqual([ts.statusInstalacaoTailscale().rodando, /tailscale\.com\/download/.test(ts.statusInstalacaoTailscale().erro)], [false, true]);
+  // já instalado não é erro
+  ts.instalarTailscale({ plataforma: 'darwin', exec: (c, a, o, cb) => cb(new Error('x'), 'Warning: Cask tailscale is already installed', '') });
+  assert.equal(ts.statusInstalacaoTailscale().erro, null);
+});
+
+test('login do Tailscale devolve o link assim que ele aparece', async () => {
+  const { loginTailscale } = await import('../plugin/app/rede.mjs');
+  const bin = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tsbin-')), 'falso.cjs');
+  const msg = '\nTo authenticate, visit:\n\n\thttps://login.tailscale.com/a/abc123\n';
+  fs.writeFileSync(bin, `console.error(${JSON.stringify(msg)}); setTimeout(() => {}, 300);`);
+  // spawn direto do node com o script (o bin falso precisa ser executável em qualquer SO)
+  const r = await loginTailscale({ bin: process.execPath, args: [bin], espera: 5000 });
+  assert.equal(r.url, 'https://login.tailscale.com/a/abc123');
+});
