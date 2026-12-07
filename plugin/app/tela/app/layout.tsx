@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import './globals.css';
 import '../styles/tema-neon.css';
 import { Providers } from '../components/Providers';
+import { Modais } from '../components/Modais';
 import { Lateral } from '../components/Lateral';
 
 export const metadata = { title: 'dev-area' };
@@ -21,6 +22,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             <Lateral />
             <main id="principal">{children}</main>
           </div>
+          <Modais />
         </Providers>
       </body>
     </html>

@@ -9,6 +9,8 @@ import { useAcoes, useEstado } from '../lib/estado';
 import { emQuanto, horaLocal, nivelCtx, nomePasta, paraMs, quando, quandoFuturo, tokens } from '../lib/formatacao';
 import { STATUS } from '../lib/tipos';
 import { Paleta } from './Paleta';
+import { AlternarTema } from './AlternarTema';
+import { AvisoAtualizacao } from './AvisoAtualizacao';
 
 const ICONE_VIGIA: Record<string, string> = { ativo: '◎', pausado: '‖', erro: '▲', disparou: '●', expirou: '⌛' };
 const SEV_IC: Record<string, string> = { aviso: '▲', critico: '!' };
@@ -150,7 +152,7 @@ function Uso() {
 
 export function Lateral() {
   const e = useEstado();
-  const { abrirModal, mudarTema } = useAcoes();
+  const { abrirModal } = useAcoes();
   const pathname = usePathname();
   const router = useRouter();
   const [filtro, setFiltro] = useState('');
@@ -213,8 +215,7 @@ export function Lateral() {
         <div className="marca">
           <span className="logo" aria-hidden="true">›<i /></span><b>dev-area</b>
           <Link href="/" className="primario pequeno" role="button" title="Nova conversa" style={{ textDecoration: 'none' }}>+ Nova</Link>
-          <button className="fantasma pequeno" title="Trocar tema (neon / clássico)" aria-label="Trocar tema"
-            onClick={() => mudarTema(e.ui.tema === 'neon' ? 'classico' : 'neon')}>◐</button>
+          <AlternarTema />
           <button className="fantasma pequeno" title="Buscar e fazer qualquer coisa (Ctrl+K)" aria-label="Buscar e fazer qualquer coisa"
             onClick={() => abrirModal('paleta')}><kbd>Ctrl K</kbd></button>
         </div>
@@ -271,6 +272,7 @@ export function Lateral() {
         </nav>
 
         <Uso />
+        <AvisoAtualizacao />
         <div className="rodape-lateral">
           <span className={`conexao ${e.conectado ? 'on' : e.carregado ? 'off' : ''}`} role="status" aria-live="polite">
             <i /><span>{e.conectado ? 'ao vivo' : e.carregado ? 'sem conexão' : 'conectando…'}</span>
