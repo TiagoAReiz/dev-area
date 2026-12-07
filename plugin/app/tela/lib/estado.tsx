@@ -34,6 +34,7 @@ const inicial: Estado = {
 const CtxEstado = createContext<Estado>(inicial);
 const CtxAcoes = createContext<Acoes | null>(null);
 
+const conversaAtual = () => (typeof window === 'undefined' ? undefined : window.location.pathname.match(/^\/conversa\/([^/]+)/)?.[1]);
 const podeNotificar = () => typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted';
 
 export function ProvedorEstado({ children }: { children: ReactNode }) {
@@ -111,7 +112,7 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
         const meta = ev.meta;
         const anterior = antes.sessoes[meta.id];
         mudar((e) => ({ ...e, sessoes: { ...e.sessoes, [meta.id]: meta } }));
-        if (anterior && anterior.status !== meta.status && ['esperando', 'pronta', 'erro', 'limite'].includes(meta.status) && podeNotificar() && document.hidden) {
+        if (anterior && anterior.status !== meta.status && ['esperando', 'pronta', 'erro', 'limite'].includes(meta.status) && podeNotificar() && (document.hidden || meta.id !== conversaAtual())) {
           const n = new Notification(meta.titulo || 'dev-area', {
             body: meta.status === 'esperando' ? 'Precisa de você (permissão ou pergunta)' : meta.status === 'erro' ? 'Parou com erro'
               : meta.status === 'limite' ? `Limite da assinatura: continua sozinha às ${horaCurta(meta.retomarEm)}`
@@ -135,7 +136,7 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
         mudar((e) => ({ ...e, vigias: ev.acao === 'cancelado' ? e.vigias.filter((x) => x.id !== v.id) : e.vigias.some((x) => x.id === v.id) ? e.vigias.map((x) => (x.id === v.id ? v : x)) : [...e.vigias, v] }));
         if (ev.acao === 'disparou') {
           toast(`🔔 ${v.titulo}`, 5000);
-          if (podeNotificar() && document.hidden) {
+          if (podeNotificar() && (document.hidden || v.conversa !== conversaAtual())) {
             const n = new Notification(`🔔 ${v.titulo}`, { body: (ev.resumo || '').split('\n')[0], tag: `vigia-${v.id}` });
             n.onclick = () => { window.focus(); if (v.conversa) window.location.assign(`/conversa/${v.conversa}`); n.close(); };
           }
