@@ -1,0 +1,52 @@
+name: tela
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'plugin/app/tela/**'
+      - 'plugin/app/package.json'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tela-dist
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # sem loop: o commit do próprio bot ('build: tela-dist') não dispara o build de novo
+    if: "github.actor != 'github-actions[bot]' && !startsWith(github.event.head_commit.message, 'build: tela-dist')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: plugin/app/package-lock.json
+
+      - name: Instalar dependências
+        working-directory: plugin/app
+        run: npm ci
+
+      - name: Build da tela
+        working-directory: plugin/app
+        run: npm run build:tela
+
+      - name: Testes
+        run: node --test tests/*.test.cjs
+
+      - name: Commitar tela-dist
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f plugin/app/tela-dist
+          if git diff --cached --quiet; then
+            echo "tela-dist sem mudanças"
+            exit 0
+          fi
+          git commit -m "build: tela-dist"
+          git push origin HEAD:main
