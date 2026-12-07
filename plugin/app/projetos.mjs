@@ -101,7 +101,8 @@ export function pastaDocumentos({ plataforma = process.platform, home = os.homed
     const m = ler('reg', ['query', 'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders', '/v', 'Personal']).match(/Personal\s+REG_(?:EXPAND_)?SZ\s+(.+)/i);
     if (m) d = m[1].trim().replace(/%([^%]+)%/g, (x, v) => env[v] ?? env[Object.keys(env).find((k) => k.toLowerCase() === v.toLowerCase())] ?? x);
   } else if (plataforma === 'linux') d = ler('xdg-user-dir', ['DOCUMENTS']);
-  return d && !d.includes('%') && path.isAbsolute(d) && d !== home ? d : path.join(home, 'Documents');
+  const absoluto = plataforma === 'win32' ? path.win32.isAbsolute(d) : path.posix.isAbsolute(d);
+  return d && !d.includes('%') && absoluto && d !== home ? d : path.join(home, 'Documents');
 }
 // onde clonar e criar projetos: WORKFOLDER, senão Documentos/Projetos
 export const workfolderPadrao = () => process.env.WORKFOLDER || path.join(cacheDocs ??= pastaDocumentos(), 'Projetos');

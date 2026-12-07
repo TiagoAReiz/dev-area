@@ -32,7 +32,9 @@ test('sessão de outra IA: valida a IA e expõe no estado', async () => {
   assert.equal((await g.criar({ pasta: proj })).publica().ia, 'claude');
 });
 
-test('troca de IA na conversa: passa o resumo para a IA nova', async () => {
+test('troca de IA na conversa: passa o resumo para a IA nova', async (t) => {
+  const { estadoContas } = await import('../plugin/app/ias.mjs');
+  if (!(await estadoContas()).codex?.instalado) return t.skip('Codex não instalado nesta máquina (a troca exige o CLI)');
   const os = require('node:os');
   const { Sessoes, resumoParaPassagem } = await import('../plugin/app/sessoes.mjs');
   assert.equal(resumoParaPassagem([{ k: 'user', texto: 'oi' }, { k: 'texto', texto: 'olá' }, { k: 'delta', texto: 'x' }]), 'Usuário: oi\nResposta: olá');
