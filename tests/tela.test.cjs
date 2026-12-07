@@ -181,4 +181,20 @@ test('limite da assinatura: espera o reset, sobrevive a reinício e cancela', { 
   const falta = s2.meta.retomarEm - Date.now();
   assert.ok(falta > 14 * 60 * 1000 && falta <= 15 * 60 * 1000);
   s2.cancelarRetomada();
+  // o mesmo limite volta como exceção do SDK depois do 'result': continua esperando (não vira 'erro')
+  s2.limiteInfo = { status: 'rejected', resetsAt: reset };
+  s2.aguardarLimite();
+  const agendado = s2.meta.retomarEm;
+  s2.aoErroDoSdk(new Error("Claude Code returned an error result: You've hit your 5-hour limit · resets 4:30pm"));
+  assert.equal(s2.meta.status, 'limite');
+  assert.equal(s2.meta.retomarEm, agendado);
+  s2.cancelarRetomada();
+  // limite que só aparece como exceção: entra em espera em vez de erro
+  s2.limiteInfo = null;
+  s2.aoErroDoSdk(new Error("You've hit your weekly limit"));
+  assert.equal(s2.meta.status, 'limite');
+  s2.cancelarRetomada();
+  // erro comum continua sendo erro
+  s2.aoErroDoSdk(new Error('processo morreu'));
+  assert.equal(s2.meta.status, 'erro');
 });

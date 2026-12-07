@@ -12,6 +12,7 @@ import { classificarErro } from './limites.mjs';
 
 const MARGEM_LIMITE_MS = 90 * 1000;     // espera um pouco além do reset antes de retomar
 const SEM_HORARIO_MS = 15 * 60 * 1000;  // sem horário de reset conhecido: tenta de novo a cada 15 min
+const RE_LIMITE = /hit your .*limit|usage limit reached|limite da assinatura/i; // mensagem do Claude Code quando a assinatura bate o limite
 const OCIOSA_MS = 30 * 60 * 1000; // fecha o processo do Claude depois de 30 min parado (retoma sozinho)
 
 export class Sessoes {
@@ -297,10 +298,7 @@ class Sessao {
     if (m.claudeSid) opcoes.resume = m.claudeSid;
     this.sondando = !this.janelaAutocompact();
     this.q = query({ prompt: this.entrada(), options: opcoes });
-    this.terminou = this.consumir(this.q).catch((e) => {
-      this.registrar({ k: 'aviso', nivel: 'erro', texto: `O Claude parou com erro: ${e.message}` });
-      this.mudar({ status: 'erro' });
-    }).finally(() => {
+    this.terminou = this.consumir(this.q).catch((e) => this.aoErroDoSdk(e)).finally(() => {
       this.q = null;
       for (const p of this.pendentes.values()) p.resolver({ behavior: 'deny', message: 'sessão encerrada' });
       this.pendentes.clear();
@@ -623,6 +621,15 @@ class Sessao {
       this.registrar({ k: 'resposta', id, decisao });
     }
     this.mudar({ status: this.pendentes.size ? 'esperando' : 'trabalhando' });
+  }
+
+  // Erro que sobe do SDK. O limite da assinatura chega duas vezes: no 'result' (que já chamou aguardarLimite) e
+  // depois como exceção; essa segunda não pode virar 'erro', senão a retomada automática desiste.
+  aoErroDoSdk(e) {
+    if (this.meta.status === 'limite') return;
+    if (RE_LIMITE.test(String(e?.message || ''))) return this.aguardarLimite();
+    this.registrar({ k: 'aviso', nivel: 'erro', texto: `O Claude parou com erro: ${e?.message}` });
+    this.mudar({ status: 'erro' });
   }
 
   // ---- limite da assinatura: trava e volta sozinha quando o limite reseta ------
