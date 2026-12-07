@@ -436,7 +436,7 @@ ${v.entao && !r.semAcao
     ipsDaRede, estadoTailscale, ligarServeTailscale, instalarTailscale, loginTailscale, abrirNoNavegador,
     estadoContas, abrirLogin, instalarIa, IAS, abrirNoVscode, usarChaveNoGemini, statusLogin, comando,
     criarProjeto, problemaNoNome, workfolderPadrao, sugerirComando, raizDoRepo, NOTA_VOZ,
-    Erro400, ErroAtualizacao,
+    Erro400, ErroAtualizacao, ErroProjeto, ErroConta,
   };
   globalThis.__devarea = n;
   return n;
