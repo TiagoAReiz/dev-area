@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, type ReactNode } from 'react';
 import { Compositor } from '../../../components/compositor/Compositor';
 import { api } from '../../../lib/api';
 import { useAcoes, useEstado } from '../../../lib/estado';
+import { Cabecalho } from './Cabecalho';
 import { LinhaDoTempo } from './LinhaDoTempo';
 import { IrPendente } from './Pendentes';
 
@@ -68,6 +69,7 @@ export function Conversa() {
 
   return (
     <section id="conversa" className="visao">
+      <Cabecalho sessaoId={id} />
       <LinhaDoTempo sid={id} eventos={eventos || []} pendentes={pendentes} delta={estado.delta[id] || ''} sessao={sessao} />
       <div className="pe-conversa">
         <IrPendente dep={`${eventos?.length}:${pendentes.join(',')}`} />
