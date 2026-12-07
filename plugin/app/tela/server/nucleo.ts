@@ -47,7 +47,13 @@ export type Nucleo = {
   ehLocalReq(req: any): boolean;
   autorizado(req: any): boolean;
   nomeDoAparelho(userAgent: string | undefined): string;
+  estadoTailscale(porta: number): Promise<any>;
+  ligarServeTailscale(porta: number, ligar: boolean): Promise<any>;
+  instalarTailscale(): void;
+  loginTailscale(): Promise<{ url?: string }>;
+  abrirNoNavegador(url: string): void;
   Erro400: new (mensagem: string) => Error;
+  ErroAtualizacao: new (...args: any[]) => Error & { status: number; ocupadas?: any };
 };
 
 export function nucleo(): Nucleo {
