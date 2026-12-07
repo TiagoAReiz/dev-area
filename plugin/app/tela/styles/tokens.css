@@ -1,0 +1,30 @@
+/* Tokens do tema clássico (claro/escuro automático): cores, espaçamentos, raios e fontes. Portado de web/estilo.css. */
+:root {
+  --bg: #f5f6f8; --painel: #ffffff; --elev: #ffffff; --lateral: #eceef2; --afundado: #f0f2f5;
+  --txt: #15171c; --sub: #586070; --fraco: #5f6777; --linha: #dde1e8; --linha-forte: #c6ccd6;
+  --iris: #5b5bd6; --iris-txt: #ffffff; --iris-suave: #ecebfd; --iris-tinta: #4646b8;
+  --ciano: #0b7490; --verde: #1a7f4b; --ambar: #a35a00; --ambar-vivo: #f59e0b; --ambar-suave: #fff4e0; --erro: #c0283d; --erro-suave: #fdecee;
+  --neutro: #7c8596;
+  --codigo: #f0f2f6; --user: #ecebfd;
+  --c1: #5b5bd6; --c2: #0e9fb8; --c3: #d6409f; --c4: #65a30d; --c5: #ea7a2c; --c6: #8e7cc3; --c7: #3d8bd9; --c8: #9aa3b2;
+  --sombra: 0 1px 2px rgba(16,20,30,.06), 0 6px 22px rgba(16,20,30,.07);
+  --sombra-alta: 0 2px 6px rgba(16,20,30,.08), 0 18px 48px rgba(16,20,30,.16);
+  --raio: 10px; --raio-pequeno: 8px; --raio-grande: 14px;
+  --esp-1: 4px; --esp-2: 8px; --esp-3: 12px; --esp-4: 16px; --esp-5: 24px;
+  --fonte: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "Cascadia Mono", "JetBrains Mono", Consolas, "SF Mono", Menlo, monospace;
+  --t: .14s;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1115; --painel: #161920; --elev: #1c2029; --lateral: #0b0d11; --afundado: #12141a;
+    --txt: #e7e9ef; --sub: #9aa3b2; --fraco: #858ea0; --linha: #252a34; --linha-forte: #353b48;
+    --iris: #8b8dff; --iris-txt: #0d0e1a; --iris-suave: #23244a; --iris-tinta: #b3b4ff;
+    --ciano: #4fd1e5; --verde: #4ade80; --ambar: #f5b84b; --ambar-vivo: #f5b84b; --ambar-suave: #33270f; --erro: #ff7a8a; --erro-suave: #3a1820;
+    --neutro: #7d8698;
+    --codigo: #1b1f28; --user: #20223d;
+    --c1: #8b8dff; --c2: #4fd1e5; --c3: #f472b6; --c4: #a3e635; --c5: #fb923c; --c6: #c4b5fd; --c7: #60a5fa; --c8: #6b7383;
+    --sombra: 0 1px 2px rgba(0,0,0,.35), 0 8px 24px rgba(0,0,0,.3);
+    --sombra-alta: 0 2px 8px rgba(0,0,0,.4), 0 22px 60px rgba(0,0,0,.55);
+  }
+}
