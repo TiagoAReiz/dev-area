@@ -1,11 +1,14 @@
 name: tela
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - 'plugin/app/tela/**'
-      - 'plugin/app/package.json'
+      - 'plugin/app/**'
+      - '!plugin/app/tela-dist/**'
+      - 'tests/**'
+      - '.github/workflows/tela.yml'
 
 permissions:
   contents: write
