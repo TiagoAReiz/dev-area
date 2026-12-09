@@ -135,6 +135,16 @@ public static class PcNativo {
     Enviar(i);
   }
 
+  // Digita caractere a caractere com uma pausa curta: em rajada, apps como o Bloco de Notas do Windows 11 perdem teclas.
+  public static void Texto(string t) {
+    foreach (char c in t) {
+      if (c == '\r') continue;
+      if (c == '\n') { Tecla(0x0D, false, false); Tecla(0x0D, true, false); }
+      else { Unicode((ushort)c, false); Unicode((ushort)c, true); }
+      System.Threading.Thread.Sleep(12);
+    }
+  }
+
   public static void Mouse(uint flags, uint dados) {
     INPUT i = new INPUT(); i.type = 0;
     i.u.mi.dwFlags = flags; i.u.mi.mouseData = dados;
@@ -398,13 +408,7 @@ function Cmd-Digitar($req) {
     $el.SetFocus()
     Start-Sleep -Milliseconds 80
   }
-  foreach ($c in $texto.ToCharArray()) {
-    if ($c -eq "`n") {
-      [PcNativo]::Tecla(0x0D, $false, $false); [PcNativo]::Tecla(0x0D, $true, $false)
-    } elseif ($c -ne "`r") {
-      [PcNativo]::Unicode([uint16]$c, $false); [PcNativo]::Unicode([uint16]$c, $true)
-    }
-  }
+  [PcNativo]::Texto($texto)
   return @{}
 }
 
