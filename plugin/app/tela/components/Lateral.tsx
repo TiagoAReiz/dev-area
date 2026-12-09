@@ -66,6 +66,7 @@ function ItemSessao({ s, atual }: { s: any; atual: boolean }) {
       <span className="s">
         <span className="txt">{`${nomePasta(s.pasta)} · ${statusTxt}`}</span>
         {ag ? <span className="ag-tag">{`${ag} agente${ag > 1 ? 's' : ''} rodando`}</span> : null}
+        {s.pc?.ativo ? <span className="pc-tag">🖱 PC</span> : null}
         {nv ? <span className={`ctx-tag ${nv}`} title="Contexto da conversa">{`ctx ${Math.round(pct)}%`}</span> : null}
       </span>
       {pct != null ? <span className={`ctx-fio ${nv}`} aria-hidden="true"><i style={{ width: `${Math.min(100, pct)}%` }} /></span> : null}

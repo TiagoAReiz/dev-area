@@ -78,6 +78,7 @@ details[open] > summary.grupo-titulo::after { transform: rotate(90deg); }
 .item.precisa { background: var(--ambar-suave); border-color: color-mix(in srgb, var(--ambar-vivo) 40%, transparent); }
 .item.precisa .s { color: var(--ambar); font-weight: 560; }
 .item .ag-tag { flex: none; color: var(--ciano); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
+.item .pc-tag, #cab-status .pc-tag { flex: none; color: var(--ambar-vivo); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
 .item .ag-tag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--ciano) 25%, transparent); border-top-color: var(--ciano); animation: gira .9s linear infinite; }
 /* mini-medidor de contexto por conversa: filete na base do item */
 .ctx-fio { position: absolute; left: 31px; right: 10px; bottom: 3px; height: 2px; border-radius: 2px; background: color-mix(in srgb, var(--linha) 70%, transparent); overflow: hidden; }

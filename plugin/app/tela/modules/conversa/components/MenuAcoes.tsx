@@ -83,6 +83,13 @@ export function MenuAcoes({ sessao: s, renomear, autoMerge, removerWorktree }: P
                 {MODOS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
               </select>
             </label>
+            {s.pc ? (
+              <label style={{ ...rotulo, display: 'flex', alignItems: 'center', gap: 6 }} title="Deixa o Claude operar apps do desktop do Windows nesta conversa">
+                <input type="checkbox" checked={!!s.pc.ligado}
+                  onChange={(e) => { const marcado = e.target.checked; patch({ pc: marcado }, marcado ? 'Controle do PC ligado' : 'Controle do PC desligado'); }} />
+                🖱 Controle do PC
+              </label>
+            ) : null}
             <button type="button" role="menuitem" onClick={executar(() => navigator.clipboard.writeText(s.pasta).then(() => toast('Caminho copiado')))}>Copiar caminho da pasta</button>
             <button type="button" role="menuitem" title="Abre a pasta desta conversa (ou a worktree) no VS Code"
               onClick={executar(async () => { await api('POST', '/api/vscode', { sessao: s.id }); toast('Abrindo no VS Code…'); })}>↗ Abrir no VS Code</button>
