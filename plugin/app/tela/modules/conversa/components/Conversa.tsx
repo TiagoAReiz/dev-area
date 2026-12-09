@@ -75,7 +75,7 @@ export function Conversa() {
         <IrPendente dep={`${eventos?.length}:${pendentes.join(',')}`} />
         <Plano ev={plano} />
         {ativa ? (
-          <div className="botoes" style={{ justifyContent: 'center', padding: '0 12px 6px' }}>
+          <div className="barra-parar">
             <button id="btn-parar" type="button" className="perigo pequeno" title="Parar (Esc)" onClick={parar}>■ Parar <kbd>Esc</kbd></button>
           </div>
         ) : null}

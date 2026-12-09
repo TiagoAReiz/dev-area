@@ -215,14 +215,14 @@ export function Lateral() {
       <aside id="lateral" aria-label="Conversas">
         <div className="marca">
           <span className="logo" aria-hidden="true">›<i /></span><b>dev-area</b>
-          <Link href="/" className="primario pequeno" role="button" title="Nova conversa" style={{ textDecoration: 'none' }}>+ Nova</Link>
           <AlternarTema />
-          <button className="fantasma pequeno" title="Buscar e fazer qualquer coisa (Ctrl+K)" aria-label="Buscar e fazer qualquer coisa"
-            onClick={() => abrirModal('paleta')}><kbd>Ctrl K</kbd></button>
+          <Link href="/" className="primario pequeno btn-nova" role="button" title="Nova conversa">+ Nova</Link>
         </div>
         <div className="busca">
           <input ref={campoFiltro} id="filtro" type="search" placeholder="Buscar conversas…" autoComplete="off" aria-label="Buscar conversas"
             value={filtro} onChange={(ev) => setFiltro(ev.target.value)} />
+          <button type="button" className="atalho-paleta" title="Buscar e fazer qualquer coisa (Ctrl+K)" aria-label="Buscar e fazer qualquer coisa"
+            onClick={() => abrirModal('paleta')}><kbd>Ctrl K</kbd></button>
         </div>
         <Link href="/quadro" className={`nav-quadro${pathname === '/quadro' ? ' ativo' : ''}`} title="Quadro de tarefas (Alt+Q)">
           <span aria-hidden="true">▦</span> Quadro de tarefas <span>{nQuadro ? String(nQuadro) : ''}</span>

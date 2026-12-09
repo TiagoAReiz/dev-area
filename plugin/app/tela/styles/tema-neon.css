@@ -104,7 +104,7 @@ html[data-tema="neon"] .md h1, html[data-tema="neon"] .md h2, html[data-tema="ne
   text-shadow: 0 0 12px rgba(255, 138, 61, .35); background: none; filter: none; animation: none; font-size: 18px;
 }
 html[data-tema="neon"] .md strong { color: #fff; text-shadow: 0 0 8px rgba(255, 46, 136, .45); }
-html[data-tema="neon"] .md a, html[data-tema="neon"] a { color: var(--neon-ciano); }
+html[data-tema="neon"] .md a, html[data-tema="neon"] .lim-fonte a { color: var(--neon-ciano); }
 
 html[data-tema="neon"] button { backdrop-filter: blur(6px); }
 html[data-tema="neon"] button:hover { border-color: rgba(255, 46, 136, .55); box-shadow: 0 0 14px rgba(255, 46, 136, .25); }
@@ -244,7 +244,8 @@ html[data-tema="neon"] ::-webkit-scrollbar-track { background: transparent; }
 }
 
 /* topo da lateral: no neon o título e o "+ Nova" (itálico, maiúsculo) não cabiam e o botão era cortado */
-html[data-tema="neon"] .marca { gap: 6px; padding-inline: 12px; }
-html[data-tema="neon"] .marca b { font-size: 16px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-html[data-tema="neon"] .marca button { flex: none; white-space: nowrap; }
-html[data-tema="neon"] .marca .primario.pequeno { padding-inline: 9px; letter-spacing: .02em; }
+html[data-tema="neon"] .marca { gap: 8px; padding-inline: 14px; }
+html[data-tema="neon"] .marca b { font-size: 17px; padding-right: 2px; }
+html[data-tema="neon"] .marca .primario.pequeno { padding: 5px 12px; letter-spacing: .04em; }
+html[data-tema="neon"] .atalho-paleta { backdrop-filter: none; }
+html[data-tema="neon"] .atalho-paleta:hover { box-shadow: none; }
