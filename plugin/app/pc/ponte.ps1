@@ -401,8 +401,8 @@ function Cmd-Digitar($req) {
 
 function Cmd-Tecla($req) {
   if (-not $req.combo) { throw 'faltou o combo' }
-  $partes = ([string]$req.combo).ToLower().Split('+') | ForEach-Object { $_.Trim() }
-  if ($partes.Count -lt 1 -or ($partes | Where-Object { $_ -eq '' })) { throw "combo inválido: $($req.combo)" }
+  $partes = @(([string]$req.combo).ToLower().Split('+') | ForEach-Object { $_.Trim() })
+  if ($partes.Count -lt 1 -or @($partes | Where-Object { $_ -eq '' }).Count -gt 0) { throw "combo inválido: $($req.combo)" }
   $mods = @()
   for ($i = 0; $i -lt $partes.Count - 1; $i++) {
     if (-not $modificadores.ContainsKey($partes[$i])) { throw "modificador desconhecido: $($partes[$i])" }

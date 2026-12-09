@@ -104,6 +104,10 @@ test('ponte do PC: protocolo, leitura e print', { skip: process.platform !== 'wi
     const tc = await ponte.pedir('tecla', { combo: 'ctrl+naoexiste' });
     assert.equal(tc.ok, false);
 
+    const tc2 = await ponte.pedir('tecla', { combo: 'naoexiste' });
+    assert.equal(tc2.ok, false);
+    assert.match(tc2.erro, /tecla desconhecida: naoexiste/);
+
     const ping2 = await ponte.pedir('ping');
     assert.equal(ping2.r, 'pong');
   } finally {
