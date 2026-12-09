@@ -152,6 +152,10 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
       case 'contas':
         api('GET', '/api/estado').then((j) => mudar((e) => ({ ...e, contas: j.contas || {} }))).catch(() => {});
         return;
+      case 'taylor':
+        if (ev.acao === 'despertar' && ev.sessao) window.location.assign(`/conversa/${ev.sessao}?taylor=1`);
+        else window.dispatchEvent(new CustomEvent('devarea:taylor', { detail: ev }));
+        return;
       case 'projeto-novo': mudar((e) => ({ ...e, progressoProjeto: ev.texto })); return;
       case 'preview': mudar((e) => ({ ...e, previews: { ...e.previews, [sid]: { ...(e.previews[sid] || {}), preview: ev.preview } } })); return;
       default: break;

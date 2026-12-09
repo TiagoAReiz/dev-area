@@ -2,6 +2,7 @@
 // Modo conversa = escuta → manda sozinho depois de uma pausa → fala a resposta enquanto ela chega → volta a escutar.
 // Fala por cima interrompe (barge-in). Voz: Piper local (neural, se instalado) ou as vozes do sistema.
 const PAUSA_ENVIO_MS = 1700;
+const PAUSA_FINAL_MS = 800; // com resultado final do reconhecimento a frase já fechou: manda mais cedo
 const CORTE_TELA = /^\s*---\s*$/m; // o que vem depois de uma linha "---" fica só na tela
 
 const normalizar = (s: unknown): string => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9\s]/g, ' ');
@@ -36,13 +37,14 @@ type ItemFila = { texto: string; audio?: Promise<Blob | null> };
 type EstadoVoz = {
   ouvindo: boolean; querOuvir: boolean; falando: boolean; fila: ItemFila[]; geracao: number; tocando: boolean;
   conversa: boolean; ler: boolean; interromper: boolean;
-  recentes: string[]; fimFala: number;
+  recentes: string[]; fimFala: number; forcarEnvio: boolean;
   rec: any; base: string; final: string; timer: any; voz: SpeechSynthesisVoice | null; turnoAcabou: boolean;
   falado: number; piper: boolean; audio: HTMLAudioElement | null;
 };
 export type ControleVoz = {
   aoEvento(ev: any): void; aoDelta(texto: string): void; calar(): void; pararDeOuvir(descartar?: boolean): void;
   ouvir(op?: { manterFala?: boolean }): void; estado: EstadoVoz; emConversa(): boolean;
+  taylor(acao: 'despertar' | 'nome' | 'parar'): void; // eventos da Taylor (ouvinte do PC) e ?taylor=1
   destruir(): void; // tira o que a voz ligou no documento (a versão sem React vivia a página inteira)
 };
 export type OpcoesVoz = {
@@ -50,20 +52,21 @@ export type OpcoesVoz = {
   enviar: () => void;
   toast: (texto: string, ms?: number) => void;
   api: (metodo: string, url: string) => Promise<any>;
+  sessaoId?: () => string | undefined;
   botaoMic: HTMLButtonElement; botaoConversa: HTMLButtonElement; botaoLer: HTMLButtonElement;
 };
 
 const lerLS = (k: string): string | null => { try { return localStorage.getItem(k); } catch { return null; } };
 const gravarLS = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* sem storage */ } };
 
-export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa, botaoLer }: OpcoesVoz): ControleVoz {
+export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, botaoConversa, botaoLer }: OpcoesVoz): ControleVoz {
   const SR: any = (globalThis as any).SpeechRecognition || (globalThis as any).webkitSpeechRecognition;
   const st: EstadoVoz = {
     ouvindo: false, querOuvir: false, falando: false, fila: [], geracao: 0, tocando: false,
     conversa: lerLS('vozConversa') === '1',
     ler: lerLS('vozLer') === '1',
     interromper: lerLS('vozInterromper') === '1', // só com fone: na caixa de som o microfone pega a própria voz
-    recentes: [], fimFala: 0,
+    recentes: [], fimFala: 0, forcarEnvio: false,
     rec: null, base: '', final: '', timer: null, voz: null, turnoAcabou: true,
     falado: 0, piper: false, audio: null,
   };
@@ -90,15 +93,17 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
       }
       // enquanto ela fala: ignora o eco da própria voz; fala de verdade por cima interrompe
       const ouvido = (novoFinal + parcial).trim();
+      const soNome = st.conversa && palavras(ouvido).join(' ') === 'taylor';
       if (st.falando) {
+        if (soNome && !ehEco(ouvido)) { calar(); st.forcarEnvio = true; return; } // "Taylor": cala e passa a ouvir
         if (!st.interromper || ehEco(ouvido) || palavras(ouvido).length < 2) return;
         calar();
-      } else if (Date.now() - st.fimFala < 2500 && ehEco(ouvido)) return; // rabo da própria fala no microfone
+      } else if (soNome) return; // só o nome: não vira mensagem else if (Date.now() - st.fimFala < 2500 && ehEco(ouvido)) return; // rabo da própria fala no microfone
       st.final += novoFinal;
       entrada.value = st.base + st.final + parcial;
       entrada.dispatchEvent(new Event('input'));
       // só manda sozinho com o turno encerrado: no meio do trabalho a fala fica no compositor e vai quando ele terminar
-      if (st.conversa) agendarEnvio();
+      if (st.conversa) agendarEnvio(novoFinal ? PAUSA_FINAL_MS : PAUSA_ENVIO_MS);
     };
     rec.onerror = (e: any) => {
       if (e.error === 'no-speech' || e.error === 'aborted') return;
@@ -129,7 +134,7 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
   function mandar() {
     clearTimeout(st.timer);
     pararDeOuvir(true);
-    st.turnoAcabou = false;
+    st.turnoAcabou = false; st.forcarEnvio = false;
     if (entrada.value.trim()) enviar();
   }
 
@@ -195,8 +200,8 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
     st.fila.push({ texto: t });
     if (!st.falando) {
       st.falando = true; desenhar();
-      // com interrupção (fone): o microfone fica aberto enquanto ela fala; sem: fecha para não ouvir a própria voz
-      if (st.conversa && st.interromper) ouvir({ manterFala: true });
+      // na conversa o microfone fica aberto enquanto ela fala (o eco é filtrado): dá para interromper dizendo "Taylor"
+      if (st.conversa) ouvir({ manterFala: true });
       else if (st.ouvindo && !entrada.value.trim()) pararDeOuvir(true);
     }
     processarFila();
@@ -208,10 +213,10 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
     if (st.audio) { st.audio.pause(); st.audio = null; }
     st.falando = false; desenhar();
   }
-  function agendarEnvio() {
+  function agendarEnvio(ms = PAUSA_ENVIO_MS) {
     clearTimeout(st.timer);
-    if (!st.turnoAcabou) return;
-    st.timer = setTimeout(() => { if (entrada.value.trim()) mandar(); }, PAUSA_ENVIO_MS);
+    if (!st.turnoAcabou && !st.forcarEnvio) return;
+    st.timer = setTimeout(() => { if (entrada.value.trim()) mandar(); }, ms);
   }
   function aoTerminarFala() {
     st.falando = false; st.fimFala = Date.now(); desenhar();
@@ -244,6 +249,36 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
       if (st.conversa && entrada.value.trim()) agendarEnvio(); // o que você falou durante o trabalho vai agora
       if (st.conversa && !st.falando && !st.fila.length) ouvir({ manterFala: true });
     }
+  }
+
+  // ---------------------------------------------------------------- Taylor
+  function bip() {
+    try {
+      const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+      const ctx = new Ctx();
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.frequency.value = 880; g.gain.value = 0.15;
+      o.connect(g); g.connect(ctx.destination);
+      o.start(); o.stop(ctx.currentTime + 0.12);
+      o.onended = () => { ctx.close().catch(() => {}); };
+    } catch { /* sem áudio */ }
+  }
+  function taylor(acao: 'despertar' | 'nome' | 'parar') {
+    if (!vivo) return;
+    if (acao === 'despertar') {
+      st.conversa = true; gravarLS('vozConversa', '1'); st.turnoAcabou = true; st.forcarEnvio = false;
+      calar(); desenhar(); bip();
+      ouvir({ manterFala: true });
+      return;
+    }
+    if (!st.conversa) return;
+    calar();
+    if (acao === 'nome') st.forcarEnvio = true; // a próxima fala vai mesmo com o turno em andamento
+    else {
+      const id = sessaoId?.();
+      if (id) api('POST', `/api/sessoes/${id}/parar`).catch(() => {});
+    }
+    ouvir({ manterFala: true });
   }
 
   // ---------------------------------------------------------------- botões
@@ -293,5 +328,5 @@ export function criarVoz({ entrada, enviar, toast, api, botaoMic, botaoConversa,
     pararDeOuvir(true); calar();
     if (temSintese() && speechSynthesis.onvoiceschanged === escolherVoz) speechSynthesis.onvoiceschanged = null;
   }
-  return { aoEvento, aoDelta, calar, pararDeOuvir, ouvir, estado: st, emConversa: () => st.conversa, destruir };
+  return { aoEvento, aoDelta, calar, pararDeOuvir, ouvir, taylor, estado: st, emConversa: () => st.conversa, destruir };
 }

@@ -23,17 +23,36 @@ export function Voz({ sessaoId, entradaRef, enviar, vozRef }: Props) {
   enviarRef.current = enviar;
   const toastRef = useRef(toast);
   toastRef.current = toast;
+  const sessaoRef = useRef(sessaoId);
+  sessaoRef.current = sessaoId;
 
   useEffect(() => {
     const entrada = entradaRef.current; const mic = botaoMic.current; const conversa = botaoConversa.current; const ler = botaoLer.current;
     if (!entrada || !mic || !conversa || !ler) return;
     const v = criarVoz({
-      entrada, enviar: () => enviarRef.current(), toast: (t, ms) => toastRef.current(t, ms), api,
+      entrada, enviar: () => enviarRef.current(), toast: (t, ms) => toastRef.current(t, ms), api, sessaoId: () => sessaoRef.current,
       botaoMic: mic, botaoConversa: conversa, botaoLer: ler,
     });
     vozRef.current = v;
     return () => { v.destruir(); if (vozRef.current === v) vozRef.current = null; };
   }, [entradaRef, vozRef]);
+
+  // Taylor: ?taylor=1 liga a conversa por voz; nome/parar chegam do núcleo (repassados por estado.tsx)
+  const taylorFeito = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sessaoId || taylorFeito.current === sessaoId) return;
+    if (new URLSearchParams(window.location.search).get('taylor') !== '1') return;
+    taylorFeito.current = sessaoId;
+    vozRef.current?.taylor('despertar');
+  }, [sessaoId, vozRef]);
+  useEffect(() => {
+    const ouvir = (e: Event) => {
+      const acao = (e as CustomEvent).detail?.acao;
+      if (acao === 'nome' || acao === 'parar') vozRef.current?.taylor(acao);
+    };
+    window.addEventListener('devarea:taylor', ouvir);
+    return () => window.removeEventListener('devarea:taylor', ouvir);
+  }, [vozRef]);
 
   // eventos novos da conversa aberta (o histórico carregado não é falado)
   const eventos = sessaoId ? estado.eventos[sessaoId] : undefined;
