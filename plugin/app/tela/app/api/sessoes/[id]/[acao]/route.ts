@@ -38,6 +38,12 @@ const tratar = comErros(async (req, ctx) => {
     await s.parar();
     return json({ ok: true });
   }
+  if (acao === 'pc' && metodo === 'POST') {
+    const b = await lerJson(req);
+    if (b.acao !== 'parar') throw new N.Erro400('ação inválida');
+    await s.pararPc();
+    return json({ ok: true });
+  }
   if (acao === 'contexto' && metodo === 'GET') return json({ contexto: await s.atualizarContexto() });
   if (acao === 'diff' && metodo === 'GET') return json({ diff: await s.diff() });
   if (acao === 'descartar' && metodo === 'POST') {

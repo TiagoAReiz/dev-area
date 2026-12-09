@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { Sessoes, Erro400 } from './sessoes.mjs';
 import { Vigias, ErroVigia, TIPOS as TIPOS_VIGIA } from './vigias.mjs';
 import { ferramentasDeVigia } from './ferramentas-mcp.mjs';
+import { PontePc, LogPc } from './pc.mjs';
 import { execFile } from 'node:child_process';
 import { Rede, ehLocal, ehPrivado, nomeDoAparelho, ipsDaRede, estadoTailscale, ligarServeTailscale, instalarTailscale, loginTailscale, abrirNoNavegador } from './rede.mjs';
 import { ErroGit, raizDoRepo } from './git.mjs';
@@ -62,8 +63,10 @@ export function iniciarNucleo() {
   };
   let vigias;
   const contas = new Contas({ arquivo: path.join(APP, 'contas.json'), raiz: path.join(AREA, 'contas') });
+  const pontePc = new PontePc();
+  const logPc = new LogPc(path.join(APP, 'pc'));
   const sessoes = new Sessoes({ contas, dir: path.join(APP, 'sessoes'), pluginDir: PLUGIN, emitir,
-    mcp: (sessao) => ferramentasDeVigia({ vigias, sessao, aoCriar: (v) => anotarVigia(v, 'criado') }) });
+    mcp: (sessao) => ferramentasDeVigia({ vigias, sessao, aoCriar: (v) => anotarVigia(v, 'criado'), ponte: pontePc, logPc }) });
 
   // Quando um vigia dispara: manda a instrução para a conversa de origem (ou abre uma nova na pasta).
   async function dispararVigia(v, r) {
@@ -411,6 +414,7 @@ ${v.entao && !r.semAcao
     if (encerrando) return;
     encerrando = true;
     sessoes.encerrarTodas();
+    pontePc.fechar();
     vigias.encerrar();
     previews.pararTodos();
     desligarRede();

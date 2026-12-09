@@ -2,7 +2,9 @@
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import { IAS, executar, estadoContas } from './ias.mjs';
+import { pcDisponivel, paraTela } from './pc.mjs';
 
 const NOME = 'dev-area-tela';
 const texto = (t) => ({ content: [{ type: 'text', text: t }] });
@@ -12,7 +14,7 @@ function descrever(v) {
   return `- [${v.id}] ${v.titulo} (${v.tipo}/${v.quando}) · ${v.situacao} · ${prox}${v.entao ? `\n  então: ${v.entao}` : ''}`;
 }
 
-export function ferramentasDeVigia({ vigias, sessao, aoCriar }) {
+export function ferramentasDeVigia({ vigias, sessao, aoCriar, ponte, logPc }) {
   const criar = tool('vigia_criar',
     `Cria um vigia que fica de olho em algo e, quando a condição acontecer, manda a instrução "entao" de volta para ESTA conversa
 (você executa) e notifica o usuário. Prefira tipos baratos: pr, ci e comando não gastam tokens; claude (checagem com Haiku pelo
@@ -77,11 +79,119 @@ Tipos e "quando":
     });
 
   const ia = ferramentasDeIa({ sessao });
-  const todas = [criar, listar, cancelar, ...ia];
+  const pc = pcDisponivel() && ponte ? ferramentasDePc({ sessao, ponte, log: logPc }) : [];
+  const todas = [criar, listar, cancelar, ...ia, ...pc];
   return {
     servidores: { [NOME]: createSdkMcpServer({ name: NOME, version: '1.0.0', tools: todas }) },
     permitidas: todas.map((t) => `mcp__${NOME}__${t.name}`),
   };
+}
+
+// ---- controle do PC (Windows): janelas, árvore de UI Automation, print, mouse e teclado pela ponte PowerShell.
+// No modo Liberado o canUseTool não é chamado: as travas (interruptor e parada) ficam aqui, em toda ferramenta.
+export function ferramentasDePc({ sessao, ponte, log }) {
+  const erro = (msg) => ({ ...texto(msg), isError: true });
+
+  // guarda + log; fn({ id }) devolve { resp, print? } ou lança
+  const def = (nome, descricao, schema, { acao = false } = {}, fn) => tool(nome, descricao, schema, async (a) => {
+    if (sessao.meta.pc === false) return erro('O controle do PC está desligado nesta conversa. Peça ao usuário para ligar em ⋯ → 🖱 Controle do PC.');
+    if (sessao.pcParado) return erro('O usuário parou o controle do PC. Não tente de novo até ele mandar outra mensagem.');
+    sessao.marcarPcAtivo();
+    const id = sessao.meta.id;
+    let print;
+    try {
+      const resp = await fn(a, id);
+      if (acao) {
+        try {
+          const arquivo = log.caminhoPrint(id);
+          await ponte.enviar('print', { arquivo });
+          print = arquivo;
+        } catch { /* o print do log não falha a ação */ }
+      }
+      log.registrar(id, { acao: nome, args: a, ok: true, print: print || resp?.arquivo });
+      return resp?.resposta || resp;
+    } catch (e) {
+      log.registrar(id, { acao: nome, args: a, ok: false, erro: e.message });
+      return erro(e.message);
+    }
+  });
+
+  const feito = (t) => texto(`Feito: ${t}.`);
+
+  const janelas = def('pc_janelas', 'Lista as janelas abertas do Windows (hwnd, título, processo, posição e tamanho em pixels).', {}, {}, async () => {
+    const l = await ponte.enviar('janelas');
+    return texto(l?.length ? l.map((j) => `- [${j.hwnd}] ${j.titulo} (${j.processo}) ${j.x},${j.y} ${j.largura}x${j.altura}${j.ativa ? ' · ativa' : ''}${j.minimizada ? ' · minimizada' : ''}`).join('\n') : 'Nenhuma janela.');
+  });
+
+  const focar = def('pc_focar', 'Traz uma janela para frente (restaura se estiver minimizada).', { hwnd: z.number() }, { acao: true }, async ({ hwnd }) => {
+    await ponte.enviar('focar', { hwnd });
+    return feito(`foquei a janela ${hwnd}`);
+  });
+
+  const abrir = def('pc_abrir', 'Abre um app, arquivo, pasta ou URI (ex.: notepad, C:\\pasta\\arquivo.txt, ms-settings:).', { alvo: z.string() }, { acao: true }, async ({ alvo }) => {
+    await ponte.enviar('abrir', { alvo });
+    return feito(`abri ${alvo}`);
+  });
+
+  const arvore = def('pc_arvore',
+    'Lê a árvore de UI Automation de uma janela (padrão: a ativa): cada elemento tem um ref para usar em pc_clicar e pc_digitar. Os refs valem até a próxima pc_arvore.',
+    { hwnd: z.number().optional(), max: z.number().optional() }, {}, async ({ hwnd, max }) => {
+      const r = await ponte.enviar('arvore', { hwnd, max });
+      const limite = max || 300;
+      const linhas = [`Janela: ${r.janela?.titulo} [${r.janela?.hwnd}]`];
+      for (const e of r.elementos || []) {
+        linhas.push(`${'  '.repeat(e.nivel || 0)}${e.ref} ${e.tipo} "${e.nome}"${e.valor != null && e.valor !== '' ? ` = "${e.valor}"` : ''} (${e.x},${e.y} ${e.largura}x${e.altura})${e.habilitado === false ? ' desabilitado' : ''}`);
+      }
+      if (r.truncado) linhas.push(`… (truncado em ${limite})`);
+      return texto(linhas.join('\n'));
+    });
+
+  const print = def('pc_print', 'Tira um print da tela (reduzido). Use só quando precisar ver; as coordenadas de pc_clicar/pc_rolar/pc_arrastar são deste print.',
+    { monitor: z.number().optional() }, {}, async ({ monitor }, id) => {
+      const arquivo = log.caminhoPrint(id);
+      const r = await ponte.enviar('print', { arquivo, monitor });
+      sessao.pcPrint = r;
+      const data = fs.readFileSync(r.arquivo || arquivo).toString('base64');
+      return { arquivo, resposta: { content: [
+        { type: 'image', data, mimeType: 'image/png' },
+        { type: 'text', text: `Print ${r.largura}x${r.altura} do monitor ${r.monitor} (de ${r.monitores?.length ?? 1}). Coordenadas de pc_clicar/pc_rolar/pc_arrastar são deste print.` },
+      ] } };
+    });
+
+  const clicar = def('pc_clicar', 'Clica em um elemento (ref de pc_arvore) ou numa coordenada (x,y do último pc_print).',
+    { ref: z.string().optional(), x: z.number().optional(), y: z.number().optional(), botao: z.enum(['esquerdo', 'direito', 'meio']).optional(), duplo: z.boolean().optional() },
+    { acao: true }, async ({ ref, x, y, botao, duplo }) => {
+      const args = { botao, duplo };
+      if (ref) args.ref = ref;
+      else if (x != null && y != null) Object.assign(args, paraTela(sessao.pcPrint, x, y));
+      else throw new Error('informe ref ou x e y');
+      await ponte.enviar('clicar', args);
+      return feito('cliquei');
+    });
+
+  const digitar = def('pc_digitar', 'Digita texto (no elemento ref, se informado; senão onde está o foco).', { texto: z.string(), ref: z.string().optional() }, { acao: true }, async ({ texto: t, ref }) => {
+    await ponte.enviar('digitar', { texto: t, ref });
+    return feito('digitei o texto');
+  });
+
+  const tecla = def('pc_tecla', 'Aperta uma tecla ou combinação (enter, ctrl+s, alt+f4, win+r, f5, tab, pagedown...).', { combo: z.string() }, { acao: true }, async ({ combo }) => {
+    await ponte.enviar('tecla', { combo });
+    return feito(`apertei ${combo}`);
+  });
+
+  const rolar = def('pc_rolar', 'Rola a roda do mouse em (x,y) do último pc_print. delta positivo = para cima.', { x: z.number(), y: z.number(), delta: z.number() }, { acao: true }, async ({ x, y, delta }) => {
+    await ponte.enviar('rolar', { ...paraTela(sessao.pcPrint, x, y), delta });
+    return feito(`rolei ${delta}`);
+  });
+
+  const arrastar = def('pc_arrastar', 'Arrasta de (x1,y1) até (x2,y2), coordenadas do último pc_print.', { x1: z.number(), y1: z.number(), x2: z.number(), y2: z.number() }, { acao: true }, async ({ x1, y1, x2, y2 }) => {
+    const a = paraTela(sessao.pcPrint, x1, y1);
+    const b = paraTela(sessao.pcPrint, x2, y2);
+    await ponte.enviar('arrastar', { x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+    return feito('arrastei');
+  });
+
+  return [janelas, focar, abrir, arvore, print, clicar, digitar, tecla, rolar, arrastar];
 }
 
 // ---- subagentes de outras IAs (Codex, Gemini): rodam em segundo plano, aparecem no painel de agentes e

@@ -94,6 +94,13 @@ export function Cabecalho({ sessaoId }: { sessaoId: string }) {
                 </span>
               ) : null}
             </span>
+            {s.pc?.ativo ? (
+              <span className="pc-tag">
+                🖱 controlando o PC
+                <button type="button" className="mini perigo" title="Interrompe a resposta e bloqueia o controle do PC até a próxima mensagem"
+                  onClick={() => api('POST', `/api/sessoes/${sessaoId}/pc`, { acao: 'parar' }).then(() => toast('Controle do PC parado')).catch((x) => toast(x.message, 5000))}>⏹ parar controle</button>
+              </span>
+            ) : null}
             <span id="cab-branch" className="mono cab-branch" title={wt ? `Worktree isolada: branch ${wt.branch}, criada a partir de ${wt.base}` : ''}>{wt ? `⑂ ${wt.branch} ← ${wt.base}` : ''}</span>
             <span id="cab-pasta" className="mono" title={s.pasta}>{s.pasta}</span>
           </div>
