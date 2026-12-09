@@ -98,7 +98,8 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
         if (soNome && !ehEco(ouvido)) { calar(); st.forcarEnvio = true; return; } // "Taylor": cala e passa a ouvir
         if (!st.interromper || ehEco(ouvido) || palavras(ouvido).length < 2) return;
         calar();
-      } else if (soNome) return; // só o nome: não vira mensagem else if (Date.now() - st.fimFala < 2500 && ehEco(ouvido)) return; // rabo da própria fala no microfone
+      } else if (soNome) return; // só o nome: não vira mensagem
+      else if (Date.now() - st.fimFala < 2500 && ehEco(ouvido)) return; // rabo da própria fala no microfone
       st.final += novoFinal;
       entrada.value = st.base + st.final + parcial;
       entrada.dispatchEvent(new Event('input'));
