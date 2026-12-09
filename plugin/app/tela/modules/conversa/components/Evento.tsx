@@ -120,7 +120,7 @@ export function Evento({ ev, sid, sessao, resposta, pendente, armado, aoVoltar }
       );
     case 'user': {
       const selo = ev.origem === 'limite' ? ['⏳ Retomada automática', 'O limite da assinatura voltou: continuando de onde parou.']
-        : ev.origem === 'agente' ? ['🤖 Subagente de outra IA', ev.texto]
+        : ev.origem === 'agente' ? ['🤖 Agente', ev.texto]
         : ev.origem === 'atualizacao' ? ['⟳ dev-area atualizado', ev.texto]
         : ev.origem === 'vigia' ? ['◎ Mensagem do vigia', ev.texto] : null;
       if (selo) return <div className="msg-vigia"><span className="selo">{selo[0]}</span>{selo[1]}</div>;

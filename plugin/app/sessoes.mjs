@@ -10,6 +10,7 @@ import { execFile } from 'node:child_process';
 import { IAS, executar as executarIa, estadoContas, motivoIndisponivel } from './ias.mjs';
 import { classificarErro } from './limites.mjs';
 import { pcDisponivel } from './pc.mjs';
+import { MAX_AGENTES, foraDaWorktree, relatorioDoTurno, instrucoesDoAgente, instrucoesDoOrquestrador } from './orquestrador.mjs';
 
 const MARGEM_LIMITE_MS = 90 * 1000;     // espera um pouco além do reset antes de retomar
 const SEM_HORARIO_MS = 15 * 60 * 1000;  // sem horário de reset conhecido: tenta de novo a cada 15 min
@@ -45,6 +46,23 @@ export class Sessoes {
 
   pegar(id) { return this.mapa.get(id); }
 
+  // Agentes (conversas filhas) de uma conversa principal, do mais antigo para o mais novo.
+  filhos(paiId) {
+    return [...this.mapa.values()].filter((s) => s.meta.pai === paiId).sort((a, b) => a.meta.criada - b.meta.criada);
+  }
+
+  ativosDe(paiId) { return this.filhos(paiId).filter((s) => ['trabalhando', 'esperando'].includes(s.meta.status)).length; }
+
+  // Libera os agentes da fila (o mais antigo primeiro) enquanto houver vaga.
+  proximoDaFila(paiId) {
+    for (const f of this.filhos(paiId)) {
+      if (this.ativosDe(paiId) >= MAX_AGENTES) break;
+      if (f.meta.status !== 'fila') continue;
+      const tarefa = f.meta.agente?.tarefa || '';
+      f.enviar({ texto: tarefa, conteudo: tarefa, origem: 'principal' });
+    }
+  }
+
   get arqConfig() { return path.join(path.dirname(this.dir), 'config.json'); }
   config() {
     try { return { compactarEm: 75, ...JSON.parse(fs.readFileSync(this.arqConfig, 'utf8')) }; } catch { return { compactarEm: 75 }; }
@@ -57,7 +75,7 @@ export class Sessoes {
   }
   limiteCompactar() { return this.config().compactarEm; }
 
-  async criar({ pasta, modelo, modo, titulo, retomar, worktree, effort, ia }) {
+  async criar({ pasta, modelo, modo, titulo, retomar, worktree, effort, ia, pai, tarefa }) {
     if (ia && !IAS[ia]) throw new Erro400(`IA desconhecida: ${ia}`);
     if (!pasta || !fs.existsSync(pasta) || !fs.statSync(pasta).isDirectory()) throw new Erro400(`pasta não existe: ${pasta}`);
     const id = crypto.randomBytes(6).toString('hex');
@@ -66,6 +84,7 @@ export class Sessoes {
       id, pasta: path.resolve(pasta), titulo: titulo || '', modelo: modelo || '', modo: modo || 'default', effort: EFFORTS.includes(effort) ? effort : '',
       status: 'nova', criada: agora, atualizada: agora, custo: 0, claudeSid: retomar || null, arquivada: false, ia: ia || 'claude',
     };
+    if (pai) { meta.pai = pai; meta.agente = { tarefa, relatorio: '', fim: null }; }
     // Worktree: a conversa trabalha numa cópia isolada do repo, numa branch própria.
     if (worktree && !retomar) {
       try {
@@ -190,13 +209,13 @@ class Sessao {
   get arqMeta() { return path.join(this.g.dir, `${this.meta.id}.json`); }
 
   publica() {
-    const { id, pasta, titulo, modelo, modeloReal, modo, effort, status, criada, atualizada, custo, arquivada, claudeSid, contexto, retomarEm, ia } = this.meta;
+    const { id, pasta, titulo, modelo, modeloReal, modo, effort, status, criada, atualizada, custo, arquivada, claudeSid, contexto, retomarEm, ia, pai, agente } = this.meta;
     const contaAtual = this.contaDe(ia || 'claude');
     return { id, ia: ia || 'claude', conta: contaAtual, pasta, titulo: titulo || path.basename(pasta), modelo, modeloReal, modo, effort: effort || '', status, retomarEm: status === 'limite' ? retomarEm || null : null, criada, atualizada, custo, arquivada,
       claudeSid, contexto: contexto || null, pendentes: this.pendentes.size,
       agentes: this.meta.agentes || [], agentesAtivos: this.agentesAtivos(),
       worktree: this.meta.worktree ? { branch: this.meta.worktree.branch, base: this.meta.worktree.base, raiz: this.meta.worktree.raiz, removida: !!this.meta.worktree.removida } : null,
-      temGit: !!(this.meta.worktree || this.meta.baseSha), pr: this.meta.pr || null, tarefa: this.meta.tarefa || null,
+      temGit: !!(this.meta.worktree || this.meta.baseSha), pr: this.meta.pr || null, tarefa: this.meta.tarefa || null, pai: pai || null, agente: agente || null,
       pc: pcDisponivel() ? { ligado: this.meta.pc !== false, ativo: Date.now() - (this.pcUltima || 0) < 15000, parado: !!this.pcParado } : null };
   }
 
@@ -279,7 +298,8 @@ class Sessao {
     const opcoes = {
       cwd: m.pasta,
       settingSources: ['user', 'project', 'local'],
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: instrucoesDaTela(this.g.pluginDir) },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: `${instrucoesDaTela(this.g.pluginDir)}
+${m.pai ? instrucoesDoAgente(m.pasta) : instrucoesDoOrquestrador()}` },
       includePartialMessages: true,
       enableFileCheckpointing: true,
       permissionMode: m.modo,
@@ -306,6 +326,21 @@ class Sessao {
       // enableWorkflows: sem isso o SDK não carrega a ferramenta Workflow, e o implementar (time de agentes) não roda na tela
       extraArgs: { chrome: null, settings: JSON.stringify({ autoCompactWindow: this.janelaAutocompact() || 100_000_000, enableWorkflows: true }) },
     };
+    if (m.pai) {
+      // Agente: escrever fora da worktree, git push e GitHub viram pedido à conversa principal.
+      opcoes.hooks.PreToolUse.push({
+        matcher: 'Edit|Write|MultiEdit|NotebookEdit|Bash',
+        timeout: 7 * 24 * 3600,
+        hooks: [async (entrada, toolUseID, { signal }) => {
+          const motivo = foraDaWorktree(entrada.tool_name, entrada.tool_input, this.meta.pasta);
+          if (!motivo) return {};
+          const r = await this.pedirAoPrincipal(entrada.tool_name, entrada.tool_input, motivo, { toolUseID, signal });
+          return { hookSpecificOutput: { hookEventName: 'PreToolUse',
+            permissionDecision: r.behavior === 'allow' ? 'allow' : 'deny',
+            permissionDecisionReason: r.message, updatedInput: r.updatedInput } };
+        }],
+      });
+    }
     const extras = this.g.mcp ? this.g.mcp(this) : null;
     if (extras) {
       opcoes.mcpServers = extras.servidores;
@@ -381,6 +416,7 @@ class Sessao {
           this.registrar({ k: 'fim', ok: msg.subtype === 'success', custo: msg.total_cost_usd, duracao: msg.duration_ms,
             erro: msg.subtype === 'success' ? undefined : (msg.errors || [msg.subtype]).join('; ') });
           this.mudar({ status: msg.subtype === 'success' ? 'pronta' : 'erro', custo: (this.meta.custo || 0) + (msg.total_cost_usd || 0) });
+          if (this.meta.pai) this.reportarAoPrincipal(msg.subtype === 'success');
           this.marcarVisto('claude');
           this.atualizarContexto().then((c) => this.talvezCompactar(c));
           this.g.aoTerminarTurno?.();
@@ -622,6 +658,38 @@ class Sessao {
     });
   }
 
+  // Agente: pede a decisão à conversa principal (que responde com agente_responder).
+  pedirAoPrincipal(ferramenta, input, motivo, extra = {}) {
+    const pedido = extra.toolUseID || crypto.randomBytes(4).toString('hex');
+    const p = this.pedirPermissao(ferramenta, input, { ...extra, toolUseID: pedido, decisionReason: motivo });
+    const pai = this.g.pegar(this.meta.pai);
+    if (pai) {
+      const alvo = String(input?.command || input?.file_path || input?.notebook_path || '').slice(0, 500);
+      const text = `Motivo: ${motivo}
+Ferramenta: ${ferramenta}
+${alvo}
+Responda com agente_responder (id "${this.meta.id}", pedido "${pedido}", decisao permitir|negar).`;
+      pai.enviar({ texto: `🤖 Agente ${this.publica().titulo.replace(/^🤖\s*/u, '')} [${this.meta.id}] pede permissão`, origem: 'agente', conteudo: [{ type: 'text', text }] });
+    }
+    return p;
+  }
+
+  // Agente: grava o relatório do turno e avisa a conversa principal; depois libera a fila.
+  reportarAoPrincipal(ok) {
+    const relatorio = relatorioDoTurno(this.eventos());
+    this.mudar({ agente: { ...this.meta.agente, relatorio, fim: Date.now() } });
+    const pai = this.g.pegar(this.meta.pai);
+    if (pai) {
+      const cab = `🤖 Agente ${this.publica().titulo.replace(/^🤖\s*/u, '')} [${this.meta.id}] ${ok ? 'terminou' : 'falhou'}`;
+      pai.enviar({ texto: cab, origem: 'agente', conteudo: [{ type: 'text', text: `${cab}
+
+${relatorio}
+
+(Detalhes: agente_detalhes. Ajuste: agente_mensagem.)` }] });
+    }
+    this.g.proximoDaFila(this.meta.pai);
+  }
+
   // decisao: 'permitir' | 'sempre' | 'negar'; ou respostas para pergunta
   responder(id, { decisao, mensagem, respostas }) {
     const p = this.pendentes.get(id);
@@ -779,15 +847,19 @@ class Sessao {
 
   // ---- controle -----------------------------------------------------------
   async parar() {
-    if (this.ehOutraIa()) {
-      this.filaIa = [];
-      this.abortarIa?.abort();
-      return;
+    try {
+      if (this.ehOutraIa()) {
+        this.filaIa = [];
+        this.abortarIa?.abort();
+        return;
+      }
+      if (!this.q) return;
+      for (const [id] of this.pendentes) this.responder(id, { decisao: 'negar', mensagem: 'Interrompido pelo usuário.' });
+      try { await this.q.interrupt(); } catch { /* já parado */ }
+      this.registrar({ k: 'aviso', texto: 'Interrompido.' });
+    } finally {
+      if (this.meta.pai) this.g.proximoDaFila(this.meta.pai);
     }
-    if (!this.q) return;
-    for (const [id] of this.pendentes) this.responder(id, { decisao: 'negar', mensagem: 'Interrompido pelo usuário.' });
-    try { await this.q.interrupt(); } catch { /* já parado */ }
-    this.registrar({ k: 'aviso', texto: 'Interrompido.' });
   }
 
   async configurar({ modelo, modo, titulo, arquivada, effort, ia, conta, pc }) {

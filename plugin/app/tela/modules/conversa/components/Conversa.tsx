@@ -1,12 +1,14 @@
 'use client';
 // Página da conversa: carrega a sessão, acompanha os eventos ao vivo e junta linha do tempo, plano, parar e compositor.
-import { useParams } from 'next/navigation';
+import Link from 'next/link';
+import { useParams, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, type ReactNode } from 'react';
 import { Compositor } from '../../../components/compositor/Compositor';
 import { api } from '../../../lib/api';
 import { useAcoes, useEstado } from '../../../lib/estado';
 import { Cabecalho } from './Cabecalho';
 import { LinhaDoTempo } from './LinhaDoTempo';
+import { PainelAgente } from './PainelAgente';
 import { IrPendente } from './Pendentes';
 
 function Plano({ ev }: { ev: any }): ReactNode {
@@ -44,6 +46,12 @@ export function Conversa() {
   const sessao = estado.sessoes[id];
   const eventos = estado.eventos[id];
   const ativa = ['trabalhando', 'esperando'].includes(sessao?.status);
+  const pedido = useSearchParams().get('agente');
+  const agenteId = pedido && estado.sessoes[pedido]?.pai === id ? pedido : null;
+  const esperando = useMemo(
+    () => Object.values(estado.sessoes).filter((s: any) => s.pai === id && s.status === 'esperando'),
+    [estado.sessoes, id],
+  );
 
   useEffect(() => { carregarSessao(id).catch((e) => toast(e.message)); }, [id, carregarSessao, toast]);
 
@@ -68,8 +76,17 @@ export function Conversa() {
   }, [id]);
 
   return (
-    <section id="conversa" className="visao">
+    <section id="conversa" className={`visao${agenteId ? ' com-painel' : ''}`}>
+      <div className="coluna-conversa">
       <Cabecalho sessaoId={id} />
+      {esperando.length ? (
+        <div className="aviso-agentes">
+          {`◆ ${esperando.length} ${esperando.length === 1 ? 'agente esperando' : 'agentes esperando'} resposta`}
+          {esperando.map((s: any) => (
+            <Link key={s.id} href={`/conversa/${id}?agente=${s.id}`}>{String(s.titulo || s.id).replace(/^🤖\s*/, '')}</Link>
+          ))}
+        </div>
+      ) : null}
       <LinhaDoTempo sid={id} eventos={eventos || []} pendentes={pendentes} delta={estado.delta[id] || ''} sessao={sessao} />
       <div className="pe-conversa">
         <IrPendente dep={`${eventos?.length}:${pendentes.join(',')}`} />
@@ -81,6 +98,8 @@ export function Conversa() {
         ) : null}
         <Compositor sessaoId={id} aoEnviar={aoEnviar} />
       </div>
+      </div>
+      {agenteId ? <PainelAgente id={agenteId} paiId={id} /> : null}
     </section>
   );
 }
