@@ -62,6 +62,14 @@ public static class PcNativo {
     try { d = OpenInputDesktop(0, false, 0x0100); } catch (Exception) { return false; }
     if (d == IntPtr.Zero) return true;
     CloseDesktop(d);
+    // No Windows 11 o OpenInputDesktop às vezes abre mesmo com a tela de bloqueio na frente: olha quem está em primeiro plano.
+    try {
+      uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+      if (pid != 0) {
+        string n = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName;
+        if (string.Equals(n, "LockApp", StringComparison.OrdinalIgnoreCase) || string.Equals(n, "LogonUI", StringComparison.OrdinalIgnoreCase)) return true;
+      }
+    } catch (Exception) { }
     return false;
   }
 
@@ -242,7 +250,8 @@ function Cmd-Focar($req) {
 
 function Cmd-Abrir($req) {
   if (-not $req.alvo) { throw 'faltou o alvo' }
-  Start-Process -FilePath ([string]$req.alvo) | Out-Null
+  # -WindowStyle Normal: a ponte roda escondida (windowsHide) e, sem isso, o app herdaria o "abrir escondido"
+  Start-Process -FilePath ([string]$req.alvo) -WindowStyle Normal | Out-Null
   return @{}
 }
 

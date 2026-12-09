@@ -794,7 +794,7 @@ class Sessao {
     const mud = {};
     if (pc !== undefined) {
       mud.pc = !!pc;
-      this.notaPendente = [this.notaPendente, '(Nota da tela: o controle do PC foi ligado/desligado nesta conversa.)'].filter(Boolean).join('\n\n');
+      this.notaPendente = [this.notaPendente, `(Nota da tela: o controle do PC foi ${pc ? 'ligado' : 'desligado'} nesta conversa.)`].filter(Boolean).join('\n\n');
     }
     if (conta !== undefined) this.trocarConta(this.meta.ia || 'claude', conta === '0' ? null : conta); // '0' = conta principal
     if (ia !== undefined && ia !== (this.meta.ia || 'claude')) {

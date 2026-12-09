@@ -110,7 +110,7 @@ test('publica().pc, configurar e pararPc', async () => {
   assert.strictEqual(sessao.publica().pc.ativo, true);
   await sessao.configurar({ pc: false });
   assert.strictEqual(sessao.meta.pc, false);
-  assert.match(sessao.notaPendente, /controle do PC foi ligado\/desligado/);
+  assert.match(sessao.notaPendente, /controle do PC foi desligado nesta conversa/);
   assert.strictEqual(sessao.publica().pc.ligado, false);
   await sessao.pararPc();
   assert.strictEqual(sessao.publica().pc.parado, true);

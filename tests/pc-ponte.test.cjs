@@ -56,57 +56,65 @@ test('ponte do PC: protocolo, leitura e print', { skip: process.platform !== 'wi
     assert.equal(ping.ok, true);
     assert.equal(ping.r, 'pong');
 
-    const jan = await ponte.pedir('janelas');
-    assert.equal(jan.ok, true);
-    assert.ok(Array.isArray(jan.r));
-    for (const j of jan.r) {
-      assert.equal(typeof j.hwnd, 'number');
-      assert.equal(typeof j.titulo, 'string');
-      assert.equal(typeof j.processo, 'string');
-    }
-
     const bl = await ponte.pedir('bloqueado');
-    assert.deepEqual(bl.r, { bloqueado: false });
-
-    const arv = await ponte.pedir('arvore', { max: 50 });
-    if (arv.ok) {
-      assert.ok(Array.isArray(arv.r.elementos));
-      for (const e of arv.r.elementos) {
-        assert.match(e.ref, /^e\d+$/);
-        assert.equal(typeof e.tipo, 'string');
-        for (const k of ['x', 'y', 'largura', 'altura']) assert.equal(typeof e[k], 'number');
-      }
-    }
-
-    const cl = await ponte.pedir('clicar', { ref: 'e999999' });
-    assert.equal(cl.ok, false);
-
-    const arquivo = path.join(dir, 'sub', 'print.png');
-    const pr = await ponte.pedir('print', { arquivo });
-    assert.equal(pr.ok, true, pr.erro);
-    assert.ok(fs.existsSync(arquivo));
-    const png = fs.readFileSync(arquivo);
-    assert.equal(png.subarray(1, 4).toString(), 'PNG');
-    assert.ok(pr.r.largura <= 1280);
-    assert.equal(png.readUInt32BE(16), pr.r.largura);
-    for (const k of ['escala', 'x0', 'y0']) assert.equal(typeof pr.r[k], 'number');
-    assert.ok(Array.isArray(pr.r.monitores) && pr.r.monitores.length >= 1);
-
-    const desc = await ponte.pedir('xyz');
-    assert.equal(desc.ok, false);
-    assert.match(desc.erro, /comando desconhecido: xyz/);
+    assert.equal(bl.ok, true);
+    assert.equal(typeof bl.r.bloqueado, 'boolean');
 
     const inv = await ponte.bruto('{isso não é json');
     assert.equal(inv.ok, false);
     assert.equal(inv.id, null);
     assert.equal(inv.erro, 'JSON inválido');
 
-    const tc = await ponte.pedir('tecla', { combo: 'ctrl+naoexiste' });
-    assert.equal(tc.ok, false);
+    if (bl.r.bloqueado) {
+      // PC bloqueado (ex.: rodando os testes de longe): tudo que mexe na tela responde erro claro
+      const jan = await ponte.pedir('janelas');
+      assert.equal(jan.ok, false);
+      assert.equal(jan.erro, 'PC bloqueado');
+    } else {
+      const jan = await ponte.pedir('janelas');
+      assert.equal(jan.ok, true);
+      assert.ok(Array.isArray(jan.r));
+      for (const j of jan.r) {
+        assert.equal(typeof j.hwnd, 'number');
+        assert.equal(typeof j.titulo, 'string');
+        assert.equal(typeof j.processo, 'string');
+      }
 
-    const tc2 = await ponte.pedir('tecla', { combo: 'naoexiste' });
-    assert.equal(tc2.ok, false);
-    assert.match(tc2.erro, /tecla desconhecida: naoexiste/);
+      const arv = await ponte.pedir('arvore', { max: 50 });
+      if (arv.ok) {
+        assert.ok(Array.isArray(arv.r.elementos));
+        for (const e of arv.r.elementos) {
+          assert.match(e.ref, /^e\d+$/);
+          assert.equal(typeof e.tipo, 'string');
+          for (const k of ['x', 'y', 'largura', 'altura']) assert.equal(typeof e[k], 'number');
+        }
+      }
+
+      const cl = await ponte.pedir('clicar', { ref: 'e999999' });
+      assert.equal(cl.ok, false);
+
+      const arquivo = path.join(dir, 'sub', 'print.png');
+      const pr = await ponte.pedir('print', { arquivo });
+      assert.equal(pr.ok, true, pr.erro);
+      assert.ok(fs.existsSync(arquivo));
+      const png = fs.readFileSync(arquivo);
+      assert.equal(png.subarray(1, 4).toString(), 'PNG');
+      assert.ok(pr.r.largura <= 1280);
+      assert.equal(png.readUInt32BE(16), pr.r.largura);
+      for (const k of ['escala', 'x0', 'y0']) assert.equal(typeof pr.r[k], 'number');
+      assert.ok(Array.isArray(pr.r.monitores) && pr.r.monitores.length >= 1);
+
+      const desc = await ponte.pedir('xyz');
+      assert.equal(desc.ok, false);
+      assert.match(desc.erro, /comando desconhecido: xyz/);
+
+      const tc = await ponte.pedir('tecla', { combo: 'ctrl+naoexiste' });
+      assert.equal(tc.ok, false);
+
+      const tc2 = await ponte.pedir('tecla', { combo: 'naoexiste' });
+      assert.equal(tc2.ok, false);
+      assert.match(tc2.erro, /tecla desconhecida: naoexiste/);
+    }
 
     const ping2 = await ponte.pedir('ping');
     assert.equal(ping2.r, 'pong');
