@@ -5,11 +5,45 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { PontePc } from './pc.mjs';
 
-export const NOTA_VOZ = `(Modo voz: o usuário está falando com você por voz, a mensagem é uma transcrição (pode ter erros de reconhecimento; interprete pelo contexto) e ele vai OUVIR sua resposta. Responda como numa conversa falada: comece direto, frases curtas e naturais, em geral 1 a 3 frases; sem markdown, listas, tabelas, emojis, caminhos ou código no trecho falado. Se precisar mostrar código, comandos, listas ou detalhes, escreva depois de uma linha contendo só "---": essa parte aparece só na tela e não é lida.)`;
+const AQUI = path.dirname(fileURLToPath(import.meta.url));
+const MAX_FALA = 800;
+
+// texto -> frases prontas para o XTTS: sem pontuação final que ele "lê" (mantém ? e !), máx. 800 caracteres no total
+export function prepararFala(texto) {
+  const limpo = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, MAX_FALA);
+  return limpo.split(/(?<=[.!?…])\s+/).map((f) => f.trim().replace(/[.…,;:]+$/, '').trim()).filter(Boolean);
+}
+
+// pastas da voz da Taylor dentro de <area>/voz/taylor
+export function caminhosTaylor(area) {
+  const dir = path.join(area, 'voz', 'taylor');
+  const python = process.platform === 'win32' ? path.join(dir, '.venv', 'Scripts', 'python.exe') : path.join(dir, '.venv', 'bin', 'python');
+  const ref = path.join(dir, 'referencia.wav');
+  const vosk = path.join(dir, 'vosk', 'vosk-model-small-pt-0.3');
+  return { dir, python, ref, vosk, instalada: fs.existsSync(python) && fs.existsSync(ref) };
+}
+
+export const NOTA_VOZ = `(Modo voz: seu nome aqui é Taylor. No modo voz não use AskUserQuestion: pergunte falando, uma pergunta por vez, já com a sua recomendação. O usuário está falando com você por voz, a mensagem é uma transcrição (pode ter erros de reconhecimento; interprete pelo contexto) e ele vai OUVIR sua resposta. Responda como numa conversa falada: comece direto, frases curtas e naturais, em geral 1 a 3 frases; sem markdown, listas, tabelas, emojis, caminhos ou código no trecho falado. Se precisar mostrar código, comandos, listas ou detalhes, escreva depois de uma linha contendo só "---": essa parte aparece só na tela e não é lida.)`;
 
 export class Voz {
-  constructor(area) { this.dir = path.join(area, 'voz'); }
+  constructor(area, { motor } = {}) {
+    this.dir = path.join(area, 'voz');
+    this.taylor = caminhosTaylor(area);
+    this.motor = motor || null;
+  }
+
+  motorTaylor() {
+    if (!this.motor) {
+      const { python, ref } = this.taylor;
+      this.motor = new PontePc({ comando: [python, path.join(AQUI, 'voz', 'taylor.py'), '--ref', ref], timeoutMs: 120_000, ociosoMs: 30 * 60_000 });
+    }
+    return this.motor;
+  }
+
+  fechar() { this.motor?.fechar(); }
 
   binario() {
     const nomes = process.platform === 'win32' ? ['piper.exe'] : ['piper'];
@@ -29,11 +63,26 @@ export class Voz {
 
   estado() {
     const bin = this.binario(); const mod = this.modelo();
-    return { piper: !!(bin && mod), voz: mod ? path.basename(mod, '.onnx') : null, pasta: this.dir };
+    const piper = !!(bin && mod);
+    const taylor = this.taylor.instalada;
+    return { piper, voz: mod ? path.basename(mod, '.onnx') : null, pasta: this.dir, taylor, motor: taylor ? 'taylor' : piper ? 'piper' : 'sistema' };
   }
 
-  // texto -> wav (Buffer)
-  falar(texto) {
+  // texto -> wav (Buffer): Taylor (XTTS) se instalada; erro ou sem instalação cai no Piper
+  async falar(texto) {
+    if (this.taylor.instalada || this.motor) {
+      const frases = prepararFala(texto);
+      if (!frases.length) throw new Error('texto vazio');
+      const arquivo = path.join(os.tmpdir(), `devarea-taylor-${crypto.randomBytes(6).toString('hex')}.wav`);
+      try {
+        await this.motorTaylor().enviar('falar', { frases, arquivo });
+        return fs.readFileSync(arquivo);
+      } catch { /* cai no Piper */ } finally { fs.rmSync(arquivo, { force: true }); }
+    }
+    return this.falarPiper(texto);
+  }
+
+  falarPiper(texto) {
     const bin = this.binario(); const mod = this.modelo();
     if (!bin || !mod) return Promise.reject(new Error('Piper não instalado'));
     const limpo = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, 800);
