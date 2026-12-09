@@ -57,9 +57,20 @@ code, pre, .mono, kbd { font-family: var(--mono); font-size: 12.5px; font-varian
 .marca { display: flex; align-items: center; gap: 9px; padding: 14px 14px 10px; font-size: 15px; letter-spacing: -.01em; }
 .marca .logo { width: 24px; height: 24px; border-radius: 7px; background: var(--iris); color: var(--iris-txt); display: grid; place-items: center; font: 800 15px/1 var(--mono); position: relative; padding-right: 7px; }
 .marca .logo i { position: absolute; right: 4px; bottom: 6px; width: 7px; height: 3px; border-radius: 2px; background: var(--ambar-vivo); animation: pulso 1.2s steps(1) infinite; }
-.marca button { margin-left: auto; }
-.busca { padding: 0 12px 8px; }
-#filtro { width: 100%; background: var(--painel); }
+.marca b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.marca > button, .marca > a { flex: none; white-space: nowrap; }
+.busca { padding: 0 12px 8px; position: relative; }
+#filtro { width: 100%; background: var(--painel); padding-right: 58px; }
+.atalho-paleta { position: absolute; right: 18px; top: 50%; transform: translateY(calc(-50% - 4px)); background: transparent; border: 0; padding: 2px 4px; color: var(--fraco); }
+.atalho-paleta kbd { margin: 0; }
+.atalho-paleta:hover { background: transparent; color: var(--txt); }
+.atalho-paleta:hover kbd { opacity: 1; }
+#filtro:not(:placeholder-shown) + .atalho-paleta { display: none; }
+/* itens da lateral são <a> (Link do Next): sem sublinhado nem cor de link */
+#lateral a:not(.primario) { color: inherit; }
+#lateral a { text-decoration: none; }
+a.primario, a.fantasma { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; border: 1px solid transparent; border-radius: var(--raio-pequeno); }
+.barra-parar { display: flex; justify-content: center; width: min(840px, 100%); margin: 0 auto; padding: 0 24px 6px; }
 #lista { overflow-y: auto; flex: 1; padding: 0 8px 12px; scrollbar-width: thin; }
 .grupo-titulo { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .07em; color: var(--fraco); margin: 14px 8px 5px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 details > summary.grupo-titulo { cursor: pointer; list-style: none; }
@@ -513,7 +524,7 @@ h2 { font-size: 22px; letter-spacing: -.02em; margin: 0 0 4px; }
 /* quadro de tarefas */
 .nav-quadro { margin: 0 10px 6px; display: flex; align-items: center; gap: 8px; text-align: left; background: transparent; border: 1px solid var(--linha); border-radius: 9px; padding: 6px 10px; font-size: 13px; color: var(--txt); }
 .nav-quadro:hover { background: var(--painel); }
-#n-quadro:not(:empty) { margin-left: auto; background: var(--iris); color: var(--iris-txt); border-radius: 99px; padding: 0 7px; font-size: 11px; font-weight: 700; }
+#n-quadro:not(:empty), .nav-quadro > span:last-child:not(:empty) { margin-left: auto; background: var(--iris); color: var(--iris-txt); border-radius: 99px; padding: 0 7px; font-size: 11px; font-weight: 700; }
 #quadro { overflow: hidden; }
 .quadro-cab { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding: 22px 24px 10px; flex-wrap: wrap; }
 .quadro-cab h1 { margin: 0; }
@@ -588,7 +599,6 @@ h2 { font-size: 22px; letter-spacing: -.02em; margin: 0 0 4px; }
 .ponto.limite { background: var(--ambar-vivo); border-radius: 50%; opacity: .75; animation: chama 3s ease-in-out infinite; }
 .cab-limite { display: inline-flex; align-items: center; gap: 6px; color: var(--ambar-vivo); }
 .cab-limite button.mini { font-size: 11px; padding: 2px 8px; }
-.marca button + button { margin-left: 0; }
 .marca b { white-space: nowrap; }
 
 /* ================================================================ seletor de projeto (gh + local) */

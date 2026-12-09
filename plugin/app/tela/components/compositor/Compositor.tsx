@@ -133,7 +133,7 @@ export function Compositor({ sessaoId, aoEnviar, garantirSessao }: Props) {
           </button>
           <input id="arquivo" ref={arquivo} type="file" multiple hidden onChange={(e) => { adicionar([...(e.target.files || [])]); e.target.value = ''; }} />
           <Voz sessaoId={sessaoId} entradaRef={entrada} enviar={enviarEstavel} vozRef={vozRef} />
-          <span className="dica"><kbd>Enter</kbd> envia · <kbd>Shift Enter</kbd> quebra linha · <kbd>Alt V</kbd> fala · cole ou arraste arquivos</span>
+          <span className="dica" title="Enter envia · Shift+Enter quebra linha · Alt+V fala · cole (Ctrl+V) ou arraste arquivos"><kbd>Enter</kbd> envia · <kbd>Shift Enter</kbd> nova linha · <kbd>Alt V</kbd> fala</span>
           <button id="btn-enviar" type="button" className="primario" disabled={enviando} onClick={enviarEstavel}>Enviar <span aria-hidden="true">↵</span></button>
         </div>
       </div>
