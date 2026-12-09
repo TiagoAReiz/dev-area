@@ -11,6 +11,10 @@ import sys
 # garante que nada além do protocolo escreva no stdout
 _saida = sys.stdout
 sys.stdout = sys.stderr
+# pipes no Windows usam a codificação da locale: fixa UTF-8 (protocolo da PontePc)
+sys.stdin.reconfigure(encoding="utf-8")
+_saida.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 os.environ["COQUI_TOS_AGREED"] = "1"
 
 SILENCIO_S = 0.18
