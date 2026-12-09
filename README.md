@@ -129,6 +129,20 @@ Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). 
 
 - Se a extensão Claude in Chrome não responder porque o Chrome está fechado, o Claude da tela roda `plugin/app/ferramentas/chrome.mjs`: abre o Chrome com o seu perfil, espera a extensão conectar e tenta de novo.
 
+## Controle do PC (Windows)
+
+- O Claude da tela pode operar qualquer app do desktop que não tenha CLI, API ou web: vê as janelas e a árvore de controles
+  (clica e digita por elemento), tira print quando precisa ver e usa mouse e teclado por coordenada. Ferramentas `pc_*`.
+- **Interruptor por conversa:** ligado por padrão, pela tela e pelo celular. Para desligar numa conversa, ⋯ → **🖱 Controle do PC**.
+  Desligado, o Claude recusa todas as ferramentas `pc_*` daquela conversa.
+- **Botão de parar:** no cabeçalho, enquanto ele controla o PC aparece **🖱 controlando o PC** com **⏹ parar controle**.
+  Parado, o Claude não tenta de novo até você mandar outra mensagem. Esc também para a resposta.
+- **Log:** cada ação fica em `~/.dev-area/app/pc/<conversa>/acoes.jsonl`, com o print que foi tirado depois dela (PNG na mesma pasta).
+- **PC acordado:** enquanto a ponte roda (durante o uso), o Windows não entra em suspensão nem apaga a tela. Ela fecha sozinha
+  depois de uns 5 min sem comando e o PC volta ao normal.
+- **Premissa:** o PC precisa estar desbloqueado. Se estiver bloqueado, a ferramenta responde `PC bloqueado`.
+- **Só Windows.** Fora da v1: janelas elevadas (UAC) e sessão separada do Windows (o Claude opera a sua sessão, na sua tela).
+
 ## Voz
 
 - **🎙 Ditado** (ou Alt+V): o texto aparece no compositor enquanto você fala; Enter manda. Usa o reconhecimento de voz do Chrome/Edge (o áudio vai para o serviço de fala do navegador).
@@ -279,7 +293,7 @@ plugin/                            o que é instalado
   skills/<padrão>/SKILL.md         os padrões
   agents/                          subagentes do time (dev-rapido, dev, gate, revisor, qa-browser)
   workflows/time.js                workflow do time de agentes (skill implementar)
-  app/                             a tela: server.mjs, sessoes.mjs, vigias.mjs, atualizar.mjs + trocar.mjs (atualização rápida), ferramentas-mcp.mjs, limites.mjs (painel de limites), abrir.mjs, web/, ferramentas/ (video, vigia)
+  app/                             a tela: server.mjs, sessoes.mjs, vigias.mjs, atualizar.mjs + trocar.mjs (atualização rápida), ferramentas-mcp.mjs, limites.mjs (painel de limites), pc.mjs + pc/ponte.ps1 (controle do PC), abrir.mjs, web/, ferramentas/ (video, vigia)
   hooks/                           início de sessão (contexto + perfil) e registro das sessões do terminal
   perfil-base/                     base dos perfis
   referencia/chrome.md             como os padrões usam o navegador
