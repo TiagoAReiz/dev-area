@@ -220,6 +220,12 @@
       "namedRegex": "^/api/desligar(?:/)?$"
     },
     {
+      "page": "/api/erro-cliente",
+      "regex": "^/api/erro\\-cliente(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/erro\\-cliente(?:/)?$"
+    },
+    {
       "page": "/api/estado",
       "regex": "^/api/estado(?:/)?$",
       "routeKeys": {},

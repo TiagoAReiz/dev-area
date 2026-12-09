@@ -13,6 +13,7 @@
     "/api/contas/gemini/usar-chave": {},
     "/api/contexto": {},
     "/api/desligar": {},
+    "/api/erro-cliente": {},
     "/api/estado": {},
     "/api/eventos": {},
     "/api/issues": {},

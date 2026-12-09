@@ -14,6 +14,7 @@
   "/api/contas/route": "/api/contas",
   "/api/contexto/route": "/api/contexto",
   "/api/desligar/route": "/api/desligar",
+  "/api/erro-cliente/route": "/api/erro-cliente",
   "/api/estado/route": "/api/estado",
   "/api/eventos/route": "/api/eventos",
   "/api/issues/route": "/api/issues",

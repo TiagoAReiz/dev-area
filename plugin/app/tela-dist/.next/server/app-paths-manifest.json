@@ -14,6 +14,7 @@
   "/api/contas/route": "app/api/contas/route.js",
   "/api/contexto/route": "app/api/contexto/route.js",
   "/api/desligar/route": "app/api/desligar/route.js",
+  "/api/erro-cliente/route": "app/api/erro-cliente/route.js",
   "/api/estado/route": "app/api/estado/route.js",
   "/api/eventos/route": "app/api/eventos/route.js",
   "/api/issues/route": "app/api/issues/route.js",

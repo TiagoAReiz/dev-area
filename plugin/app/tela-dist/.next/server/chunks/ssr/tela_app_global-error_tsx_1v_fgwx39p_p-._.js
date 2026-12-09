@@ -1,0 +1,3 @@
+module.exports=[62078,a=>{"use strict";let b=(0,a.i(11857).registerClientReference)(function(){throw Error("Attempted to call the default export of [project]/tela/app/global-error.tsx from the server, but it's on the client. It's not possible to invoke a client function from the server, it can only be rendered as a Component or passed to props of a Client Component.")},"[project]/tela/app/global-error.tsx","default");a.s(["default",0,b])},2011,a=>{"use strict";var b=a.i(62078);a.n(b)},65661,function(a){a.n(a.i(2011))}];
+
+//# sourceMappingURL=tela_app_global-error_tsx_1v_fgwx39p_p-._.js.map
