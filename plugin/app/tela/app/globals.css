@@ -812,3 +812,11 @@ body.outra-ia .btn-voltar { display: none; }
 .toasts { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; flex-direction: column; gap: var(--esp-2); align-items: center; pointer-events: none; }
 .toasts .toast { background: var(--txt); color: var(--bg); padding: 8px 16px; border-radius: var(--raio); box-shadow: var(--sombra-alta); font-size: 13px; max-width: 90vw; animation: surge var(--t) ease-out; }
 @media (max-width: 640px) { .toasts { bottom: auto; top: max(12px, env(safe-area-inset-top)); } }
+
+/* ================================================================ tela de erro (error.tsx / global-error.tsx) */
+.falha-tela { max-width: 640px; margin: 12vh auto 0; padding: 0 24px; }
+.falha-tela h2 { margin: 0 0 6px; font-size: 20px; }
+.falha-tela .sub { color: var(--sub); margin: 0 0 14px; }
+.falha-tela pre { background: var(--codigo); border: 1px solid var(--linha); border-radius: var(--raio-pequeno); padding: 10px 12px; font: 12.5px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; max-height: 30vh; overflow: auto; }
+.falha-tela .botoes { display: flex; gap: 8px; margin-top: 14px; }
+.falha-global { min-height: 100vh; }
