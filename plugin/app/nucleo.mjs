@@ -19,6 +19,7 @@ import { Previews, ErroPreview, sugerirComando } from './preview.mjs';
 import { Projetos, workfolderPadrao } from './projetos.mjs';
 import { criarProjeto, problemaNoNome, ErroProjeto } from './criar-projeto.mjs';
 import { Voz, NOTA_VOZ } from './voz.mjs';
+import { Taylor } from './taylor.mjs';
 import { estadoContas, abrirLogin, instalar as instalarIa, IAS, abrirNoVscode, usarChaveNoGemini, aoExecutar, comando, modeloGeminiPadrao } from './ias.mjs';
 import { Contas, ErroConta, statusLogin } from './contas.mjs';
 import { RegistroUso, ultimoSnapshotCodex, limitesCodexAoVivo, itemClaude, itemCodex, itemGemini } from './limites.mjs';
@@ -30,8 +31,10 @@ export function nucleo() {
   return n;
 }
 
-export function iniciarNucleo() {
+// opcoes (testes): { taylor: { comando, ...ajustes de Taylor }, abrirNoNavegador }
+export function iniciarNucleo(opcoes = {}) {
   if (globalThis.__devarea) return globalThis.__devarea;
+  const abrirNavegador = opcoes.abrirNoNavegador || abrirNoNavegador;
 
   const AQUI = path.dirname(fileURLToPath(import.meta.url));
   const PLUGIN = path.resolve(AQUI, '..');
@@ -408,6 +411,18 @@ ${v.entao && !r.semAcao
     for (const [ip, srv] of servidoresRede) { srv.close(); srv.closeAllConnections?.(); servidoresRede.delete(ip); }
   }
 
+  // "Olá Taylor": abre uma conversa nova em modo voz; "Taylor" e "Taylor, para" viram eventos para a tela.
+  async function aoDespertar() {
+    const cfg = sessoes.config();
+    const s = await sessoes.criar({ pasta: cfg.taylorPasta || os.homedir(), modo: cfg.taylorModo || 'bypassPermissions', titulo: 'Taylor' });
+    const id = s.meta.id;
+    emitir(null, { k: 'taylor', acao: 'despertar', sessao: id });
+    if (eventos.listenerCount('ev') === 0) abrirNavegador(`http://127.0.0.1:${PORTA}/conversa/${id}?taylor=1`);
+  }
+  const taylor = new Taylor({ area: AREA, ...(opcoes.taylor || {}), log: (m) => console.error(m),
+    aoDespertar, aoNome: () => emitir(null, { k: 'taylor', acao: 'nome' }), aoParar: () => emitir(null, { k: 'taylor', acao: 'parar' }) });
+  if (sessoes.config().taylorOuvir !== false) taylor.ligar();
+
   // Desliga tudo (sessões, vigias, previews, portas) e sai. Usado por /api/desligar, sinais e pela atualização.
   let encerrando = false;
   function encerrar() {
@@ -415,6 +430,8 @@ ${v.entao && !r.semAcao
     encerrando = true;
     sessoes.encerrarTodas();
     pontePc.fechar();
+    taylor.desligar();
+    voz.fechar();
     vigias.encerrar();
     previews.pararTodos();
     desligarRede();
@@ -428,7 +445,7 @@ ${v.entao && !r.semAcao
 
   const n = {
     VERSAO, PORTA, COOKIE, TOKEN, AREA, APP, PLUGIN, DADOS, AQUI, TIPOS,
-    sessoes, vigias, tarefas, previews, contas, rede, projetos, voz, atualizador, registroUso,
+    sessoes, vigias, tarefas, previews, contas, rede, projetos, voz, taylor, atualizador, registroUso,
     TIPOS_VIGIA,
     eventos, emitir,
     ligarRede, desligarRede, servidoresRede, registrarServidor, encerrar,
