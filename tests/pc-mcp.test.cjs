@@ -128,3 +128,14 @@ test('ferramentasDeVigia inclui pc_* só com a ponte', async () => {
     assert.ok(com.permitidas.includes(`mcp__dev-area-tela__pc_${n}`), n);
   }
 });
+
+test('ferramentasDeVigia: agente_* só na conversa principal', async () => {
+  const { sessao, ferramentasDeVigia } = await montar();
+  const principal = ferramentasDeVigia({ vigias: {}, sessao });
+  assert.ok(principal.permitidas.includes('mcp__dev-area-tela__agente_criar'));
+  const pai = sessao.meta.pai;
+  sessao.meta.pai = 'conversa-principal';
+  const filha = ferramentasDeVigia({ vigias: {}, sessao });
+  sessao.meta.pai = pai;
+  assert.ok(!filha.permitidas.some((p) => p.includes('__agente_')));
+});

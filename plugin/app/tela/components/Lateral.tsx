@@ -1,9 +1,9 @@
 'use client';
 // Lateral: conversas por status, busca, quadro, agentes, uso da assinatura e rodapé
 // (porta das seções "lista lateral" e "uso da assinatura" de web/app.js). Em tela estreita vira gaveta.
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, Suspense, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { api } from '../lib/api';
 import { useAcoes, useEstado } from '../lib/estado';
 import { emQuanto, horaLocal, nivelCtx, nomePasta, paraMs, quando, quandoFuturo, tokens } from '../lib/formatacao';
@@ -70,6 +70,21 @@ function ItemSessao({ s, atual }: { s: any; atual: boolean }) {
         {nv ? <span className={`ctx-tag ${nv}`} title="Contexto da conversa">{`ctx ${Math.round(pct)}%`}</span> : null}
       </span>
       {pct != null ? <span className={`ctx-fio ${nv}`} aria-hidden="true"><i style={{ width: `${Math.min(100, pct)}%` }} /></span> : null}
+    </Link>
+  );
+}
+
+function ItemAgente({ s }: { s: any }) {
+  const agenteUrl = useSearchParams().get('agente');
+  const statusTxt = STATUS[s.status] || s.status;
+  const titulo = String(s.titulo || 'Agente').replace(/^🤖\s*/, '');
+  return (
+    <Link href={`/conversa/${s.pai}?agente=${s.id}`} data-agente={s.id} className={`item agente${agenteUrl === s.id ? ' ativo' : ''}${s.status === 'esperando' ? ' precisa' : ''}`}
+      title={`${titulo}
+${statusTxt}`} aria-label={`Agente ${titulo}: ${statusTxt}`} aria-current={agenteUrl === s.id ? 'page' : undefined}>
+      <span className={`ponto ${s.status === 'fila' ? 'nova' : s.status}`} aria-hidden="true" />
+      <span className="t">{titulo}</span>
+      <span className="q">{quando(s.atualizada)}</span>
     </Link>
   );
 }
@@ -193,7 +208,13 @@ export function Lateral() {
   }, [e.ui.modal, idConversa, router]);
 
   const f = filtro.toLowerCase();
+  const filhosDe: Record<string, any[]> = {};
+  for (const s of Object.values<any>(e.sessoes)) {
+    if (s.pai && e.sessoes[s.pai]) (filhosDe[s.pai] ||= []).push(s);
+  }
+  for (const l of Object.values(filhosDe)) l.sort((a, b) => (a.criada || 0) - (b.criada || 0));
   const todas = Object.values<any>(e.sessoes).sort((a, b) => b.atualizada - a.atualizada)
+    .filter((s) => !(s.pai && e.sessoes[s.pai]))
     .filter((s) => !f || `${s.titulo} ${s.pasta}`.toLowerCase().includes(f));
   const precisa = todas.filter((s) => !s.arquivada && s.status === 'esperando');
   const ativas = todas.filter((s) => !s.arquivada && s.status !== 'esperando');
@@ -207,6 +228,17 @@ export function Lateral() {
   const nAgentes = Object.values<any>(e.sessoes).reduce((t, s) => t + (s.agentesAtivos || 0), 0);
   const nConvs = Object.values<any>(e.sessoes).filter((s) => s.agentesAtivos).length;
   const nQuadro = e.tarefas.filter((t) => t.coluna === 'rodando' || t.coluna === 'revisao').length;
+
+  const itemComAgentes = (s: any) => (
+    <Fragment key={s.id}>
+      <ItemSessao s={s} atual={s.id === idConversa} />
+      {filhosDe[s.id]?.length ? (
+        <div className="arvore-agentes">
+          <Suspense fallback={null}>{filhosDe[s.id].map((a) => <ItemAgente key={a.id} s={a} />)}</Suspense>
+        </div>
+      ) : null}
+    </Fragment>
+  );
 
   const abrirComGaveta = (nome: 'limites' | 'contas' | 'celular') => { setAberta(false); abrirModal(nome); };
 
@@ -241,14 +273,14 @@ export function Lateral() {
         <nav id="lista" aria-label="Lista de conversas">
           {precisa.length ? <>
             <div className="grupo-titulo chama">{`◆ Precisa de você (${precisa.length})`}</div>
-            {precisa.map((s) => <ItemSessao key={s.id} s={s} atual={s.id === idConversa} />)}
+            {precisa.map(itemComAgentes)}
           </> : null}
           {vigias.length ? <>
             <div className="grupo-titulo">{`Vigiando (${vigias.filter((v) => v.estado === 'ativo').length})`}</div>
             {vigias.map((v) => <ItemVigia key={v.id} v={v} />)}
           </> : null}
           <div className="grupo-titulo">Conversas</div>
-          {ativas.length ? ativas.map((s) => <ItemSessao key={s.id} s={s} atual={s.id === idConversa} />)
+          {ativas.length ? ativas.map(itemComAgentes)
             : <div className="vazio-lista">Nenhuma ainda. Comece uma nova.</div>}
           {term.length ? <>
             <div className="grupo-titulo">No terminal</div>
@@ -267,7 +299,7 @@ export function Lateral() {
           {arquivadas.length ? (
             <details open={arquivadasAbertas} onToggle={(ev) => setArquivadasAbertas((ev.target as HTMLDetailsElement).open)}>
               <summary className="grupo-titulo">{`Arquivadas (${arquivadas.length})`}</summary>
-              {arquivadas.map((s) => <ItemSessao key={s.id} s={s} atual={s.id === idConversa} />)}
+              {arquivadas.map(itemComAgentes)}
             </details>
           ) : null}
         </nav>

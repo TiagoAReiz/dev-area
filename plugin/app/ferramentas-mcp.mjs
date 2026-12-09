@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { IAS, executar, estadoContas } from './ias.mjs';
 import { pcDisponivel, paraTela } from './pc.mjs';
+import { ferramentasDeOrquestrador } from './orquestrador.mjs';
 
 const NOME = 'dev-area-tela';
 const texto = (t) => ({ content: [{ type: 'text', text: t }] });
@@ -80,7 +81,9 @@ Tipos e "quando":
 
   const ia = ferramentasDeIa({ sessao });
   const pc = pcDisponivel() && ponte ? ferramentasDePc({ sessao, ponte, log: logPc }) : [];
-  const todas = [criar, listar, cancelar, ...ia, ...pc];
+  // agentes não ganham as ferramentas agente_* (um nível só): só a conversa principal orquestra
+  const orq = sessao.meta.pai ? [] : ferramentasDeOrquestrador({ sessao });
+  const todas = [criar, listar, cancelar, ...ia, ...pc, ...orq];
   return {
     servidores: { [NOME]: createSdkMcpServer({ name: NOME, version: '1.0.0', tools: todas }) },
     permitidas: todas.map((t) => `mcp__${NOME}__${t.name}`),
