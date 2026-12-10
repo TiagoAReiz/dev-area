@@ -289,6 +289,9 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     // o ouvinte do PC também ouve a caixa de som: "Taylor" dito pela própria Taylor não pode calá-la
     const falouONome = /\btaylor\b/.test(normalizar(`${st.fila.map((f) => f.texto).join(' ')} ${st.recentes.slice(-1).join(' ')}`));
     if (acao === 'nome' && falouONome && (st.falando || Date.now() - st.fimFala < 2500)) return;
+    // com ela falando, o ouvinte do PC (Vosk) confunde a própria voz/barulho com "Taylor": aí quem decide é o
+    // reconhecimento do navegador (filtra o eco), que também cala ao ouvir "Taylor"
+    if (acao === 'nome' && st.falando) return;
     calar();
     if (acao === 'nome') { st.travada = false; st.forcarEnvio = true; } // a próxima fala vai mesmo com o turno em andamento
     else {
