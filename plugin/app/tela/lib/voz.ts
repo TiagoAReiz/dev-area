@@ -7,6 +7,9 @@ const CORTE_TELA = /^\s*---\s*$/m; // o que vem depois de uma linha "---" fica s
 
 const normalizar = (s: unknown): string => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9\s]/g, ' ');
 const palavras = (s: unknown): string[] => normalizar(s).split(/\s+/).filter((w) => w.length > 1);
+// palavras que chamam a Taylor ("escuta" pega bem melhor no ouvinte do PC) e jeitos que o navegador escreve "Taylor"
+const CHAMADAS = new Set(['taylor', 'taylo', 'teilor', 'tailor', 'escuta']);
+const soChamada = (s: unknown): boolean => { const p = palavras(s); return p.length > 0 && p.length <= 3 && p.every((w) => CHAMADAS.has(w)); };
 
 export function limparParaFala(md: unknown): string {
   return String(md || '')
@@ -103,7 +106,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
       }
       // enquanto ela fala: ignora o eco da própria voz; fala de verdade por cima interrompe
       const ouvido = (novoFinal + parcial).trim();
-      const soNome = st.conversa && palavras(ouvido).join(' ') === 'taylor';
+      const soNome = st.conversa && soChamada(ouvido);
       // "trava": não manda nem reabre o microfone; a fala em andamento segue (só o nome ou o botão destravam)
       if (st.conversa && ehTrava(ouvido) && !(st.falando && ehEco(ouvido))) { travar(); return; }
       if (st.falando) {
@@ -412,7 +415,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
       st.conversa = true; gravarLS('vozConversa', '1'); st.travada = false; desenhar(); bip();
     }
     // o ouvinte do PC também ouve a caixa de som: "Taylor" dito pela própria Taylor não pode calá-la
-    const falouONome = /\btaylor\b/.test(normalizar(`${st.fila.map((f) => f.texto).join(' ')} ${st.recentes.slice(-1).join(' ')}`));
+    const falouONome = /\b(taylor|escuta)\b/.test(normalizar(`${st.fila.map((f) => f.texto).join(' ')} ${st.recentes.slice(-1).join(' ')}`));
     if (acao === 'nome' && falouONome && (st.falando || Date.now() - st.fimFala < 2500) && conf < CONF_ECO) return;
     calar();
     if (acao === 'nome') { st.travada = false; passarAVez(); descartarGravacao(); } // a próxima fala vai mesmo com o turno em andamento

@@ -6,7 +6,7 @@ import json
 import queue
 import sys
 
-GRAMATICA = ["olá taylor", "oi taylor", "taylor para", "taylor", "[unk]"]
+GRAMATICA = ["olá taylor", "oi taylor", "taylor para", "taylor", "escuta", "[unk]"]
 # Gramática restrita "puxa" qualquer som para a palavra mais parecida: só aceita com confiança alta em todas as palavras.
 # "taylor" sozinho é o mais fácil de dar falso positivo (barulho, a própria Taylor na caixa de som): exige mais.
 def saida(obj):
@@ -18,11 +18,13 @@ CONF_TAYLOR = 0.85  # certeza mínima na palavra "taylor" para despertar e parar
 # Vale igual com ela falando ou não (a tela só ignora o eco do próprio nome). O evento leva "conf" para o log.
 CONF_NOME = 0.45
 CONF_SAUDACAO = 0.5  # "olá"/"oi" vêm com menos certeza (o próprio teste deu 0,74 para "olá")
+# "escuta": mesmo efeito do "taylor" sozinho (nome). Palavra em português: o modelo pega com 1,0 (o "taylor", em inglês, oscila)
+CONF_ESCUTA = 0.8
 
 
 def evento(texto, resultado=None):
     """Texto do Vosk (com ou sem as palavras e a certeza de cada uma) -> despertar | parar | nome | None.
-    Ignora o ruído em volta ([unk]): "taylor [unk]" ainda é o nome."""
+    Ignora o ruído em volta ([unk]): "taylor [unk]" ainda é o nome. "escuta" vale como o nome."""
     if resultado is not None and resultado.get("result"):
         palavras = [(w.get("word", ""), w.get("conf", 0)) for w in resultado["result"]]
     else:
@@ -30,11 +32,11 @@ def evento(texto, resultado=None):
     uteis = [(w, c) for w, c in palavras if w != "[unk]"]
     nomes = [w for w, _ in uteis]
     if "taylor" not in nomes:
-        return None
+        return "nome" if any(w == "escuta" and c >= CONF_ESCUTA for w, c in uteis) else None
     i = nomes.index("taylor")
     conf = uteis[i][1]
     if conf < CONF_NOME:
-        return None
+        return "nome" if any(w == "escuta" and c >= CONF_ESCUTA for w, c in uteis) else None
     antes = uteis[i - 1] if i > 0 else None
     depois = uteis[i + 1] if i + 1 < len(uteis) else None
     if conf >= CONF_TAYLOR and antes and antes[0] in ("olá", "oi") and antes[1] >= CONF_SAUDACAO:
@@ -45,10 +47,12 @@ def evento(texto, resultado=None):
 
 
 def certeza(resultado):
-    """Certeza da palavra "taylor" no resultado do Vosk (1.0 se veio sem as palavras)."""
-    for w in (resultado or {}).get("result") or []:
-        if w.get("word") == "taylor":
-            return round(float(w.get("conf", 0)), 3)
+    """Certeza da palavra "taylor" (ou "escuta") no resultado do Vosk (1.0 se veio sem as palavras)."""
+    ws = (resultado or {}).get("result") or []
+    for alvo in ("taylor", "escuta"):
+        for w in ws:
+            if w.get("word") == alvo:
+                return round(float(w.get("conf", 0)), 3)
     return 1.0
 
 
