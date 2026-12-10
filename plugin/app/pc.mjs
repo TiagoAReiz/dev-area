@@ -23,7 +23,8 @@ export function comandoPadrao() {
 }
 
 export class PontePc {
-  constructor({ comando = comandoPadrao(), timeoutMs = 20000, ociosoMs = 300000 } = {}) {
+  constructor({ comando = comandoPadrao(), timeoutMs = 20000, ociosoMs = 300000, prontoMs = PRONTO_MS } = {}) {
+    this.prontoMs = prontoMs;
     this.comando = comando;
     this.timeoutMs = timeoutMs;
     this.ociosoMs = ociosoMs;
@@ -81,7 +82,7 @@ export class PontePc {
     this.proc = p;
     this.prontaOk = false;
     this.pronto = new Promise((ok, falha) => {
-      const timer = setTimeout(() => this.encerrar(p, new Error('a ponte do PC não iniciou')), PRONTO_MS);
+      const timer = setTimeout(() => this.encerrar(p, new Error('a ponte do PC não iniciou')), this.prontoMs);
       this.prontoPend = { ok, falha, timer };
     });
     this.pronto.catch(() => {}); // quem espera trata; evita rejeição sem dono

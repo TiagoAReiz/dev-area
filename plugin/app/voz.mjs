@@ -38,9 +38,15 @@ export class Voz {
   motorTaylor() {
     if (!this.motor) {
       const { python, ref } = this.taylor;
-      this.motor = new PontePc({ comando: [python, path.join(AQUI, 'voz', 'taylor.py'), '--ref', ref], timeoutMs: 120_000, ociosoMs: 30 * 60_000 });
+      this.motor = new PontePc({ comando: [python, path.join(AQUI, 'voz', 'taylor.py'), '--ref', ref], timeoutMs: 120_000, ociosoMs: 4 * 60 * 60_000, prontoMs: 180_000 });
     }
     return this.motor;
+  }
+
+  // sobe o XTTS em segundo plano (a 1ª carga leva até ~1 min): a primeira fala já sai rápido
+  aquecer() {
+    if (!this.taylor.instalada && !this.motor) return Promise.resolve(false);
+    return this.motorTaylor().enviar('ping').then(() => true, () => false);
   }
 
   fechar() { this.motor?.fechar(); }

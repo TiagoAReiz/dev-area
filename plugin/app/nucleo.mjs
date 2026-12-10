@@ -413,6 +413,7 @@ ${v.entao && !r.semAcao
 
   // "Olá Taylor": abre uma conversa nova em modo voz; "Taylor" e "Taylor, para" viram eventos para a tela.
   async function aoDespertar() {
+    voz.aquecer();
     const cfg = sessoes.config();
     const s = await sessoes.criar({ pasta: cfg.taylorPasta || os.homedir(), modo: cfg.taylorModo || 'bypassPermissions', titulo: 'Taylor' });
     const id = s.meta.id;
@@ -421,7 +422,7 @@ ${v.entao && !r.semAcao
   }
   const taylor = new Taylor({ area: AREA, ...(opcoes.taylor || {}), log: (m) => console.error(m),
     aoDespertar, aoNome: () => emitir(null, { k: 'taylor', acao: 'nome' }), aoParar: () => emitir(null, { k: 'taylor', acao: 'parar' }) });
-  if (sessoes.config().taylorOuvir !== false) taylor.ligar();
+  if (sessoes.config().taylorOuvir !== false) { taylor.ligar(); if (taylor.estado().instalada) voz.aquecer(); }
 
   // Desliga tudo (sessões, vigias, previews, portas) e sai. Usado por /api/desligar, sinais e pela atualização.
   let encerrando = false;

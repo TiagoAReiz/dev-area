@@ -72,7 +72,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   };
   let vivo = true;
   const lendo = () => st.ler || st.conversa;
-  api('GET', '/api/voz').then((r) => { st.piper = !!r.piper; }).catch(() => {});
+  api('GET', '/api/voz').then((r) => { st.piper = !!(r.piper || r.taylor); }).catch(() => {});
 
   // ---------------------------------------------------------------- ouvir
   if (!SR) for (const b of [botaoMic, botaoConversa]) { b.disabled = true; b.title = 'Este navegador não tem reconhecimento de voz (use Chrome ou Edge)'; }
@@ -286,6 +286,9 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
       return;
     }
     if (!st.conversa) return;
+    // o ouvinte do PC também ouve a caixa de som: "Taylor" dito pela própria Taylor não pode calá-la
+    const falouONome = /\btaylor\b/.test(normalizar(`${st.fila.map((f) => f.texto).join(' ')} ${st.recentes.slice(-1).join(' ')}`));
+    if (acao === 'nome' && falouONome && (st.falando || Date.now() - st.fimFala < 2500)) return;
     calar();
     if (acao === 'nome') { st.travada = false; st.forcarEnvio = true; } // a próxima fala vai mesmo com o turno em andamento
     else {
