@@ -23,6 +23,8 @@ export type Acoes = {
   recarregar(): Promise<void>; carregarSessao(id: string): Promise<void>;
   abrirModal(nome: NomeModal, args?: any): void; fecharModal(): void;
   toast(texto: string, ms?: number): void; mudarTema(t: Tema): void;
+  // tema só desta aba (deep link /jarvis): não grava no localStorage, então não muda o tema salvo deste navegador
+  temaDaAba(t: Tema): void;
 }
 
 const inicial: Estado = {
@@ -33,6 +35,7 @@ const inicial: Estado = {
   conectado: false, delta: {}, previews: {}, uso: null, limite: null, limites: null, rede: null, progressoProjeto: '',
 };
 
+const TEMA_ABA = 'devarea-tema-aba';
 const CtxEstado = createContext<Estado>(inicial);
 const CtxAcoes = createContext<Acoes | null>(null);
 
@@ -81,10 +84,15 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
   const fecharModal = useCallback(() => mudar((e) => ({ ...e, ui: { ...e.ui, modal: null, modalArgs: undefined } })), [mudar]);
   const mudarTema = useCallback((t: Tema) => {
     document.documentElement.dataset.tema = t;
-    try { localStorage.setItem('devarea-tema', t); } catch { /* sem storage */ }
+    try { localStorage.setItem('devarea-tema', t); sessionStorage.removeItem(TEMA_ABA); } catch { /* sem storage */ }
     mudar((e) => ({ ...e, ui: { ...e.ui, tema: t } }));
     toast(t === 'neon' ? 'Tema neon ligado' : t === 'jarvis' ? 'Modo Jarvis ligado' : 'Tema clássico');
   }, [mudar, toast]);
+  const temaDaAba = useCallback((t: Tema) => {
+    document.documentElement.dataset.tema = t;
+    try { sessionStorage.setItem(TEMA_ABA, t); } catch { /* sem storage */ }
+    mudar((e) => ({ ...e, ui: { ...e.ui, tema: t, temaPronto: true } }));
+  }, [mudar]);
 
   const aoEvento = useCallback((sid: string, ev: any) => {
     const antes = ref.current;
@@ -179,10 +187,10 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
     });
   }, [mudar, toast]);
 
-  // tema salvo
+  // tema salvo (o da aba, vindo do deep link /jarvis, vale antes do salvo e some ao fechar a aba)
   useEffect(() => {
     let t: string | null = null;
-    try { t = localStorage.getItem('devarea-tema'); } catch { /* */ }
+    try { t = sessionStorage.getItem(TEMA_ABA) || localStorage.getItem('devarea-tema'); } catch { /* */ }
     const tema: Tema = t === 'classico' || t === 'jarvis' ? t : 'neon';
     document.documentElement.dataset.tema = tema;
     mudar((e) => ({ ...e, ui: { ...e.ui, tema, temaPronto: true } }));
@@ -226,8 +234,8 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
     document.title = n ? `(${n}) dev-area` : 'dev-area';
   }, [estado.sessoes]);
 
-  const acoes = useMemo<Acoes>(() => ({ recarregar, carregarSessao, abrirModal, fecharModal, toast, mudarTema }),
-    [recarregar, carregarSessao, abrirModal, fecharModal, toast, mudarTema]);
+  const acoes = useMemo<Acoes>(() => ({ recarregar, carregarSessao, abrirModal, fecharModal, toast, mudarTema, temaDaAba }),
+    [recarregar, carregarSessao, abrirModal, fecharModal, toast, mudarTema, temaDaAba]);
 
   return (
     <CtxAcoes.Provider value={acoes}>

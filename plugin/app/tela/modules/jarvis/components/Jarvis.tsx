@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlternarTema } from '../../../components/AlternarTema';
-import { Compositor } from '../../../components/compositor/Compositor';
+import { Compositor, type ControleCompositor } from '../../../components/compositor/Compositor';
 import { api } from '../../../lib/api';
 import { useAcoes, useEstado } from '../../../lib/estado';
 import { md } from '../../../lib/markdown';
@@ -15,6 +15,7 @@ import { LinhaDoTempo } from '../../conversa/components/LinhaDoTempo';
 import { PainelAgente } from '../../conversa/components/PainelAgente';
 import { ATIVOS, PainelAgentes, PainelPendentes, PainelRelatorios, PainelVigias } from './Hud';
 import { Nucleo, type EstadoNucleo } from './Nucleo';
+import { audioJaLiberado, BotaoCamera, CamadaFalar, reduzirImagem, useTelaAcordada } from './Celular';
 
 // Conversa principal para abrir no modo Jarvis: a de agentes mais recente; sem nenhuma, a conversa mais recente.
 export function escolherPrincipal(sessoes: Record<string, any>): string | undefined {
@@ -68,7 +69,9 @@ export function Jarvis({ id }: { id: string }) {
   const estado = useEstado();
   const { carregarSessao, toast } = useAcoes();
   const router = useRouter();
-  const pedidoAgente = useSearchParams().get('agente');
+  const params = useSearchParams();
+  const pedidoAgente = params.get('agente');
+  const pedidoOuvir = params.get('ouvir') === '1';
   const sessao = estado.sessoes[id];
   const eventos = estado.eventos[id];
   const delta = estado.delta[id] || '';
@@ -77,6 +80,32 @@ export function Jarvis({ id }: { id: string }) {
   const relogio = useRelogio();
   const [historico, setHistorico] = useState(false);
   const [detalhe, setDetalhe] = useState(false);
+  const controle = useRef<ControleCompositor | null>(null);
+  const [nAnexos, setNAnexos] = useState(0);
+  const [camada, setCamada] = useState(false);
+  useTelaAcordada(!!voz?.conversa);
+
+  // deep link /jarvis (?ouvir=1): começa a ouvir já. Se o navegador ainda não deixa tocar som (iOS sem toque),
+  // mostra a camada "toque para falar": o toque libera microfone e áudio e liga a conversa por voz.
+  const ouvirFeito = useRef(false);
+  useEffect(() => {
+    if (!pedidoOuvir || ouvirFeito.current) return;
+    ouvirFeito.current = true;
+    router.replace(`/conversa/${id}`);
+    const v = controle.current?.voz();
+    if (v && v.temReconhecimento && audioJaLiberado()) v.taylor('despertar');
+    else setCamada(true);
+  }, [pedidoOuvir, id, router]);
+  const aoTocarCamada = useCallback(() => {
+    const v = controle.current?.voz();
+    setCamada(false);
+    if (!v) return;
+    v.liberarAudio();
+    if (v.temReconhecimento) v.taylor('despertar');
+  }, []);
+  const aoFotografar = useCallback(async (arquivos: File[]) => {
+    controle.current?.adicionar(await Promise.all(arquivos.map((f) => reduzirImagem(f))));
+  }, []);
 
   useEffect(() => { carregarSessao(id).catch((e) => toast(e.message)); }, [id, carregarSessao, toast]);
 
@@ -127,6 +156,7 @@ export function Jarvis({ id }: { id: string }) {
 
   // o núcleo é o botão da voz: falando, cala; senão liga/desliga a conversa por voz (o clique libera o áudio no navegador)
   const aoClicarNucleo = useCallback(() => {
+    controle.current?.voz()?.liberarAudio();
     if (voz?.falando) { document.getElementById('btn-ler')?.click(); return; }
     document.getElementById('btn-conversa-voz')?.click();
   }, [voz?.falando]);
@@ -205,8 +235,19 @@ export function Jarvis({ id }: { id: string }) {
       </div>
 
       <div className="jv-entrada">
-        <Compositor sessaoId={id} aoEnviar={aoEnviar} />
+        {nAnexos ? (
+          <div className="jv-anexo-pendente" role="status">
+            <span>{`📎 ${nAnexos === 1 ? '1 anexo vai' : `${nAnexos} anexos vão`} junto com a próxima fala`}</span>
+            <button type="button" className="jv-botao" onClick={() => controle.current?.enviar()}>Enviar agora</button>
+            <button type="button" className="jv-icone" aria-label="Descartar anexos" onClick={() => controle.current?.limparAnexos()}>✕</button>
+          </div>
+        ) : null}
+        <div className="jv-entrada-linha">
+          <BotaoCamera aoEscolher={aoFotografar} />
+          <Compositor sessaoId={id} aoEnviar={aoEnviar} controle={controle} aoMudarAnexos={setNAnexos} />
+        </div>
       </div>
+      {camada ? <CamadaFalar aoTocar={aoTocarCamada} semVoz={controle.current?.voz()?.temReconhecimento === false} /> : null}
 
       {historico ? (
         <aside className="jv-gaveta" aria-label="Histórico da conversa">

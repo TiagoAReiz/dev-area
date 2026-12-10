@@ -62,6 +62,8 @@ export type ControleVoz = {
   ouvir(op?: { manterFala?: boolean }): void; estado: EstadoVoz; emConversa(): boolean;
   taylor(acao: 'despertar' | 'nome' | 'parar', conf?: number): void; // eventos da Taylor (ouvinte do PC) e ?taylor=1
   destruir(): void; // tira o que a voz ligou no documento (a versão sem React vivia a página inteira)
+  liberarAudio(): void; // chamar dentro de um toque: o iOS só deixa tocar som (AudioContext e voz do sistema) depois de um gesto
+  temReconhecimento: boolean;
 };
 export type OpcoesVoz = {
   entrada: HTMLTextAreaElement;
@@ -253,6 +255,20 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   }
   // PCM 16 bits mono em fluxo (Gemini): toca cada pedaço assim que chega, emendando no tempo do AudioContext
   let ctxAudio: AudioContext | null = null;
+  // No iOS o AudioContext nasce suspenso e só volta com resume() dentro de um gesto; a voz do sistema idem.
+  // Aqui cria/retoma o contexto da fala e toca um silêncio curtinho para deixar os dois liberados até a página fechar.
+  function liberarAudio() {
+    try {
+      const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+      if (Ctx) {
+        const ctx: AudioContext = ctxAudio && ctxAudio.state !== 'closed' ? ctxAudio : (ctxAudio = new Ctx());
+        ctx.resume().catch(() => {});
+        const f = ctx.createBufferSource();
+        f.buffer = ctx.createBuffer(1, 1, 22050); f.connect(ctx.destination); f.start(0);
+      }
+    } catch { /* sem áudio */ }
+    try { if (temSintese()) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch { /* */ }
+  }
   function tocarFluxo(r: Response, taxa: number, g: number): Promise<void> {
     return new Promise<void>((ok) => {
       const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
@@ -293,6 +309,25 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
       })();
     });
   }
+  // Áudio pronto (WAV/MP3) pelo AudioContext já liberado: no iOS um new Audio() fora de gesto não toca.
+  async function tocarNoContexto(blob: Blob, g: number): Promise<boolean> {
+    const ctx = ctxAudio;
+    if (!ctx) return false;
+    let buf: AudioBuffer;
+    try { buf = await ctx.decodeAudioData(await blob.arrayBuffer()); } catch { return false; }
+    if (g !== st.geracao) return true;
+    await new Promise<void>((ok) => {
+      const f = ctx.createBufferSource();
+      f.buffer = buf; f.playbackRate.value = velocidade(); f.connect(ctx.destination);
+      let feito = false;
+      const fim = () => { if (feito) return; feito = true; if (st.fluxo === parar) st.fluxo = null; ok(); };
+      const parar = { parar() { try { f.stop(); } catch { /* já parou */ } fim(); } };
+      st.fluxo = parar;
+      f.onended = fim;
+      f.start();
+    });
+    return true;
+  }
   function tocarSistema(texto: string, g: number): Promise<void> {
     return new Promise((ok) => {
       if (!temSintese() || g !== st.geracao) return ok();
@@ -314,6 +349,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
       }
       const blob = r ? await r.blob().catch(() => null) : null;
       if (g !== st.geracao) return;
+      if (blob && ctxAudio?.state === 'running' && await tocarNoContexto(blob, g)) return;
       if (blob) {
         await new Promise<void>((ok) => {
           const a = new Audio(URL.createObjectURL(blob));
@@ -511,5 +547,5 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     st.microfone?.getTracks().forEach((t) => t.stop()); st.microfone = null;
     if (temSintese() && speechSynthesis.onvoiceschanged === escolherVoz) speechSynthesis.onvoiceschanged = null;
   }
-  return { aoEvento, aoDelta, calar, pararDeOuvir, ouvir, taylor, estado: st, emConversa: () => st.conversa, destruir };
+  return { aoEvento, aoDelta, calar, pararDeOuvir, ouvir, taylor, estado: st, emConversa: () => st.conversa, destruir, liberarAudio, temReconhecimento: !!SR };
 }
