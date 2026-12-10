@@ -86,6 +86,9 @@ details[open] > summary.grupo-titulo::after { transform: rotate(90deg); }
 .item .s { grid-column: 2 / 4; font-size: 12px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; gap: 6px; align-items: center; }
 .item .s .txt { overflow: hidden; text-overflow: ellipsis; }
 .item .q { font: 11px var(--mono); color: var(--fraco); }
+.item .apagar-item { position: absolute; top: 6px; right: 6px; display: none; border: 0; border-radius: 6px; padding: 1px 6px; font: 11px var(--mono); color: var(--fraco); background: var(--painel); cursor: pointer; }
+.item:hover .apagar-item, .item:focus-within .apagar-item, .item .apagar-item.armado { display: inline-block; }
+.item .apagar-item:hover, .item .apagar-item.armado { color: var(--erro); }
 .item.precisa { background: var(--ambar-suave); border-color: color-mix(in srgb, var(--ambar-vivo) 40%, transparent); }
 .item.precisa .s { color: var(--ambar); font-weight: 560; }
 .item .ag-tag { flex: none; color: var(--ciano); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }

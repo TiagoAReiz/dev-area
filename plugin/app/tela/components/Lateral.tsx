@@ -50,6 +50,15 @@ function Clicavel({ className, onClick, children, ...resto }: { className: strin
 }
 
 function ItemSessao({ s, atual }: { s: any; atual: boolean }) {
+  const router = useRouter();
+  const { toast } = useAcoes();
+  const [armado, setArmado] = useState(false); // apagar em dois cliques, sem diálogo do navegador
+  useEffect(() => { if (!armado) return; const t = setTimeout(() => setArmado(false), 3000); return () => clearTimeout(t); }, [armado]);
+  const apagar = async (ev: MouseEvent) => {
+    ev.preventDefault(); ev.stopPropagation();
+    if (!armado) { setArmado(true); return; }
+    try { await api('DELETE', `/api/sessoes/${s.id}`); if (atual) router.push('/'); } catch (x: any) { toast(x.message); }
+  };
   const ag = s.agentesAtivos || 0;
   const ocupada = ['trabalhando', 'esperando'].includes(s.status);
   const classePonto = ag && !ocupada ? 'rodando' : s.status;
@@ -70,6 +79,10 @@ function ItemSessao({ s, atual }: { s: any; atual: boolean }) {
         {nv ? <span className={`ctx-tag ${nv}`} title="Contexto da conversa">{`ctx ${Math.round(pct)}%`}</span> : null}
       </span>
       {pct != null ? <span className={`ctx-fio ${nv}`} aria-hidden="true"><i style={{ width: `${Math.min(100, pct)}%` }} /></span> : null}
+      <button type="button" className={`apagar-item${armado ? ' armado' : ''}`} onClick={apagar}
+        title={armado ? 'Clique de novo para apagar' : 'Apagar conversa'} aria-label={armado ? 'Confirmar: apagar conversa' : 'Apagar conversa'}>
+        {armado ? 'apagar?' : '✕'}
+      </button>
     </Link>
   );
 }

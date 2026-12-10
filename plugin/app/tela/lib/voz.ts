@@ -39,7 +39,7 @@ type EstadoVoz = {
   conversa: boolean; ler: boolean; interromper: boolean;
   recentes: string[]; fimFala: number; forcarEnvio: boolean; travada: boolean;
   rec: any; base: string; final: string; timer: any; voz: SpeechSynthesisVoice | null; turnoAcabou: boolean;
-  falado: number; piper: boolean; audio: HTMLAudioElement | null;
+  falado: number; piper: boolean; audio: HTMLAudioElement | null; taylorPc: boolean;
 };
 export type ControleVoz = {
   aoEvento(ev: any): void; aoDelta(texto: string): void; calar(): void; pararDeOuvir(descartar?: boolean): void;
@@ -68,11 +68,11 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     interromper: lerLS('vozInterromper') === '1', // só com fone: na caixa de som o microfone pega a própria voz
     recentes: [], fimFala: 0, forcarEnvio: false, travada: false,
     rec: null, base: '', final: '', timer: null, voz: null, turnoAcabou: true,
-    falado: 0, piper: false, audio: null,
+    falado: 0, piper: false, audio: null, taylorPc: false,
   };
   let vivo = true;
   const lendo = () => st.ler || st.conversa;
-  api('GET', '/api/voz').then((r) => { st.piper = !!(r.piper || r.taylor); }).catch(() => {});
+  api('GET', '/api/voz').then((r) => { st.piper = !!(r.piper || r.taylor); st.taylorPc = !!r.taylor; }).catch(() => {});
 
   // ---------------------------------------------------------------- ouvir
   if (!SR) for (const b of [botaoMic, botaoConversa]) { b.disabled = true; b.title = 'Este navegador não tem reconhecimento de voz (use Chrome ou Edge)'; }
@@ -214,8 +214,10 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     st.fila.push({ texto: t });
     if (!st.falando) {
       st.falando = true; desenhar();
-      // na conversa o microfone fica aberto enquanto ela fala (o eco é filtrado): dá para interromper dizendo "Taylor"
-      if (st.conversa) ouvir({ manterFala: true });
+      // com a Taylor no PC o microfone fica fechado: só "Taylor" (ouvinte do PC) reabre
+      if (st.conversa && st.taylorPc) { if (st.ouvindo && !entrada.value.trim()) pararDeOuvir(true); }
+      // sem ela, o microfone fica aberto enquanto fala (o eco é filtrado) e "Taylor" interrompe
+      else if (st.conversa) ouvir({ manterFala: true });
       else if (st.ouvindo && !entrada.value.trim()) pararDeOuvir(true);
     }
     processarFila();
@@ -234,7 +236,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   }
   function aoTerminarFala() {
     st.falando = false; st.fimFala = Date.now(); desenhar();
-    if (!st.conversa) return;
+    if (!st.conversa || st.taylorPc) return; // com a Taylor no PC, só "Taylor" reabre o microfone
     // espera o som acabar de sair da caixa antes de reabrir o microfone
     if (st.turnoAcabou) setTimeout(() => { if (st.conversa && !st.falando && st.turnoAcabou) ouvir({ manterFala: true }); }, 700);
     // falou um trecho mas ainda está trabalhando: fecha o microfone (barulho em volta não vira mensagem)
@@ -289,9 +291,6 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     // o ouvinte do PC também ouve a caixa de som: "Taylor" dito pela própria Taylor não pode calá-la
     const falouONome = /\btaylor\b/.test(normalizar(`${st.fila.map((f) => f.texto).join(' ')} ${st.recentes.slice(-1).join(' ')}`));
     if (acao === 'nome' && falouONome && (st.falando || Date.now() - st.fimFala < 2500)) return;
-    // com ela falando, o ouvinte do PC (Vosk) confunde a própria voz/barulho com "Taylor": aí quem decide é o
-    // reconhecimento do navegador (filtra o eco), que também cala ao ouvir "Taylor"
-    if (acao === 'nome' && st.falando) return;
     calar();
     if (acao === 'nome') { st.travada = false; st.forcarEnvio = true; } // a próxima fala vai mesmo com o turno em andamento
     else {
