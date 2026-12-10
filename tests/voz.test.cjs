@@ -23,3 +23,26 @@ test('voz do servidor: sem Piper informa e recusa falar', async () => {
   assert.equal(v.estado().piper, false);
   await assert.rejects(v.falar('oi'), /Piper não instalado/);
 });
+
+test('instalador da Taylor: argumentos, plano e atalho (sem baixar nada)', async () => {
+  const path = require('node:path');
+  const m = await import('../plugin/app/ferramentas/voz-instalar.mjs');
+  assert.deepEqual(m.lerArgs([]), { taylor: null, inicializacao: false, voz: undefined });
+  assert.deepEqual(m.lerArgs(['--taylor', 'a.m4a', '--inicializacao']), { taylor: 'a.m4a', inicializacao: true, voz: undefined });
+  assert.equal(m.lerArgs(['pt_BR-edresson-low']).voz, 'pt_BR-edresson-low');
+
+  const w = m.planoTaylor('/h/.dev-area', 'a.m4a', 'win32');
+  assert.equal(w.python, path.join('/h/.dev-area', 'voz', 'taylor', '.venv', 'Scripts', 'python.exe'));
+  assert.equal(w.ref, path.join('/h/.dev-area', 'voz', 'taylor', 'referencia.wav'));
+  assert.equal(w.voskModelo, path.join('/h/.dev-area', 'voz', 'taylor', 'vosk', 'vosk-model-small-pt-0.3'));
+  assert.match(m.planoTaylor('/h', null, 'linux').python, /bin.python$/);
+  assert.deepEqual(w.comandos.venv.slice(0, 4), ['uv', 'venv', '--python', '3.11']);
+  assert.ok(w.comandos.torch.includes('https://download.pytorch.org/whl/cu124'));
+  for (const p of ['coqui-tts==0.28.0', 'transformers==4.57.3', 'vosk', 'av']) assert.ok(w.comandos.pacotes.includes(p));
+  assert.equal(m.comandoConverter(w).at(-1), w.ref);
+
+  const a = m.planoInicializacao('/app', { appData: 'C:/Users/x/AppData/Roaming', node: 'node.exe' });
+  assert.match(a.atalho, /Startup.dev-area\.lnk$/);
+  assert.match(a.argumentos, /abrir\.mjs" --sem-janela$/);
+  assert.match(m.scriptAtalho(a), /CreateShortcut\(.*dev-area\.lnk'\)/);
+});

@@ -151,6 +151,18 @@ Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). 
 - **Voz natural (Piper, local e offline):** `node <plugin>/app/ferramentas/voz-instalar.mjs` baixa o Piper (GitHub, ~22 MB) e a voz `pt_BR-faber-medium` (Hugging Face, ~63 MB) para `~/.dev-area/voz`. Com ele instalado a tela usa essa voz; sem ele, a voz do sistema (no Windows, Microsoft Maria/Daniel).
 - No celular pela rede local o microfone não funciona (o navegador exige HTTPS fora do localhost).
 
+## Taylor (voz própria e "Olá Taylor")
+
+A conversa por voz vira a Taylor: fala com uma voz clonada a partir de um áudio seu (XTTS-v2 local, na GPU) e atende de qualquer lugar do PC. Só Windows.
+
+- **Instalar:** `node <plugin>/app/ferramentas/voz-instalar.mjs --taylor meu-audio.m4a` (precisa do [uv](https://docs.astral.sh/uv/)). Cria um venv Python 3.11 em `~/.dev-area/voz/taylor`, instala torch (CUDA 12.4), `coqui-tts` e Vosk com as versões fixadas, baixa o modelo de voz do Vosk, converte o áudio para `referencia.wav` e testa o motor. O primeiro uso baixa o XTTS-v2 (~2 GB). Sem `--taylor`, o instalador continua instalando só o Piper.
+- **"Olá Taylor"** (ou "oi Taylor"), de qualquer lugar do PC: abre uma conversa nova já em modo voz e começa a ouvir. Reconhecimento offline (Vosk), com o microfone padrão. Desligue com `taylorOuvir: false` na config.
+- **"Taylor"** enquanto ela fala: ela se cala e ouve (mesmo com o Claude trabalhando; a fala vai como mensagem no meio do trabalho). **"Taylor, para"** interrompe o turno.
+- **"Trava"** (só essa palavra): a tela não envia nada e para de reabrir o microfone; "Taylor" ou o botão 🗣 destravam.
+- **Piper de reserva:** se o XTTS falhar ou não estiver instalado, a voz cai para o Piper e, por último, para a voz do sistema.
+- **Subir com o Windows:** `node <plugin>/app/ferramentas/voz-instalar.mjs --inicializacao` cria o atalho "dev-area" na pasta Inicializar, para a tela (e o ouvinte) subirem ao entrar. Fora do Windows não se aplica.
+- **Licença:** o XTTS-v2 (Coqui CPML) é só para uso pessoal e não comercial. Use apenas áudio de uma voz que você tem direito de clonar.
+
 ## Limites das IAs (painel)
 
 Clique na caixa de uso no pé da lateral (ou **Ctrl+K → Limites das IAs**) para ver, lado a lado, o uso de cada conta conectada,
