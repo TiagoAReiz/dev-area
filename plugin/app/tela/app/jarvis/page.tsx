@@ -4,7 +4,7 @@
 import Link from 'next/link';
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { escolherPrincipal } from '../../modules/jarvis/components/Jarvis';
+import { escolherPrincipal } from '../../lib/celular';
 import { useAcoes, useEstado } from '../../lib/estado';
 
 export default function PaginaJarvis() {
