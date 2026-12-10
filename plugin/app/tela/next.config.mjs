@@ -12,4 +12,11 @@ export default {
     ],
   },
   images: { unoptimized: true },
+  // O modo "Jarvis" virou a Taylor: atalhos do iPhone, Siri e o PWA já instalado ainda abrem /jarvis (a query vai junto).
+  async redirects() {
+    return [
+      { source: '/jarvis', destination: '/taylor', permanent: false },
+      { source: '/jarvis/ajuda', destination: '/taylor/ajuda', permanent: false },
+    ];
+  },
 };

@@ -79,8 +79,8 @@ export function limparLinha(texto, max = 110) {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
 
-export function montarPayload({ titulo, corpo, url = '/jarvis', tag }) {
-  const p = { titulo: limparLinha(titulo, 60) || 'dev-area', corpo: limparLinha(corpo), url: /^\/[\w/?=&.-]*$/.test(url) ? url : '/jarvis' };
+export function montarPayload({ titulo, corpo, url = '/taylor', tag }) {
+  const p = { titulo: limparLinha(titulo, 60) || 'dev-area', corpo: limparLinha(corpo), url: /^\/[\w/?=&.-]*$/.test(url) ? url : '/taylor' };
   if (tag) p.tag = String(tag).slice(0, 64);
   return p;
 }
@@ -202,15 +202,15 @@ export function ligarNotificacoes({ push, atrasoTurno = 20_000 }) {
       const agente = !!s.meta.pai;
       avisar({ tipo: 'pendente', titulo: ev.k === 'pergunta' ? 'Pergunta esperando você' : 'Permissão esperando você',
         corpo: agente ? `Agente ${titulo(s)}${ev.ferramenta ? ` · ${ev.ferramenta}` : ''}` : `Taylor${ev.ferramenta ? ` · ${ev.ferramenta}` : ''}`,
-        url: agente ? `/conversa/${s.meta.id}` : '/jarvis', tag: `pendente-${s.meta.id}` }, `pendente:${s.meta.id}:${ev.id}`);
+        url: agente ? `/conversa/${s.meta.id}` : '/taylor', tag: `pendente-${s.meta.id}` }, `pendente:${s.meta.id}:${ev.id}`);
     },
     // um agente filho terminou o turno
     agente(s, ok, relatorio) {
       avisar({ tipo: 'agente', titulo: `🤖 ${titulo(s)} ${ok ? 'terminou' : 'falhou'}`, corpo: linhaDoRelatorio(relatorio),
-        url: '/jarvis', tag: `agente-${s.meta.id}` }, `agente:${s.meta.id}:${s.meta.agente?.fim || ''}`);
+        url: '/taylor', tag: `agente-${s.meta.id}` }, `agente:${s.meta.id}:${s.meta.agente?.fim || ''}`);
     },
     vigia(v, r) {
-      avisar({ tipo: 'vigia', titulo: `🔔 ${v.titulo}`, corpo: r?.resumo || r?.situacao || 'disparou', url: '/jarvis', tag: `vigia-${v.id}` },
+      avisar({ tipo: 'vigia', titulo: `🔔 ${v.titulo}`, corpo: r?.resumo || r?.situacao || 'disparou', url: '/taylor', tag: `vigia-${v.id}` },
         `vigia:${v.id}:${r?.situacao || ''}:${Math.floor(Date.now() / 60_000)}`);
     },
     // a conversa principal terminou um turno: espera um pouco e só avisa se ela continuar parada (debounce)
@@ -222,7 +222,7 @@ export function ligarNotificacoes({ push, atrasoTurno = 20_000 }) {
         turnos.delete(s.meta.id);
         if (s.meta.status !== 'pronta' || s.pendentes?.size) return;
         const ultimo = [...(s.eventos?.() || [])].reverse().find((e) => e.k === 'texto');
-        avisar({ tipo: 'turno', titulo: 'Taylor respondeu', corpo: ultimo?.texto || '', url: '/jarvis', tag: 'turno' }, `turno:${s.meta.id}:${fimEm}`);
+        avisar({ tipo: 'turno', titulo: 'Taylor respondeu', corpo: ultimo?.texto || '', url: '/taylor', tag: 'turno' }, `turno:${s.meta.id}:${fimEm}`);
       }, atrasoTurno).unref?.());
     },
   };

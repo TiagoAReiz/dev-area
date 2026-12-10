@@ -100,7 +100,7 @@ export function MenuAcoes({ sessao: s, renomear, autoMerge, removerWorktree }: P
                 onClick={executar(autoMerge)}>⇢ Auto merge</button>
             ) : null}
             {!s.pai ? (
-              <button type="button" role="menuitem" title="A conversa principal (a Taylor) é a que o celular e o /jarvis abrem"
+              <button type="button" role="menuitem" title="A conversa principal (a Taylor) é a que o celular e o /taylor abrem"
                 onClick={executar(() => patch({ principal: !s.principal }, s.principal ? 'Deixou de ser a conversa principal' : 'Agora é a conversa principal: o celular abre nela'))}>
                 {s.principal ? '★ Deixar de ser principal' : '☆ Tornar principal'}</button>
             ) : null}

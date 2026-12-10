@@ -10,7 +10,7 @@ export const POST = comErros(async (req) => {
   const a = aparelhoDe(req);
   if ('erro' in a) return a.erro;
   const enviados = await nucleo().push.notificar(
-    { tipo: 'teste', titulo: 'Jarvis', corpo: 'Notificações funcionando.', url: '/jarvis', tag: 'teste' },
+    { tipo: 'teste', titulo: 'Taylor', corpo: 'Notificações funcionando.', url: '/taylor', tag: 'teste' },
     { teste: true, aparelho: a.aparelho },
   );
   return json({ ok: enviados > 0, enviados });

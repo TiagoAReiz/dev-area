@@ -5,12 +5,11 @@ import { Botao } from './Botao';
 import { Popover } from './Popover';
 
 const DICA: Record<string, string> = {
-  neon: 'Pôr do sol anos 80',
   classico: 'Claro/escuro do sistema',
-  jarvis: 'HUD imersivo: só conversar com a Taylor',
+  taylor: 'Visual da Taylor: conversa por voz em foco',
 };
 
-// Seletor de tema (neon / clássico / Jarvis). O dataset e o localStorage são tratados por mudarTema.
+// Seletor de tema (clássico / Taylor). O dataset e o localStorage são tratados por mudarTema.
 export function AlternarTema() {
   const { ui } = useEstado();
   const { mudarTema } = useAcoes();

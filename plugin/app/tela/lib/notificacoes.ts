@@ -1,4 +1,4 @@
-// Notificações push no aparelho (iPhone: só com o Jarvis aberto pelo ícone da Tela de Início, iOS 16.4+).
+// Notificações push no aparelho (iPhone: só com a Taylor aberta pelo ícone da Tela de Início, iOS 16.4+).
 // O service worker é public/sw.js; o servidor guarda a inscrição por aparelho pareado (/api/push/*).
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
@@ -11,7 +11,7 @@ export const TEXTO_ESTADO: Record<EstadoNotificacoes, string> = {
   carregando: '…',
   ativado: 'ativadas neste aparelho',
   desativado: 'desligadas neste aparelho',
-  negado: 'bloqueadas: libere em Ajustes → Notificações → Jarvis',
+  negado: 'bloqueadas: libere em Ajustes → Notificações → Taylor',
   'sem-https': 'precisa de HTTPS (abra pelo endereço do Tailscale)',
   'fora-da-tela-de-inicio': 'no iPhone só funciona aberto pelo ícone da Tela de Início',
   'nao-suportado': 'este navegador não suporta',
