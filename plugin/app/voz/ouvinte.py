@@ -9,6 +9,10 @@ import sys
 GRAMATICA = ["olá taylor", "oi taylor", "taylor para", "taylor", "[unk]"]
 # Gramática restrita "puxa" qualquer som para a palavra mais parecida: só aceita com confiança alta em todas as palavras.
 # "taylor" sozinho é o mais fácil de dar falso positivo (barulho, a própria Taylor na caixa de som): exige mais.
+def saida(obj):
+    print(json.dumps(obj, ensure_ascii=False), flush=True)
+
+
 CONF_TAYLOR = 0.85  # certeza mínima na palavra "taylor"
 CONF_SAUDACAO = 0.5  # "olá"/"oi" vêm com menos certeza (o próprio teste deu 0,74 para "olá")
 
