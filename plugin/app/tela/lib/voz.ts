@@ -33,13 +33,13 @@ export function proximoTrecho(texto: string, desde: number): { trecho: string; a
   return m ? { trecho: m[0], ate: desde + m[0].length } : null;
 }
 
-type ItemFila = { texto: string; audio?: Promise<Blob | null> };
+type ItemFila = { texto: string; audio?: Promise<Response | null> };
 type EstadoVoz = {
   ouvindo: boolean; querOuvir: boolean; falando: boolean; fila: ItemFila[]; geracao: number; tocando: boolean;
   conversa: boolean; ler: boolean; interromper: boolean;
   recentes: string[]; fimFala: number; forcarEnvio: boolean; vezAte: number; travada: boolean;
   rec: any; base: string; final: string; timer: any; voz: SpeechSynthesisVoice | null; turnoAcabou: boolean;
-  falado: number; piper: boolean; audio: HTMLAudioElement | null; taylorPc: boolean;
+  falado: number; piper: boolean; audio: HTMLAudioElement | null; fluxo: { parar(): void } | null; taylorPc: boolean;
   transcricao: boolean; gravador: MediaRecorder | null; pedacos: Blob[]; microfone: MediaStream | null;
 };
 export type ControleVoz = {
@@ -69,7 +69,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     interromper: lerLS('vozInterromper') === '1', // só com fone: na caixa de som o microfone pega a própria voz
     recentes: [], fimFala: 0, forcarEnvio: false, vezAte: 0, travada: false,
     rec: null, base: '', final: '', timer: null, voz: null, turnoAcabou: true,
-    falado: 0, piper: false, audio: null, taylorPc: false,
+    falado: 0, piper: false, audio: null, fluxo: null, taylorPc: false,
     transcricao: false, gravador: null, pedacos: [], microfone: null,
   };
   let vivo = true;
@@ -221,10 +221,52 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   if (temSintese()) { escolherVoz(); speechSynthesis.onvoiceschanged = escolherVoz; }
 
   const velocidade = () => Number(lerLS('vozVelocidade') || 1.08);
-  function audioPiper(item: ItemFila): Promise<Blob | null> {
+  function audioPiper(item: ItemFila): Promise<Response | null> {
     item.audio ||= fetch('/api/voz/falar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto: item.texto }) })
-      .then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+      .then((r) => (r.ok ? r : null)).catch(() => null);
     return item.audio;
+  }
+  // PCM 16 bits mono em fluxo (Gemini): toca cada pedaço assim que chega, emendando no tempo do AudioContext
+  let ctxAudio: AudioContext | null = null;
+  function tocarFluxo(r: Response, taxa: number, g: number): Promise<void> {
+    return new Promise<void>((ok) => {
+      const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx || !r.body) return ok();
+      const ctx: AudioContext = ctxAudio && ctxAudio.state !== 'closed' ? ctxAudio : (ctxAudio = new Ctx());
+      ctx.resume().catch(() => {});
+      const leitor = r.body.getReader();
+      const fontes = new Set<AudioBufferSourceNode>();
+      let proximo = 0; let acabou = false; let parado = false; let sobra: Uint8Array | null = null;
+      const fim = () => { if (parado) return; parado = true; st.fluxo = null; ok(); };
+      const talvezFim = () => { if (acabou && !fontes.size) fim(); };
+      st.fluxo = { parar() { leitor.cancel().catch(() => {}); for (const f of fontes) { try { f.stop(); } catch { /* já parou */ } } fontes.clear(); fim(); } };
+      const tocarPedaco = (bytes: Uint8Array) => {
+        if (sobra) { const b = new Uint8Array(sobra.length + bytes.length); b.set(sobra); b.set(bytes, sobra.length); bytes = b; sobra = null; }
+        if (bytes.length % 2) { sobra = bytes.slice(-1); bytes = bytes.slice(0, -1); }
+        const n = bytes.length / 2;
+        if (!n) return;
+        const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        const buf = ctx.createBuffer(1, n, taxa);
+        const canal = buf.getChannelData(0);
+        for (let i = 0; i < n; i++) canal[i] = dv.getInt16(i * 2, true) / 32768;
+        const f = ctx.createBufferSource();
+        f.buffer = buf; f.connect(ctx.destination);
+        proximo = Math.max(proximo, ctx.currentTime + 0.05);
+        f.start(proximo); proximo += buf.duration;
+        fontes.add(f);
+        f.onended = () => { fontes.delete(f); talvezFim(); };
+      };
+      (async () => {
+        try {
+          for (;;) {
+            const { done, value } = await leitor.read();
+            if (done || parado || g !== st.geracao) break;
+            if (value?.length) tocarPedaco(value);
+          }
+        } catch { /* cancelado ou caiu: toca o que já chegou */ }
+        acabou = true; talvezFim();
+      })();
+    });
   }
   function tocarSistema(texto: string, g: number): Promise<void> {
     return new Promise((ok) => {
@@ -238,7 +280,14 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   async function tocar(item: ItemFila, g: number) {
     if (st.piper) {
       if (st.fila[1]) audioPiper(st.fila[1]); // já gera a próxima frase enquanto esta toca
-      const blob = await audioPiper(item);
+      const r = await audioPiper(item);
+      if (g !== st.geracao) return;
+      const tipo = r?.headers.get('content-type') || '';
+      if (r && tipo.startsWith('audio/pcm')) {
+        await tocarFluxo(r, Number(/rate=(\d+)/.exec(tipo)?.[1] || 24000), g);
+        return;
+      }
+      const blob = r ? await r.blob().catch(() => null) : null;
       if (g !== st.geracao) return;
       if (blob) {
         await new Promise<void>((ok) => {
@@ -293,6 +342,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     st.fila = []; st.tocando = false;
     if (temSintese()) speechSynthesis.cancel();
     if (st.audio) { st.audio.pause(); st.audio = null; }
+    if (st.fluxo) st.fluxo.parar();
     st.falando = false; desenhar();
   }
   function agendarEnvio(ms = PAUSA_ENVIO_MS) {
@@ -345,8 +395,10 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
       o.onended = () => { ctx.close().catch(() => {}); };
     } catch { /* sem áudio */ }
   }
-  // "Taylor" vale com a mesma certeza (a do ouvinte) falando ou não: só o eco do próprio nome é ignorado
-  function taylor(acao: 'despertar' | 'nome' | 'parar') {
+  // "Taylor" vale com a mesma certeza (a do ouvinte) falando ou não. Se ela acabou de dizer o próprio nome, o ouvinte
+  // pode estar pegando a caixa de som: aí só passa com certeza alta (a sua voz vem 0,85+; o eco costuma vir fraco).
+  const CONF_ECO = 0.85;
+  function taylor(acao: 'despertar' | 'nome' | 'parar', conf = 1) {
     if (!vivo) return;
     if (acao === 'despertar') {
       st.conversa = true; gravarLS('vozConversa', '1'); st.turnoAcabou = true; st.forcarEnvio = false; st.travada = false;
@@ -361,7 +413,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     }
     // o ouvinte do PC também ouve a caixa de som: "Taylor" dito pela própria Taylor não pode calá-la
     const falouONome = /\btaylor\b/.test(normalizar(`${st.fila.map((f) => f.texto).join(' ')} ${st.recentes.slice(-1).join(' ')}`));
-    if (acao === 'nome' && falouONome && (st.falando || Date.now() - st.fimFala < 2500)) return;
+    if (acao === 'nome' && falouONome && (st.falando || Date.now() - st.fimFala < 2500) && conf < CONF_ECO) return;
     calar();
     if (acao === 'nome') { st.travada = false; passarAVez(); descartarGravacao(); } // a próxima fala vai mesmo com o turno em andamento
     else {
