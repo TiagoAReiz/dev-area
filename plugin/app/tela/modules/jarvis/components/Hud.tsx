@@ -104,7 +104,8 @@ export function PainelVigias() {
 }
 
 // ---------------------------------------------------------------- precisa de você
-export function PainelPendentes({ sids }: { sids: string[] }) {
+// cartões de permissão/pergunta abertos nas conversas `sids` (a Taylor e os agentes dela)
+export function usePendencias(sids: string[]) {
   const e = useEstado();
   const itens = sids.flatMap((sid) => (e.pendentes[sid] || []).map((pid) => {
     const ev = (e.eventos[sid] || []).find((x) => x.id === pid && (x.k === 'permissao' || x.k === 'pergunta'));
@@ -112,7 +113,12 @@ export function PainelPendentes({ sids }: { sids: string[] }) {
   }).filter(Boolean) as { sid: string; ev: any }[]);
   // meta.pendentes conta antes de os eventos chegarem: mostra que há algo mesmo sem o cartão carregado
   const semCartao = sids.filter((sid) => (e.sessoes[sid]?.pendentes || 0) > 0 && !itens.some((i) => i.sid === sid));
-  const total = itens.length + semCartao.length;
+  return { itens, semCartao, total: itens.length + semCartao.length };
+}
+
+export function PainelPendentes({ sids }: { sids: string[] }) {
+  const e = useEstado();
+  const { itens, semCartao, total } = usePendencias(sids);
   return (
     <Painel titulo="Precisa de você" conta={total} chama={total > 0} className="jv-p-pendentes">
       {itens.map(({ sid, ev }) => (
