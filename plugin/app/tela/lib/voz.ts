@@ -45,6 +45,10 @@ type EstadoVoz = {
   falado: number; piper: boolean; audio: HTMLAudioElement | null; fluxo: { parar(): void } | null; taylorPc: boolean;
   transcricao: boolean; gravador: MediaRecorder | null; pedacos: Blob[]; microfone: MediaStream | null;
 };
+// Resumo do estado da voz mandado em window 'devarea:voz' a cada mudança (vivo=false: o controle foi destruído).
+export type EstadoVozPublico = { ouvindo: boolean; falando: boolean; conversa: boolean; ler: boolean; vivo: boolean };
+let ultimoEstadoVoz: EstadoVozPublico | null = null;
+export const estadoVozAtual = (): EstadoVozPublico | null => ultimoEstadoVoz;
 export type ControleVoz = {
   aoEvento(ev: any): void; aoDelta(texto: string): void; calar(): void; pararDeOuvir(descartar?: boolean): void;
   ouvir(op?: { manterFala?: boolean }): void; estado: EstadoVoz; emConversa(): boolean;
@@ -438,6 +442,11 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     botaoLer.setAttribute('aria-pressed', String(lendo()));
     botaoLer.textContent = st.falando ? '⏹' : '🔊';
     botaoLer.title = st.falando ? 'Parar de falar (Esc)' : st.ler ? 'Não ler as respostas em voz alta' : 'Ler as respostas em voz alta';
+    // quem desenha a voz fora dos botões (o núcleo do modo Jarvis) escuta este evento
+    if (typeof window !== 'undefined') {
+      ultimoEstadoVoz = { ouvindo: st.ouvindo, falando: st.falando, conversa: st.conversa, ler: lendo(), vivo };
+      window.dispatchEvent(new CustomEvent<EstadoVozPublico>('devarea:voz', { detail: ultimoEstadoVoz }));
+    }
   }
   botaoMic.onclick = () => (st.ouvindo ? (st.conversa ? mandar() : pararDeOuvir()) : ouvir());
   botaoConversa.onclick = () => {
