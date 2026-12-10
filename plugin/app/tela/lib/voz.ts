@@ -40,6 +40,7 @@ type EstadoVoz = {
   recentes: string[]; fimFala: number; forcarEnvio: boolean; travada: boolean;
   rec: any; base: string; final: string; timer: any; voz: SpeechSynthesisVoice | null; turnoAcabou: boolean;
   falado: number; piper: boolean; audio: HTMLAudioElement | null; taylorPc: boolean;
+  transcricao: boolean; gravador: MediaRecorder | null; pedacos: Blob[]; microfone: MediaStream | null;
 };
 export type ControleVoz = {
   aoEvento(ev: any): void; aoDelta(texto: string): void; calar(): void; pararDeOuvir(descartar?: boolean): void;
@@ -69,6 +70,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     recentes: [], fimFala: 0, forcarEnvio: false, travada: false,
     rec: null, base: '', final: '', timer: null, voz: null, turnoAcabou: true,
     falado: 0, piper: false, audio: null, taylorPc: false,
+    transcricao: false, gravador: null, pedacos: [], microfone: null,
   };
   let vivo = true;
   const lendo = () => st.ler || st.conversa;
@@ -77,6 +79,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   const nestePc = () => typeof location !== 'undefined' && /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);
   const atualizarVoz = () => api('GET', '/api/voz').then((r) => {
     st.piper = !!(r.gemini || r.piper || r.taylor);
+    st.transcricao = !!r.transcricao && typeof MediaRecorder !== 'undefined' && lerLS('vozTranscricaoNavegador') !== '1';
     st.taylorPc = !!(r.taylor && r.ouvinte?.ouvindo && nestePc());
   }).catch(() => {});
   atualizarVoz();
@@ -104,7 +107,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
       // "trava": não manda nem reabre o microfone; a fala em andamento segue (só o nome ou o botão destravam)
       if (st.conversa && ehTrava(ouvido) && !(st.falando && ehEco(ouvido))) { travar(); return; }
       if (st.falando) {
-        if (soNome && !ehEco(ouvido)) { calar(); st.forcarEnvio = true; return; } // "Taylor": cala e passa a ouvir
+        if (soNome && !ehEco(ouvido)) { calar(); st.forcarEnvio = true; gravar(true); return; } // "Taylor": cala e passa a ouvir
         if (!st.interromper || ehEco(ouvido) || palavras(ouvido).length < 2) return;
         calar();
       } else if (soNome) return; // só o nome: não vira mensagem
@@ -126,6 +129,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     rec.onend = () => { if (st.rec !== rec) return; st.ouvindo = false; st.rec = null; desenhar(); if (st.querOuvir) setTimeout(() => ouvir({ manterFala: true }), 150); };
     try { rec.start(); } catch { return; }
     st.rec = rec; st.ouvindo = true; st.querOuvir = true;
+    if (st.conversa) gravar();
     desenhar();
   }
   function ehTrava(ouvido: string): boolean {
@@ -152,10 +156,58 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     if (!r) return;
     if (descartar) { st.rec = null; st.ouvindo = false; desenhar(); r.abort(); } else r.stop();
   }
-  function mandar() {
+
+  // ---------------------------------------------------------------- transcrição pelo Gemini
+  // O reconhecimento do navegador continua marcando quando a fala acaba (e o texto ao vivo); em paralelo a fala é
+  // gravada e, no envio, o servidor transcreve pelo Gemini (mais preciso). Falhou ou demorou: vai o texto do navegador.
+  async function gravar(recomecar = false) {
+    if (!st.transcricao || !st.conversa) return;
+    if (st.gravador && !recomecar) return;
+    descartarGravacao();
+    try {
+      st.microfone ||= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      if (!vivo || st.gravador) return;
+      const g = new MediaRecorder(st.microfone, MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? { mimeType: 'audio/webm;codecs=opus' } : undefined);
+      st.pedacos = [];
+      g.ondataavailable = (e) => { if (e.data.size && st.gravador === g) st.pedacos.push(e.data); };
+      g.start(250);
+      st.gravador = g;
+    } catch { st.transcricao = false; } // sem permissão/sem suporte: segue só com o navegador
+  }
+  function descartarGravacao() {
+    const g = st.gravador; st.gravador = null; st.pedacos = [];
+    if (g && g.state !== 'inactive') { try { g.stop(); } catch { /* já parou */ } }
+  }
+  function terminarGravacao(): Promise<Blob | null> {
+    const g = st.gravador;
+    if (!g) return Promise.resolve(null);
+    st.gravador = null;
+    return new Promise((ok) => {
+      const pedacos = st.pedacos; st.pedacos = [];
+      g.onstop = () => ok(pedacos.length ? new Blob(pedacos, { type: g.mimeType || 'audio/webm' }) : null);
+      g.ondataavailable = (e) => { if (e.data.size) pedacos.push(e.data); };
+      try { g.stop(); } catch { ok(null); }
+    });
+  }
+  async function transcreverGemini(): Promise<string | null> {
+    const audio = await terminarGravacao();
+    if (!audio || audio.size < 2000) return null;
+    try {
+      const r = await fetch('/api/voz/transcrever', { method: 'POST', headers: { 'content-type': audio.type || 'audio/webm' }, body: audio, signal: AbortSignal.timeout(9000) });
+      const j = await r.json().catch(() => ({}));
+      return r.ok && typeof j.texto === 'string' ? j.texto.trim() : null;
+    } catch { return null; }
+  }
+  async function mandar() {
     clearTimeout(st.timer);
     pararDeOuvir(true);
     st.turnoAcabou = false; st.forcarEnvio = false;
+    if (!entrada.value.trim()) { descartarGravacao(); return; }
+    if (st.gravador) {
+      const texto = await transcreverGemini();
+      if (texto) { entrada.value = texto; entrada.dispatchEvent(new Event('input')); }
+      else if (texto === '') { entrada.value = ''; entrada.dispatchEvent(new Event('input')); return; } // Gemini: era só barulho
+    }
     if (entrada.value.trim()) enviar();
   }
 
@@ -307,7 +359,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     if (acao === 'nome' && falouONome && (st.falando || Date.now() - st.fimFala < 2500)) return;
     if (acao === 'nome' && st.falando && conf < CONF_NOME_FALANDO) return;
     calar();
-    if (acao === 'nome') { st.travada = false; st.forcarEnvio = true; } // a próxima fala vai mesmo com o turno em andamento
+    if (acao === 'nome') { st.travada = false; st.forcarEnvio = true; descartarGravacao(); } // a próxima fala vai mesmo com o turno em andamento
     else {
       const id = sessaoId?.();
       if (id) api('POST', `/api/sessoes/${id}/parar`).catch(() => {});
@@ -360,7 +412,8 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   function destruir() {
     vivo = false;
     document.removeEventListener('keydown', aoTeclar);
-    pararDeOuvir(true); calar();
+    pararDeOuvir(true); calar(); descartarGravacao();
+    st.microfone?.getTracks().forEach((t) => t.stop()); st.microfone = null;
     if (temSintese() && speechSynthesis.onvoiceschanged === escolherVoz) speechSynthesis.onvoiceschanged = null;
   }
   return { aoEvento, aoDelta, calar, pararDeOuvir, ouvir, taylor, estado: st, emConversa: () => st.conversa, destruir };

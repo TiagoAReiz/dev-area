@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+// os testes nunca chamam o Gemini de verdade (a chave pode existir no ambiente do usuário)
+delete process.env.GEMINI_API_KEY;
 const fs = require('node:fs');
 const path = require('node:path');
 

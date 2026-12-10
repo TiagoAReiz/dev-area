@@ -10,6 +10,13 @@ import { PontePc } from './pc.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const MAX_FALA = 800;
+export const MODELO_GEMINI_VOZ = 'gemini-4-live';
+export const MODELO_GEMINI_VOZ_RESERVA = 'gemini-2.5-flash-native-audio-preview-12-2025';
+// transcrição: DEV_AREA_GEMINI_STT troca o modelo principal; o flash-lite fica de reserva
+export const modelosTranscricao = () => [process.env.DEV_AREA_GEMINI_STT || 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+export const PROMPT_TRANSCRICAO = 'Transcreva exatamente o que a pessoa fala neste áudio, em português brasileiro, com pontuação natural. '
+  + 'Devolva só o texto falado, sem comentários, aspas ou rótulos. Mantenha nomes técnicos como foram ditos. '
+  + 'Se não houver fala, devolva exatamente: [silêncio]';
 
 // texto -> frases prontas para o XTTS: sem pontuação final que ele "lê" (mantém ? e !), máx. 800 caracteres no total
 export function prepararFala(texto) {
@@ -71,13 +78,95 @@ export class Voz {
     const bin = this.binario(); const mod = this.modelo();
     const piper = !!(bin && mod);
     const taylor = this.taylor.instalada;
-    return { piper, voz: mod ? path.basename(mod, '.onnx') : null, pasta: this.dir, taylor, motor: taylor ? 'taylor' : piper ? 'piper' : 'sistema' };
+    const gemini = !!process.env.GEMINI_API_KEY;
+    return { piper, gemini, transcricao: gemini, voz: mod ? path.basename(mod, '.onnx') : null, pasta: this.dir, taylor, motor: gemini ? 'gemini' : taylor ? 'taylor' : piper ? 'piper' : 'sistema' };
   }
 
-  // texto -> wav (Buffer): Taylor (XTTS) se instalada; erro ou sem instalação cai no Piper
+  async falarGemini(texto, modelo) {
+    if (typeof WebSocket === 'undefined') throw new Error('WebSocket indisponível neste Node');
+    const chave = process.env.GEMINI_API_KEY;
+    if (!chave) throw new Error('GEMINI_API_KEY não configurada');
+    const ws = new WebSocket(`wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(chave)}`);
+    const chunks = [];
+    await new Promise((resolve, reject) => {
+      let pronto = false; let recebeuAudio = false; let finalizado = false;
+      const timer = setTimeout(() => terminar(new Error('tempo esgotado no Gemini')), 25_000);
+      const terminar = (erro) => {
+        if (finalizado) return;
+        finalizado = true; clearTimeout(timer);
+        try { ws.close(); } catch { /* conexão já fechou */ }
+        erro ? reject(erro) : resolve();
+      };
+      ws.addEventListener('error', () => terminar(new Error('falha de conexão com o Gemini')));
+      ws.addEventListener('close', () => {
+        if (!finalizado) terminar(recebeuAudio ? null : new Error('Gemini encerrou sem devolver áudio'));
+      });
+      ws.addEventListener('open', () => ws.send(JSON.stringify({ setup: {
+        model: `models/${modelo}`,
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { languageCode: 'pt-BR' } },
+        systemInstruction: { parts: [{ text: 'Fale em português brasileiro exatamente o texto recebido, sem acrescentar nem omitir conteúdo. Use voz natural, calorosa e conversacional.' }] },
+      } })));
+      ws.addEventListener('message', async (ev) => {
+        try {
+          const bruto = typeof ev.data === 'string' ? ev.data
+            : typeof ev.data?.text === 'function' ? await ev.data.text()
+              : Buffer.from(ev.data).toString('utf8');
+          const msg = JSON.parse(bruto);
+          if (msg.error) return terminar(new Error(msg.error.message || 'erro na API Gemini Live'));
+          if (msg.setupComplete && !pronto) {
+            pronto = true;
+            ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: String(texto) }] }], turnComplete: true } }));
+          }
+          for (const part of msg.serverContent?.modelTurn?.parts || []) {
+            if (part.inlineData?.data) { chunks.push(Buffer.from(part.inlineData.data, 'base64')); recebeuAudio = true; }
+          }
+          if (msg.serverContent?.turnComplete) terminar(recebeuAudio ? null : new Error('Gemini não gerou áudio'));
+        } catch (e) { terminar(e); }
+      });
+    });
+    const pcm = Buffer.concat(chunks);
+    if (!pcm.length) throw new Error('Gemini devolveu áudio vazio');
+    return wavPcm(pcm, 24_000);
+  }
+
+  // áudio gravado (webm/ogg/wav) -> texto em pt-BR pelo Gemini; a tela usa no lugar do reconhecimento do navegador
+  async transcrever(audio, mime = 'audio/webm', { fetch: buscar = globalThis.fetch } = {}) {
+    const chave = process.env.GEMINI_API_KEY;
+    if (!chave) throw new Error('GEMINI_API_KEY não configurada');
+    if (!audio?.length) throw new Error('áudio vazio');
+    const corpo = {
+      contents: [{ role: 'user', parts: [
+        { inline_data: { mime_type: String(mime).split(';')[0] || 'audio/webm', data: Buffer.from(audio).toString('base64') } },
+        { text: PROMPT_TRANSCRICAO },
+      ] }],
+      generationConfig: { temperature: 0 },
+    };
+    let ultimo;
+    for (const modelo of modelosTranscricao()) {
+      try {
+        const r = await buscar(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave },
+          body: JSON.stringify(corpo), signal: AbortSignal.timeout(15_000),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j?.error?.message || `Gemini respondeu ${r.status}`);
+        const texto = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').replace(/\s+/g, ' ').trim();
+        return texto === '[silêncio]' ? '' : texto;
+      } catch (e) { ultimo = e; }
+    }
+    throw ultimo || new Error('transcrição falhou');
+  }
+
   async falar(texto) {
+    const limpo = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, MAX_FALA);
+    if (!limpo) throw new Error('texto vazio');
+    if (process.env.GEMINI_API_KEY) {
+      for (const modelo of [MODELO_GEMINI_VOZ, MODELO_GEMINI_VOZ_RESERVA]) {
+        try { return await this.falarGemini(limpo, modelo); } catch { /* usa o próximo motor disponível */ }
+      }
+    }
     if (this.taylor.instalada || this.motor) {
-      const frases = prepararFala(texto);
+      const frases = prepararFala(limpo);
       if (!frases.length) throw new Error('texto vazio');
       const arquivo = path.join(os.tmpdir(), `devarea-taylor-${crypto.randomBytes(6).toString('hex')}.wav`);
       try {
@@ -85,7 +174,7 @@ export class Voz {
         return fs.readFileSync(arquivo);
       } catch { /* cai no Piper */ } finally { fs.rmSync(arquivo, { force: true }); }
     }
-    return this.falarPiper(texto);
+    return this.falarPiper(limpo);
   }
 
   falarPiper(texto) {
@@ -110,4 +199,14 @@ export class Voz {
       p.stdin.end(`${limpo}\n`);
     });
   }
+}
+
+function wavPcm(pcm, taxa) {
+  const wav = Buffer.alloc(44 + pcm.length);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + pcm.length, 4); wav.write('WAVE', 8);
+  wav.write('fmt ', 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22); wav.writeUInt32LE(taxa, 24); wav.writeUInt32LE(taxa * 2, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(pcm.length, 40);
+  pcm.copy(wav, 44);
+  return wav;
 }
