@@ -1,7 +1,7 @@
 'use client';
 // Compositor de mensagens (seção 'compositor' de web/app.js): Enter envia, Shift+Enter quebra linha, chips de ação,
 // Ctrl+V cola imagem, arrastar arquivo, anexos enviados para /api/sessoes/:id/anexos (x-nome) e voz.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { api } from '../../lib/api';
 import { useAcoes } from '../../lib/estado';
 import { CHIPS } from '../../lib/tipos';
@@ -9,7 +9,17 @@ import type { ControleVoz } from '../../lib/voz';
 import { Anexos, useAnexos } from './Anexos';
 import { Voz } from './Voz';
 
+// O que o compositor expõe para quem o hospeda (o modo Jarvis usa para a câmera e para a voz no toque).
+export type ControleCompositor = {
+  voz(): ControleVoz | null;
+  adicionar(arquivos: Iterable<File>): void;
+  enviar(): void;
+  limparAnexos(): void;
+};
+
 type Props = {
+  controle?: MutableRefObject<ControleCompositor | null>;
+  aoMudarAnexos?(n: number): void;
   sessaoId?: string;
   aoEnviar(texto: string, anexos: string[], voz: boolean): Promise<void>;
   // Extra opcional (sem sessaoId): cria a conversa só quando há arquivos para subir; devolve o id ou undefined para desistir.
@@ -23,7 +33,7 @@ function pedirNotificacao() {
   Notification.requestPermission();
 }
 
-export function Compositor({ sessaoId, aoEnviar, garantirSessao }: Props) {
+export function Compositor({ sessaoId, aoEnviar, garantirSessao, controle, aoMudarAnexos }: Props) {
   const { toast } = useAcoes();
   const entrada = useRef<HTMLTextAreaElement>(null);
   const arquivo = useRef<HTMLInputElement>(null);
@@ -73,6 +83,13 @@ export function Compositor({ sessaoId, aoEnviar, garantirSessao }: Props) {
   const enviarRef = useRef(enviar);
   enviarRef.current = enviar;
   const enviarEstavel = useCallback(() => { void enviarRef.current(); }, []);
+
+  useEffect(() => {
+    if (!controle) return;
+    controle.current = { voz: () => vozRef.current, adicionar, enviar: enviarEstavel, limparAnexos: limpar };
+    return () => { controle.current = null; };
+  }, [controle, adicionar, enviarEstavel, limpar]);
+  useEffect(() => { aoMudarAnexos?.(lista.length); }, [lista.length, aoMudarAnexos]);
 
   // altura automática (a voz muda o valor e dispara 'input' sem borbulhar, por isso o listener direto)
   useEffect(() => {

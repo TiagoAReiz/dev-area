@@ -24,6 +24,13 @@ export function limparParaFala(md: unknown): string {
     .trim();
 }
 
+// Parte falada de um bloco de texto: o que vem antes da linha "---" (o resto fica só na tela).
+export function parteFalada(texto: unknown): string {
+  const t = String(texto || '');
+  const corte = t.search(CORTE_TELA);
+  return corte >= 0 ? t.slice(0, corte) : t;
+}
+
 // Do texto parcial, a parte nova que já fecha frase (até o último . ! ? … ou quebra de linha), sem entrar em código.
 export function proximoTrecho(texto: string, desde: number): { trecho: string; ate: number } | null {
   let fim = texto.length;
@@ -43,6 +50,7 @@ type EstadoVoz = {
   recentes: string[]; fimFala: number; forcarEnvio: boolean; vezAte: number; travada: boolean;
   rec: any; base: string; final: string; timer: any; voz: SpeechSynthesisVoice | null; turnoAcabou: boolean;
   falado: number; piper: boolean; audio: HTMLAudioElement | null; fluxo: { parar(): void } | null; taylorPc: boolean;
+  porResposta: boolean; resposta: string; geminiSemCotaAte: string | null;
   transcricao: boolean; gravador: MediaRecorder | null; pedacos: Blob[]; microfone: MediaStream | null;
 };
 // Resumo do estado da voz mandado em window 'devarea:voz' a cada mudança (vivo=false: o controle foi destruído).
@@ -54,6 +62,8 @@ export type ControleVoz = {
   ouvir(op?: { manterFala?: boolean }): void; estado: EstadoVoz; emConversa(): boolean;
   taylor(acao: 'despertar' | 'nome' | 'parar', conf?: number): void; // eventos da Taylor (ouvinte do PC) e ?taylor=1
   destruir(): void; // tira o que a voz ligou no documento (a versão sem React vivia a página inteira)
+  liberarAudio(): void; // chamar dentro de um toque: o iOS só deixa tocar som (AudioContext e voz do sistema) depois de um gesto
+  temReconhecimento: boolean;
 };
 export type OpcoesVoz = {
   entrada: HTMLTextAreaElement;
@@ -77,6 +87,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     recentes: [], fimFala: 0, forcarEnvio: false, vezAte: 0, travada: false,
     rec: null, base: '', final: '', timer: null, voz: null, turnoAcabou: true,
     falado: 0, piper: false, audio: null, fluxo: null, taylorPc: false,
+    porResposta: false, resposta: '', geminiSemCotaAte: null,
     transcricao: false, gravador: null, pedacos: [], microfone: null,
   };
   let vivo = true;
@@ -88,6 +99,15 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     st.piper = !!(r.gemini || r.piper || r.taylor);
     st.transcricao = !!r.transcricao && typeof MediaRecorder !== 'undefined' && lerLS('vozTranscricaoNavegador') !== '1';
     st.taylorPc = !!(r.taylor && r.ouvinte?.ouvindo && nestePc());
+    // Gemini (cota grátis conta requisições): a resposta inteira vai numa chamada só, no fim do turno.
+    // Sem cota (ou motor local), volta a falar por trechos, que começa a falar mais cedo.
+    st.porResposta = r.motor === 'gemini';
+    const semCota = r.gemini && r.geminiSemCotaAte ? String(r.geminiSemCotaAte) : null;
+    if (semCota && semCota !== st.geminiSemCotaAte) {
+      const hora = new Date(semCota).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      toast(`Voz do Gemini sem cota até ${hora}: usando a voz local.`, 5000);
+    }
+    st.geminiSemCotaAte = semCota;
   }).catch(() => {});
   atualizarVoz();
 
@@ -235,6 +255,20 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   }
   // PCM 16 bits mono em fluxo (Gemini): toca cada pedaço assim que chega, emendando no tempo do AudioContext
   let ctxAudio: AudioContext | null = null;
+  // No iOS o AudioContext nasce suspenso e só volta com resume() dentro de um gesto; a voz do sistema idem.
+  // Aqui cria/retoma o contexto da fala e toca um silêncio curtinho para deixar os dois liberados até a página fechar.
+  function liberarAudio() {
+    try {
+      const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+      if (Ctx) {
+        const ctx: AudioContext = ctxAudio && ctxAudio.state !== 'closed' ? ctxAudio : (ctxAudio = new Ctx());
+        ctx.resume().catch(() => {});
+        const f = ctx.createBufferSource();
+        f.buffer = ctx.createBuffer(1, 1, 22050); f.connect(ctx.destination); f.start(0);
+      }
+    } catch { /* sem áudio */ }
+    try { if (temSintese()) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch { /* */ }
+  }
   function tocarFluxo(r: Response, taxa: number, g: number): Promise<void> {
     return new Promise<void>((ok) => {
       const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
@@ -275,6 +309,25 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
       })();
     });
   }
+  // Áudio pronto (WAV/MP3) pelo AudioContext já liberado: no iOS um new Audio() fora de gesto não toca.
+  async function tocarNoContexto(blob: Blob, g: number): Promise<boolean> {
+    const ctx = ctxAudio;
+    if (!ctx) return false;
+    let buf: AudioBuffer;
+    try { buf = await ctx.decodeAudioData(await blob.arrayBuffer()); } catch { return false; }
+    if (g !== st.geracao) return true;
+    await new Promise<void>((ok) => {
+      const f = ctx.createBufferSource();
+      f.buffer = buf; f.playbackRate.value = velocidade(); f.connect(ctx.destination);
+      let feito = false;
+      const fim = () => { if (feito) return; feito = true; if (st.fluxo === parar) st.fluxo = null; ok(); };
+      const parar = { parar() { try { f.stop(); } catch { /* já parou */ } fim(); } };
+      st.fluxo = parar;
+      f.onended = fim;
+      f.start();
+    });
+    return true;
+  }
   function tocarSistema(texto: string, g: number): Promise<void> {
     return new Promise((ok) => {
       if (!temSintese() || g !== st.geracao) return ok();
@@ -296,6 +349,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
       }
       const blob = r ? await r.blob().catch(() => null) : null;
       if (g !== st.geracao) return;
+      if (blob && ctxAudio?.state === 'running' && await tocarNoContexto(blob, g)) return;
       if (blob) {
         await new Promise<void>((ok) => {
           const a = new Audio(URL.createObjectURL(blob));
@@ -328,6 +382,12 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   const VEZ_MS = 10000;
   function passarAVez() { st.forcarEnvio = true; st.vezAte = Date.now() + VEZ_MS; }
   const vezDoUsuario = () => st.forcarEnvio && (!!entrada.value.trim() || Date.now() < st.vezAte);
+  // modo "por resposta": junta o que seria falado no turno e fala tudo de uma vez (com o aviso extra, se houver)
+  function falarResposta(extra = '') {
+    const t = `${st.resposta} ${extra}`.trim();
+    st.resposta = '';
+    if (t) falar(t);
+  }
   function falar(md: string) {
     const t = limparParaFala(md);
     if (!t) return;
@@ -346,7 +406,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   }
   function calar() {
     st.geracao++;
-    st.fila = []; st.tocando = false;
+    st.fila = []; st.tocando = false; st.resposta = '';
     if (temSintese()) speechSynthesis.cancel();
     if (st.audio) { st.audio.pause(); st.audio = null; }
     if (st.fluxo) st.fluxo.parar();
@@ -368,7 +428,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
 
   // ---------------------------------------------------------------- eventos da conversa atual
   function aoDelta(texto: string) {
-    if (!lendo()) return;
+    if (!lendo() || st.porResposta) return; // por resposta: espera o turno acabar
     if (texto.length < st.falado) st.falado = 0; // começou outro bloco
     let p;
     while ((p = proximoTrecho(texto, st.falado))) { falar(p.trecho); st.falado = p.ate; }
@@ -376,14 +436,17 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   function aoEvento(ev: any) {
     if (ev.k === 'texto') {
       if (lendo()) {
-        const corte = String(ev.texto).search(CORTE_TELA);
-        falar(String(ev.texto).slice(st.falado, corte >= 0 ? corte : undefined));
+        const falada = parteFalada(ev.texto);
+        if (st.porResposta) { const t = limparParaFala(falada); if (t) st.resposta = `${st.resposta} ${t}`.trim(); }
+        else falar(falada.slice(st.falado));
       }
       st.falado = 0;
     }
-    if (ev.k === 'pergunta' && st.conversa) falar('Tenho uma pergunta na tela pra você.');
-    if (ev.k === 'permissao' && st.conversa) falar('Preciso da sua permissão na tela.');
+    // pergunta/permissão param o turno esperando você: fala o que juntou até aqui junto com o aviso
+    if (ev.k === 'pergunta' && st.conversa) falarResposta('Tenho uma pergunta na tela pra você.');
+    if (ev.k === 'permissao' && st.conversa) falarResposta('Preciso da sua permissão na tela.');
     if (ev.k === 'fim') {
+      falarResposta();
       st.turnoAcabou = true; st.falado = 0;
       if (st.conversa && entrada.value.trim()) agendarEnvio(); // o que você falou durante o trabalho vai agora
       if (st.conversa && !st.falando && !st.fila.length) ouvir({ manterFala: true });
@@ -484,5 +547,5 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     st.microfone?.getTracks().forEach((t) => t.stop()); st.microfone = null;
     if (temSintese() && speechSynthesis.onvoiceschanged === escolherVoz) speechSynthesis.onvoiceschanged = null;
   }
-  return { aoEvento, aoDelta, calar, pararDeOuvir, ouvir, taylor, estado: st, emConversa: () => st.conversa, destruir };
+  return { aoEvento, aoDelta, calar, pararDeOuvir, ouvir, taylor, estado: st, emConversa: () => st.conversa, destruir, liberarAudio, temReconhecimento: !!SR };
 }

@@ -80,6 +80,16 @@ function servirAntiga(req, res, p) {
 }
 
 // ---- roteamento ---------------------------------------------------------------
+const PWA_PUBLICOS = new Set(['/manifest.webmanifest', '/jarvis-192.png', '/jarvis-512.png', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png']);
+// Sem acesso: o app da Tela de Início do iPhone pode ter cookies separados do Safari; o campo só leva o código
+// de pareamento (o mesmo do QR, uso único) para /parear, que é quem valida.
+const PAGINA_SEM_ACESSO = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+<div style="font-family:sans-serif;padding:20px;max-width:480px">
+<p>Abra a tela pelo atalho do dev-area (ou peça ao Claude: "abre a tela do dev-area").</p>
+<p>No celular: gere um código no computador (dev-area → Celular) e cole o link aqui.</p>
+<form onsubmit="var m=(this.c.value.match(/[0-9a-f]{32}/i)||[])[0];if(m)location.href='/parear?c='+m;return false">
+<input name="c" placeholder="link ou código de pareamento" autocomplete="off" style="width:100%;font-size:16px;padding:8px;box-sizing:border-box">
+<button style="margin-top:8px;font-size:16px;padding:8px 16px">Parear</button></form></div>`;
 function rotear(req, res) {
   const url = new URL(req.url, `http://127.0.0.1:${PORTA}`);
   const p = url.pathname;
@@ -97,10 +107,16 @@ function rotear(req, res) {
     res.writeHead(302, { 'set-cookie': `${COOKIE}=${TOKEN}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`, location: '/' });
     return res.end();
   }
+  // PWA (Adicionar à Tela de Início): o iOS busca o manifest e os ícones sem o cookie de acesso. Só estes arquivos
+  // estáticos ficam sem cookie (nome, cores, ícone e o caminho /jarvis; nenhum dado). O portão de IP do atender() continua valendo.
+  if (req.method === 'GET' && PWA_PUBLICOS.has(p)) {
+    for (const h of Object.keys(req.headers)) if (h.startsWith('x-devarea-')) delete req.headers[h];
+    return handleNext(req, res);
+  }
   if (!autorizado(req)) {
     if (p.startsWith('/api/')) return json(res, 401, { erro: 'sem acesso: reabra a tela pelo atalho dev-area' });
     res.writeHead(401, { 'content-type': 'text/html; charset=utf-8' });
-    return res.end('<p style="font-family:sans-serif">Abra a tela pelo atalho do dev-area (ou peça ao Claude: "abre a tela do dev-area").</p>');
+    return res.end(PAGINA_SEM_ACESSO);
   }
 
   if (p === '/antiga' || p.startsWith('/antiga/')) return servirAntiga(req, res, p);
