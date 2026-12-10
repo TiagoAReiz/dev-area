@@ -82,25 +82,36 @@ export class Voz {
     return { piper, gemini, transcricao: gemini, voz: mod ? path.basename(mod, '.onnx') : null, pasta: this.dir, taylor, motor: gemini ? 'gemini' : taylor ? 'taylor' : piper ? 'piper' : 'sistema' };
   }
 
-  async falarGemini(texto, modelo) {
-    if (typeof WebSocket === 'undefined') throw new Error('WebSocket indisponível neste Node');
+  // texto -> fluxo de PCM 16 bits mono 24 kHz pelo Gemini Live, entregue conforme chega (o Live gera em tempo real:
+  // esperar a frase inteira custava a duração do áudio + a latência). Resolve no primeiro pedaço de áudio; erro antes
+  // dele rejeita (para tentar o próximo modelo), erro depois só encerra o fluxo.
+  fluxoGemini(texto, modelo) {
+    if (typeof WebSocket === 'undefined') return Promise.reject(new Error('WebSocket indisponível neste Node'));
     const chave = process.env.GEMINI_API_KEY;
-    if (!chave) throw new Error('GEMINI_API_KEY não configurada');
-    const ws = new WebSocket(`wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(chave)}`);
-    const chunks = [];
-    await new Promise((resolve, reject) => {
-      let pronto = false; let recebeuAudio = false; let finalizado = false;
+    if (!chave) return Promise.reject(new Error('GEMINI_API_KEY não configurada'));
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(`wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(chave)}`);
+      let pronto = false; let controle = null; let finalizado = false; let sobra = null;
       const timer = setTimeout(() => terminar(new Error('tempo esgotado no Gemini')), 25_000);
       const terminar = (erro) => {
         if (finalizado) return;
         finalizado = true; clearTimeout(timer);
         try { ws.close(); } catch { /* conexão já fechou */ }
-        erro ? reject(erro) : resolve();
+        if (!controle) return reject(erro || new Error('Gemini não gerou áudio'));
+        try { controle.close(); } catch { /* leitor já cancelou */ }
+      };
+      const empurrar = (buf) => {
+        if (sobra) { buf = Buffer.concat([sobra, buf]); sobra = null; }
+        if (buf.length % 2) { sobra = buf.subarray(buf.length - 1); buf = buf.subarray(0, buf.length - 1); } // amostra inteira
+        if (!buf.length) return;
+        if (controle) { try { controle.enqueue(new Uint8Array(buf)); } catch { terminar(); } return; }
+        resolve(new ReadableStream({
+          start(c) { controle = c; c.enqueue(new Uint8Array(buf)); },
+          cancel() { terminar(); },
+        }));
       };
       ws.addEventListener('error', () => terminar(new Error('falha de conexão com o Gemini')));
-      ws.addEventListener('close', () => {
-        if (!finalizado) terminar(recebeuAudio ? null : new Error('Gemini encerrou sem devolver áudio'));
-      });
+      ws.addEventListener('close', () => terminar(controle ? null : new Error('Gemini encerrou sem devolver áudio')));
       ws.addEventListener('open', () => ws.send(JSON.stringify({ setup: {
         model: `models/${modelo}`,
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { languageCode: 'pt-BR' } },
@@ -118,13 +129,29 @@ export class Voz {
             ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: String(texto) }] }], turnComplete: true } }));
           }
           for (const part of msg.serverContent?.modelTurn?.parts || []) {
-            if (part.inlineData?.data) { chunks.push(Buffer.from(part.inlineData.data, 'base64')); recebeuAudio = true; }
+            if (part.inlineData?.data) empurrar(Buffer.from(part.inlineData.data, 'base64'));
           }
-          if (msg.serverContent?.turnComplete) terminar(recebeuAudio ? null : new Error('Gemini não gerou áudio'));
+          if (msg.serverContent?.turnComplete) terminar(controle ? null : new Error('Gemini não gerou áudio'));
         } catch (e) { terminar(e); }
       });
     });
-    const pcm = Buffer.concat(chunks);
+  }
+
+  // texto -> fluxo de PCM (24 kHz) pelo primeiro modelo Gemini que responder; sem Gemini (ou todos falharam): null
+  async falarFluxo(texto) {
+    const limpo = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, MAX_FALA);
+    if (!limpo || !process.env.GEMINI_API_KEY) return null;
+    for (const modelo of [MODELO_GEMINI_VOZ, MODELO_GEMINI_VOZ_RESERVA]) {
+      try { return await this.fluxoGemini(limpo, modelo); } catch { /* tenta o próximo */ }
+    }
+    return null;
+  }
+
+  async falarGemini(texto, modelo) {
+    const fluxo = await this.fluxoGemini(texto, modelo);
+    const pedacos = [];
+    for await (const p of fluxo) pedacos.push(Buffer.from(p));
+    const pcm = Buffer.concat(pedacos);
     if (!pcm.length) throw new Error('Gemini devolveu áudio vazio');
     return wavPcm(pcm, 24_000);
   }
