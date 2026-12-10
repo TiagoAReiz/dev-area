@@ -1,6 +1,6 @@
 var R=require("../../../chunks/ssr/[turbopack]_runtime.js")("server/app/conversa/[id]/page.js")
 R.c("server/chunks/ssr/node_modules_next_dist_esm_build_templates_app-page_0ib75hbtsprt4.js")
-R.c("server/chunks/ssr/[root-of-the-server]__1z7hd-2_a6rbk._.js")
+R.c("server/chunks/ssr/[root-of-the-server]__03p9yb9sz_gfs._.js")
 R.c("server/chunks/ssr/[root-of-the-server]__1dpoxjqdmzuij._.js")
 R.c("server/chunks/ssr/node_modules_next_dist_1tvl46c87-b1a._.js")
 R.c("server/chunks/ssr/[root-of-the-server]__1i9r59yk4i69p._.js")
