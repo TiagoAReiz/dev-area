@@ -352,6 +352,24 @@
       "namedRegex": "^/api/vscode(?:/)?$"
     },
     {
+      "page": "/jarvis",
+      "regex": "^/jarvis(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/jarvis(?:/)?$"
+    },
+    {
+      "page": "/jarvis/ajuda",
+      "regex": "^/jarvis/ajuda(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/jarvis/ajuda(?:/)?$"
+    },
+    {
+      "page": "/manifest.webmanifest",
+      "regex": "^/manifest\\.webmanifest(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/manifest\\.webmanifest(?:/)?$"
+    },
+    {
       "page": "/quadro",
       "regex": "^/quadro(?:/)?$",
       "routeKeys": {},

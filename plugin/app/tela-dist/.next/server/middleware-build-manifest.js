@@ -7,14 +7,14 @@ globalThis.__BUILD_MANIFEST = {
     "static/chunks/0cz1d0mv5g_q7.js"
   ],
   "lowPriorityFiles": [
-    "static/VZfRUEGNZrSgviCS8mOzY/_buildManifest.js",
-    "static/VZfRUEGNZrSgviCS8mOzY/_ssgManifest.js",
-    "static/VZfRUEGNZrSgviCS8mOzY/_clientMiddlewareManifest.js"
+    "static/f9M2P6GCFUGS2TGPJ4u3v/_buildManifest.js",
+    "static/f9M2P6GCFUGS2TGPJ4u3v/_ssgManifest.js",
+    "static/f9M2P6GCFUGS2TGPJ4u3v/_clientMiddlewareManifest.js"
   ],
   "rootMainFiles": [
     "static/chunks/0g19wlm5t9e6-.js",
-    "static/chunks/2m7z1zbibcxn9.js",
-    "static/chunks/3s36tl2-_917d.js",
+    "static/chunks/1xucwbih0mtfa.js",
+    "static/chunks/2xqgmn_vmo6lv.js",
     "static/chunks/2dmw69hv50z9a.js",
     "static/chunks/turbopack-2lihmh2pdnr2x.js"
   ],
@@ -23,8 +23,8 @@ globalThis.__BUILD_MANIFEST = {
     "/page": {
       "otherChunks": [
         "static/chunks/0g19wlm5t9e6-.js",
-        "static/chunks/2m7z1zbibcxn9.js",
-        "static/chunks/3s36tl2-_917d.js",
+        "static/chunks/1xucwbih0mtfa.js",
+        "static/chunks/2xqgmn_vmo6lv.js",
         "static/chunks/2dmw69hv50z9a.js"
       ],
       "runtimeModuleIds": [
@@ -34,8 +34,8 @@ globalThis.__BUILD_MANIFEST = {
     "/_not-found/page": {
       "otherChunks": [
         "static/chunks/0g19wlm5t9e6-.js",
-        "static/chunks/2m7z1zbibcxn9.js",
-        "static/chunks/3s36tl2-_917d.js",
+        "static/chunks/1xucwbih0mtfa.js",
+        "static/chunks/2xqgmn_vmo6lv.js",
         "static/chunks/2dmw69hv50z9a.js"
       ],
       "runtimeModuleIds": [
@@ -45,8 +45,8 @@ globalThis.__BUILD_MANIFEST = {
     "/_global-error/page": {
       "otherChunks": [
         "static/chunks/0g19wlm5t9e6-.js",
-        "static/chunks/2m7z1zbibcxn9.js",
-        "static/chunks/3s36tl2-_917d.js",
+        "static/chunks/1xucwbih0mtfa.js",
+        "static/chunks/2xqgmn_vmo6lv.js",
         "static/chunks/2dmw69hv50z9a.js"
       ],
       "runtimeModuleIds": [
@@ -56,8 +56,8 @@ globalThis.__BUILD_MANIFEST = {
     "/agentes/page": {
       "otherChunks": [
         "static/chunks/0g19wlm5t9e6-.js",
-        "static/chunks/2m7z1zbibcxn9.js",
-        "static/chunks/3s36tl2-_917d.js",
+        "static/chunks/1xucwbih0mtfa.js",
+        "static/chunks/2xqgmn_vmo6lv.js",
         "static/chunks/2dmw69hv50z9a.js"
       ],
       "runtimeModuleIds": [
@@ -67,8 +67,30 @@ globalThis.__BUILD_MANIFEST = {
     "/conversa/[id]/page": {
       "otherChunks": [
         "static/chunks/0g19wlm5t9e6-.js",
-        "static/chunks/2m7z1zbibcxn9.js",
-        "static/chunks/3s36tl2-_917d.js",
+        "static/chunks/1xucwbih0mtfa.js",
+        "static/chunks/2xqgmn_vmo6lv.js",
+        "static/chunks/2dmw69hv50z9a.js"
+      ],
+      "runtimeModuleIds": [
+        94553
+      ]
+    },
+    "/jarvis/page": {
+      "otherChunks": [
+        "static/chunks/0g19wlm5t9e6-.js",
+        "static/chunks/1xucwbih0mtfa.js",
+        "static/chunks/2xqgmn_vmo6lv.js",
+        "static/chunks/2dmw69hv50z9a.js"
+      ],
+      "runtimeModuleIds": [
+        94553
+      ]
+    },
+    "/jarvis/ajuda/page": {
+      "otherChunks": [
+        "static/chunks/0g19wlm5t9e6-.js",
+        "static/chunks/1xucwbih0mtfa.js",
+        "static/chunks/2xqgmn_vmo6lv.js",
         "static/chunks/2dmw69hv50z9a.js"
       ],
       "runtimeModuleIds": [
@@ -78,8 +100,8 @@ globalThis.__BUILD_MANIFEST = {
     "/quadro/page": {
       "otherChunks": [
         "static/chunks/0g19wlm5t9e6-.js",
-        "static/chunks/2m7z1zbibcxn9.js",
-        "static/chunks/3s36tl2-_917d.js",
+        "static/chunks/1xucwbih0mtfa.js",
+        "static/chunks/2xqgmn_vmo6lv.js",
         "static/chunks/2dmw69hv50z9a.js"
       ],
       "runtimeModuleIds": [
@@ -89,8 +111,8 @@ globalThis.__BUILD_MANIFEST = {
     "/terminal/[id]/page": {
       "otherChunks": [
         "static/chunks/0g19wlm5t9e6-.js",
-        "static/chunks/2m7z1zbibcxn9.js",
-        "static/chunks/3s36tl2-_917d.js",
+        "static/chunks/1xucwbih0mtfa.js",
+        "static/chunks/2xqgmn_vmo6lv.js",
         "static/chunks/2dmw69hv50z9a.js"
       ],
       "runtimeModuleIds": [
