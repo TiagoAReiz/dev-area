@@ -5,12 +5,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api } from './api';
 import { horaCurta } from './formatacao';
 
+export type Tema = 'neon' | 'classico' | 'jarvis';
+export const TEMAS: [Tema, string][] = [['neon', 'Neon'], ['classico', 'Clássico'], ['jarvis', 'Jarvis']];
 export type NomeModal = 'vigia' | 'tarefa' | 'issues' | 'projeto' | 'contas' | 'limites' | 'celular' | 'paleta';
 export type Estado = {
   carregado: boolean; local: boolean; versao: string; atualizacao: any; home: string; config: any;
   sessoes: Record<string, any>; terminal: any[]; vigias: any[]; tiposVigia: any; tarefas: any[]; contas: any;
   eventos: Record<string, any[]>; pendentes: Record<string, string[]>;
-  ui: { modal: NomeModal | null; modalArgs?: any; tema: 'neon' | 'classico'; toasts: { id: number; texto: string }[] };
+  ui: { modal: NomeModal | null; modalArgs?: any; tema: Tema; temaPronto: boolean; toasts: { id: number; texto: string }[] };
   // extras do tempo real (além do contrato mínimo)
   conectado: boolean;
   delta: Record<string, string>;
@@ -20,14 +22,14 @@ export type Estado = {
 export type Acoes = {
   recarregar(): Promise<void>; carregarSessao(id: string): Promise<void>;
   abrirModal(nome: NomeModal, args?: any): void; fecharModal(): void;
-  toast(texto: string, ms?: number): void; mudarTema(t: 'neon' | 'classico'): void;
+  toast(texto: string, ms?: number): void; mudarTema(t: Tema): void;
 }
 
 const inicial: Estado = {
   carregado: false, local: true, versao: '', atualizacao: null, home: '', config: { compactarEm: 75 },
   sessoes: {}, terminal: [], vigias: [], tiposVigia: {}, tarefas: [], contas: {},
   eventos: {}, pendentes: {},
-  ui: { modal: null, modalArgs: undefined, tema: 'neon', toasts: [] },
+  ui: { modal: null, modalArgs: undefined, tema: 'neon', temaPronto: false, toasts: [] },
   conectado: false, delta: {}, previews: {}, uso: null, limite: null, limites: null, rede: null, progressoProjeto: '',
 };
 
@@ -77,11 +79,11 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
 
   const abrirModal = useCallback((nome: NomeModal, args?: any) => mudar((e) => ({ ...e, ui: { ...e.ui, modal: nome, modalArgs: args } })), [mudar]);
   const fecharModal = useCallback(() => mudar((e) => ({ ...e, ui: { ...e.ui, modal: null, modalArgs: undefined } })), [mudar]);
-  const mudarTema = useCallback((t: 'neon' | 'classico') => {
+  const mudarTema = useCallback((t: Tema) => {
     document.documentElement.dataset.tema = t;
     try { localStorage.setItem('devarea-tema', t); } catch { /* sem storage */ }
     mudar((e) => ({ ...e, ui: { ...e.ui, tema: t } }));
-    toast(t === 'neon' ? 'Tema neon ligado' : 'Tema clássico');
+    toast(t === 'neon' ? 'Tema neon ligado' : t === 'jarvis' ? 'Modo Jarvis ligado' : 'Tema clássico');
   }, [mudar, toast]);
 
   const aoEvento = useCallback((sid: string, ev: any) => {
@@ -181,9 +183,9 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
   useEffect(() => {
     let t: string | null = null;
     try { t = localStorage.getItem('devarea-tema'); } catch { /* */ }
-    const tema = t === 'classico' ? 'classico' : 'neon';
+    const tema: Tema = t === 'classico' || t === 'jarvis' ? t : 'neon';
     document.documentElement.dataset.tema = tema;
-    mudar((e) => ({ ...e, ui: { ...e.ui, tema } }));
+    mudar((e) => ({ ...e, ui: { ...e.ui, tema, temaPronto: true } }));
   }, [mudar]);
 
   // carga inicial + SSE (EventSource reconecta sozinho; ao reabrir, recarrega o estado e as conversas abertas)

@@ -261,7 +261,7 @@ export function Lateral() {
         <div className="marca">
           <span className="logo" aria-hidden="true">›<i /></span><b>dev-area</b>
           <AlternarTema />
-          <Link href="/" className="primario pequeno btn-nova" role="button" title="Nova conversa">+ Nova</Link>
+          <Link href="/?nova=1" className="primario pequeno btn-nova" role="button" title="Nova conversa">+ Nova</Link>
         </div>
         <div className="busca">
           <input ref={campoFiltro} id="filtro" type="search" placeholder="Buscar conversas…" autoComplete="off" aria-label="Buscar conversas"

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import './globals.css';
 import '../styles/tema-neon.css';
+import '../styles/tema-jarvis.css';
 import '../styles/orquestrador.css';
 import { Providers } from '../components/Providers';
 import { Modais } from '../components/Modais';
