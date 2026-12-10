@@ -287,7 +287,11 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
       ouvir({ manterFala: true });
       return;
     }
-    if (!st.conversa) return;
+    // "Taylor" a qualquer momento: liga a conversa por voz na conversa aberta e passa a ouvir
+    if (!st.conversa) {
+      if (acao !== 'nome') return;
+      st.conversa = true; gravarLS('vozConversa', '1'); st.travada = false; desenhar(); bip();
+    }
     // o ouvinte do PC também ouve a caixa de som: "Taylor" dito pela própria Taylor não pode calá-la
     const falouONome = /\btaylor\b/.test(normalizar(`${st.fila.map((f) => f.texto).join(' ')} ${st.recentes.slice(-1).join(' ')}`));
     if (acao === 'nome' && falouONome && (st.falando || Date.now() - st.fimFala < 2500)) return;
