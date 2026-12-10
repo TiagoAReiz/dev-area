@@ -19,6 +19,14 @@ export default function AjudaJarvis() {
         <li>iPhone pareado: abra no Safari o QR “pelo Tailscale” do PC uma vez.</li>
       </ol>
 
+      <h2>Microfone sem pedir toda vez</h2>
+      <ol>
+        <li>No Safari, com o Jarvis aberto, toque em <b>aA</b> (na barra de endereço) → <b>Ajustes do site</b>.</li>
+        <li>Em <b>Microfone</b>, escolha <b>Permitir</b>.</li>
+        <li>Pronto: ao abrir, ela já começa a ouvir sem “Toque para falar” (o som da resposta libera no primeiro toque na tela).</li>
+      </ol>
+      <p>No celular, abrir o endereço do PC já leva ao Jarvis, na conversa principal (marque a sua em ⋯ → ☆ Tornar principal). Para ver a tela completa, use <b>Ver tudo</b> no topo (vale até fechar a aba).</p>
+
       <h2>1. Tela de Início (opcional)</h2>
       <ol>
         <li>No Safari, abra <code className="mono">{link}</code>.</li>
@@ -37,7 +45,7 @@ export default function AjudaJarvis() {
       <ol>
         <li><b>Ajustes → Acessibilidade → Toque → Toque Atrás → Toque Duplo</b>.</li>
         <li>Escolha o atalho <b>Jarvis</b> (fica na lista, abaixo de Atalhos).</li>
-        <li>Pronto: dois toques atrás do iPhone abrem o Jarvis. Se aparecer “Toque para falar”, toque uma vez: o iOS exige um toque para liberar microfone e som.</li>
+        <li>Pronto: dois toques atrás do iPhone abrem o Jarvis. Se aparecer “Toque para falar”, toque uma vez em qualquer lugar (com o microfone permitido nos Ajustes do site, isso quase nunca aparece).</li>
       </ol>
 
       <h2>4. Siri</h2>
@@ -49,7 +57,7 @@ export default function AjudaJarvis() {
       <h2>Limites</h2>
       <ul>
         <li>Com a <b>tela bloqueada</b> ou o Safari em <b>segundo plano</b>, ela para de escutar e de falar. Enquanto a conversa por voz está ligada a tela fica acesa (quando o iOS deixa).</li>
-        <li>Ao voltar para o Safari pode precisar de um toque de novo para liberar o microfone.</li>
+        <li>Ao voltar para o Safari ela religa o microfone sozinha; se o iOS não deixar, aparece “Toque para falar” (um toque em qualquer lugar basta).</li>
         <li>Use fone: sem ele o microfone pode pegar a própria voz dela.</li>
         <li>O PC precisa estar ligado, com a tela do dev-area e o Tailscale rodando.</li>
       </ul>

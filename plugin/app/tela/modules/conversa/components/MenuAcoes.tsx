@@ -99,6 +99,11 @@ export function MenuAcoes({ sessao: s, renomear, autoMerge, removerWorktree }: P
               <button type="button" role="menuitem" title="Mergeia o PR agora se estiver pronto; senão mergeia sozinho quando aprovarem e o CI passar"
                 onClick={executar(autoMerge)}>⇢ Auto merge</button>
             ) : null}
+            {!s.pai ? (
+              <button type="button" role="menuitem" title="A conversa principal (a Taylor) é a que o celular e o /jarvis abrem"
+                onClick={executar(() => patch({ principal: !s.principal }, s.principal ? 'Deixou de ser a conversa principal' : 'Agora é a conversa principal: o celular abre nela'))}>
+                {s.principal ? '★ Deixar de ser principal' : '☆ Tornar principal'}</button>
+            ) : null}
             <button type="button" role="menuitem" onClick={executar(() => api('PATCH', `/api/sessoes/${s.id}`, { arquivada: !s.arquivada }))}>{s.arquivada ? 'Desarquivar' : 'Arquivar'}</button>
             {wt ? (
               <button type="button" role="menuitem" className="texto-perigo" onClick={() => {

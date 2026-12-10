@@ -119,6 +119,7 @@ chega nesta conversa quando ele terminar. A tarefa precisa ser autocontida: o ag
         }
       }
       const id = ag.meta.id;
+      sessao.g.garantirPrincipal?.(meu);
       if (ativos >= MAX_AGENTES) {
         ag.mudar({ status: 'fila' });
         return texto(`Agente [${id}] na fila (${MAX_AGENTES} rodando)${aviso}`);
@@ -247,6 +248,7 @@ chega nesta conversa quando ele terminar. A tarefa precisa ser autocontida: o ag
         ag.mudar({ agente: { ...ag.meta.agente, adotada: true } });
         origem = 'terminal';
       }
+      sessao.g.garantirPrincipal?.(meu);
       let fim = 'Sem instrução: use agente_mensagem quando quiser continuar';
       if (instrucao) {
         if (sessao.g.ativosDe(meu) >= MAX_AGENTES) { ag.mudar({ status: 'fila' }); fim = 'Na fila'; }

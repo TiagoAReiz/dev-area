@@ -15,15 +15,10 @@ import { LinhaDoTempo } from '../../conversa/components/LinhaDoTempo';
 import { PainelAgente } from '../../conversa/components/PainelAgente';
 import { ATIVOS, PainelAgentes, PainelPendentes, PainelRelatorios, PainelVigias } from './Hud';
 import { Nucleo, type EstadoNucleo } from './Nucleo';
-import { audioJaLiberado, BotaoCamera, CamadaFalar, reduzirImagem, useTelaAcordada } from './Celular';
+import { CHAVE_VER_TUDO } from '../../../lib/celular';
+import { audioJaLiberado, BotaoCamera, CamadaFalar, ligarMicrofone, reduzirImagem, useTelaAcordada } from './Celular';
 
-// Conversa principal para abrir no modo Jarvis: a de agentes mais recente; sem nenhuma, a conversa mais recente.
-export function escolherPrincipal(sessoes: Record<string, any>): string | undefined {
-  const todas = Object.values<any>(sessoes);
-  const temFilho = new Set(todas.filter((s) => s.pai).map((s) => s.pai));
-  const raiz = todas.filter((s) => !(s.pai && sessoes[s.pai]) && !s.arquivada).sort((a, b) => b.atualizada - a.atualizada);
-  return (raiz.find((s) => temFilho.has(s.id)) || raiz[0])?.id;
-}
+export { escolherPrincipal } from '../../../lib/celular';
 
 function useVoz() {
   const [voz, setVoz] = useState<EstadoVozPublico | null>(null);
@@ -67,7 +62,7 @@ function partirResposta(texto: string) {
 
 export function Jarvis({ id }: { id: string }) {
   const estado = useEstado();
-  const { carregarSessao, toast } = useAcoes();
+  const { carregarSessao, toast, temaDaAba } = useAcoes();
   const router = useRouter();
   const params = useSearchParams();
   const pedidoAgente = params.get('agente');
@@ -85,17 +80,36 @@ export function Jarvis({ id }: { id: string }) {
   const [camada, setCamada] = useState(false);
   useTelaAcordada(!!voz?.conversa);
 
-  // deep link /jarvis (?ouvir=1): começa a ouvir já. Se o navegador ainda não deixa tocar som (iOS sem toque),
-  // mostra a camada "toque para falar": o toque libera microfone e áudio e liga a conversa por voz.
+  // deep link /jarvis (?ouvir=1): começa a ouvir já. Com o microfone já permitido para o site, liga sem toque;
+  // o som (iOS) fica para o primeiro toque em qualquer lugar. Só se o microfone falhar aparece "toque para falar".
+  const tentarOuvir = useCallback(async () => {
+    const v = controle.current?.voz();
+    if (!v || !v.temReconhecimento) { setCamada(true); return; }
+    if (!(await ligarMicrofone(v))) { setCamada(true); return; }
+    v.taylor('despertar');
+    if (!audioJaLiberado()) {
+      const liberar = () => { controle.current?.voz()?.liberarAudio(); };
+      document.addEventListener('pointerdown', liberar, { once: true, capture: true });
+    }
+  }, []);
   const ouvirFeito = useRef(false);
   useEffect(() => {
     if (!pedidoOuvir || ouvirFeito.current) return;
     ouvirFeito.current = true;
     router.replace(`/conversa/${id}`);
-    const v = controle.current?.voz();
-    if (v && v.temReconhecimento && audioJaLiberado()) v.taylor('despertar');
-    else setCamada(true);
-  }, [pedidoOuvir, id, router]);
+    tentarOuvir();
+  }, [pedidoOuvir, id, router, tentarOuvir]);
+  // de volta à aba com a conversa por voz ligada: o iOS derrubou o microfone ao esconder, religa
+  useEffect(() => {
+    const aoVoltar = () => {
+      if (document.visibilityState !== 'visible') return;
+      const v = controle.current?.voz();
+      if (!v?.emConversa() || v.estado.ouvindo || v.estado.falando || v.estado.travada) return;
+      tentarOuvir();
+    };
+    document.addEventListener('visibilitychange', aoVoltar);
+    return () => document.removeEventListener('visibilitychange', aoVoltar);
+  }, [tentarOuvir]);
   const aoTocarCamada = useCallback(() => {
     const v = controle.current?.voz();
     setCamada(false);
@@ -103,6 +117,13 @@ export function Jarvis({ id }: { id: string }) {
     v.liberarAudio();
     if (v.temReconhecimento) v.taylor('despertar');
   }, []);
+  // "ver tudo": a tela normal nesta aba (o celular para de cair no Jarvis até fechar a aba)
+  const verTudo = useCallback(() => {
+    let salvo: string | null = null;
+    try { sessionStorage.setItem(CHAVE_VER_TUDO, '1'); salvo = localStorage.getItem('devarea-tema'); } catch { /* sem storage */ }
+    temaDaAba(salvo === 'classico' ? 'classico' : 'neon');
+    router.push('/');
+  }, [router, temaDaAba]);
   const aoFotografar = useCallback(async (arquivos: File[]) => {
     controle.current?.adicionar(await Promise.all(arquivos.map((f) => reduzirImagem(f))));
   }, []);
@@ -194,6 +215,7 @@ export function Jarvis({ id }: { id: string }) {
           <button type="button" className={`jv-botao${historico ? ' ativo' : ''}`} aria-expanded={historico} onClick={() => setHistorico((h) => !h)}
             title="Histórico da conversa">Histórico</button>
           <Link href="/?nova=1" className="jv-botao" title="Nova conversa">+ Nova</Link>
+          <button type="button" className="jv-botao" onClick={verTudo} title="Sair do Jarvis e ver a tela normal (só nesta aba)">Ver tudo</button>
           <AlternarTema />
         </div>
       </header>
