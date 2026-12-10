@@ -1,6 +1,6 @@
 # Gatilho "Olá Taylor": escuta o microfone padrão com Vosk (gramática restrita, offline) e imprime uma linha JSON por evento.
 # Uso: python ouvinte.py --modelo <pasta do modelo vosk>
-# stdout só com JSON: {"pronto":true}, {"evento":"despertar"|"parar"|"nome"} ou {"erro":"..."} (e sai 1).
+# stdout só com JSON: {"pronto":true}, {"evento":"despertar"|"parar"|"nome","conf":0..1} ou {"erro":"..."} (e sai 1).
 import argparse
 import json
 import queue
@@ -13,7 +13,10 @@ def saida(obj):
     print(json.dumps(obj, ensure_ascii=False), flush=True)
 
 
-CONF_TAYLOR = 0.85  # certeza mínima na palavra "taylor"
+CONF_TAYLOR = 0.85  # certeza mínima na palavra "taylor" para despertar e parar (abrem conversa / param o trabalho)
+# "taylor" sozinho só reabre o microfone: aceita com menos certeza (no microfone real veio entre 0,5 e 0,98).
+# Enquanto ela fala, a tela exige CONF_TAYLOR (a voz dela na caixa de som não pode calá-la): por isso o evento leva "conf".
+CONF_NOME = 0.45
 CONF_SAUDACAO = 0.5  # "olá"/"oi" vêm com menos certeza (o próprio teste deu 0,74 para "olá")
 
 
@@ -29,15 +32,24 @@ def evento(texto, resultado=None):
     if "taylor" not in nomes:
         return None
     i = nomes.index("taylor")
-    if uteis[i][1] < CONF_TAYLOR:
+    conf = uteis[i][1]
+    if conf < CONF_NOME:
         return None
     antes = uteis[i - 1] if i > 0 else None
     depois = uteis[i + 1] if i + 1 < len(uteis) else None
-    if antes and antes[0] in ("olá", "oi") and antes[1] >= CONF_SAUDACAO:
+    if conf >= CONF_TAYLOR and antes and antes[0] in ("olá", "oi") and antes[1] >= CONF_SAUDACAO:
         return "despertar"
-    if depois and depois[0] == "para":
+    if conf >= CONF_TAYLOR and depois and depois[0] == "para":
         return "parar"
     return "nome"
+
+
+def certeza(resultado):
+    """Certeza da palavra "taylor" no resultado do Vosk (1.0 se veio sem as palavras)."""
+    for w in (resultado or {}).get("result") or []:
+        if w.get("word") == "taylor":
+            return round(float(w.get("conf", 0)), 3)
+    return 1.0
 
 
 def main():
@@ -64,7 +76,7 @@ def main():
                     r = json.loads(rec.Result())
                     ev = evento(r.get("text", ""), r)
                     if ev:
-                        saida({"evento": ev})
+                        saida({"evento": ev, "conf": certeza(r)})
     except KeyboardInterrupt:
         sys.exit(0)
     except Exception as e:  # sem microfone, modelo ausente etc.
