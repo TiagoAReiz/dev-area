@@ -52,4 +52,14 @@ jobs:
             exit 0
           fi
           git commit -m "build: tela-dist"
-          git push origin HEAD:main
+          # a main pode ter andado durante o build (outro merge logo em seguida):
+          # rebase antes do push e tenta de novo, em vez de falhar com non-fast-forward
+          for tentativa in 1 2 3; do
+            if git pull --rebase origin main && git push origin HEAD:main; then
+              exit 0
+            fi
+            git rebase --abort 2>/dev/null || true
+            echo "push recusado (tentativa $tentativa), tentando de novo"
+            sleep 5
+          done
+          exit 1
