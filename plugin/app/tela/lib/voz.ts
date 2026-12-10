@@ -72,7 +72,14 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   };
   let vivo = true;
   const lendo = () => st.ler || st.conversa;
-  api('GET', '/api/voz').then((r) => { st.piper = !!(r.piper || r.taylor); st.taylorPc = !!r.taylor; }).catch(() => {});
+  // "Taylor no PC" (microfone fechado entre as falas, só o nome reabre) só vale se o ouvinte do PC está de pé e a tela
+  // está aberta no próprio PC: no celular o ouvinte não te escuta, e com ele caído ninguém reabriria o microfone.
+  const nestePc = () => typeof location !== 'undefined' && /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);
+  const atualizarVoz = () => api('GET', '/api/voz').then((r) => {
+    st.piper = !!(r.gemini || r.piper || r.taylor);
+    st.taylorPc = !!(r.taylor && r.ouvinte?.ouvindo && nestePc());
+  }).catch(() => {});
+  atualizarVoz();
 
   // ---------------------------------------------------------------- ouvir
   if (!SR) for (const b of [botaoMic, botaoConversa]) { b.disabled = true; b.title = 'Este navegador não tem reconhecimento de voz (use Chrome ou Edge)'; }
@@ -214,6 +221,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     st.fila.push({ texto: t });
     if (!st.falando) {
       st.falando = true; desenhar();
+      atualizarVoz(); // o ouvinte pode ter caído ou voltado: quando a fala acabar, a decisão de reabrir já usa o estado novo
       // com a Taylor no PC o microfone fica fechado: só "Taylor" (ouvinte do PC) reabre
       if (st.conversa && st.taylorPc) { if (st.ouvindo && !entrada.value.trim()) pararDeOuvir(true); }
       // sem ela, o microfone fica aberto enquanto fala (o eco é filtrado) e "Taylor" interrompe

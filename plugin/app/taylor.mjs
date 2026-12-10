@@ -103,9 +103,10 @@ export class Taylor {
     let m;
     try { m = JSON.parse(l); } catch { return; } // ruído no stdout
     if (!m || typeof m !== 'object') return;
-    if (m.pronto === true) { this.ouvindo = true; this.erro = null; return; }
-    if (m.erro) { this.erro = String(m.erro); return; }
+    if (m.pronto === true) { this.ouvindo = true; this.erro = null; this.log('ouvinte da Taylor pronto'); return; }
+    if (m.erro) { this.erro = String(m.erro); this.log(`ouvinte da Taylor: ${this.erro}`); return; }
     const ev = m.evento;
+    if (ev) this.log(`ouvinte da Taylor: ${ev}`);
     if (ev === 'despertar') {
       const agora = Date.now();
       if (this.ultimoDespertar && agora - this.ultimoDespertar < this.intervaloMs) return;
