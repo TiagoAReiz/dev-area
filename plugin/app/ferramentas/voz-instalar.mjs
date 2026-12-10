@@ -72,9 +72,12 @@ export function comandoConverter(plano) {
 }
 
 // Atalho da pasta Inicializar (Windows): { pasta, atalho, alvo, argumentos }
-export function planoInicializacao(appDir, { appData = process.env.APPDATA, node = process.execPath } = {}) {
+// Usa o lançador estável <area>/abrir.mjs (o mesmo do atalho da área de trabalho), que sempre abre a versão
+// instalada; sem ele, cai no abrir.mjs desta versão (que fica velho na próxima atualização).
+export function planoInicializacao(appDir, { appData = process.env.APPDATA, node = process.execPath, lancador } = {}) {
   const pasta = path.join(appData || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup');
-  return { pasta, atalho: path.join(pasta, 'dev-area.lnk'), alvo: node, argumentos: `"${path.join(appDir, 'abrir.mjs')}" --sem-janela` };
+  const alvoJs = lancador && fs.existsSync(lancador) ? lancador : path.join(appDir, 'abrir.mjs');
+  return { pasta, atalho: path.join(pasta, 'dev-area.lnk'), alvo: node, argumentos: `"${alvoJs}" --sem-janela` };
 }
 
 export function scriptAtalho(p) {
@@ -133,7 +136,7 @@ function criarAtalho() {
     console.log('--inicializacao só se aplica ao Windows (pasta Inicializar); nada foi feito. Em outros sistemas, ponha `node <plugin>/app/abrir.mjs --sem-janela` no início de sessão.');
     return;
   }
-  const p = planoInicializacao(path.join(AQUI, '..'));
+  const p = planoInicializacao(path.join(AQUI, '..'), { lancador: path.join(process.env.DEV_AREA_HOME || path.join(os.homedir(), '.dev-area'), 'abrir.mjs') });
   fs.mkdirSync(p.pasta, { recursive: true });
   execFileSync('powershell', ['-NoProfile', '-Command', scriptAtalho(p)], { stdio: 'inherit' });
   console.log(`Atalho criado: ${p.atalho}. A tela (e o ouvinte da Taylor) sobem ao entrar no Windows.`);
