@@ -6,27 +6,35 @@ const path = require('node:path');
 const carregar = () => import('../plugin/app/orquestrador.mjs');
 const RAIZ = 'C:/proj/wt';
 
-test('foraDaWorktree: escrita', async () => {
-  const { foraDaWorktree } = await carregar();
-  assert.strictEqual(foraDaWorktree('Write', { file_path: 'C:\\proj\\wt\\a.txt' }, RAIZ), null);
-  assert.strictEqual(foraDaWorktree('Write', { file_path: 'c:/PROJ/wt/sub/a.txt' }, RAIZ), null);
-  assert.strictEqual(foraDaWorktree('Edit', { file_path: 'src/a.js' }, RAIZ), null);
-  assert.match(foraDaWorktree('Write', { file_path: 'D:/outro/a.txt' }, RAIZ), /^escreve fora da worktree: /);
-  assert.match(foraDaWorktree('Write', { file_path: 'C:/proj/wt2/a.txt' }, RAIZ), /fora da worktree/);
-  assert.match(foraDaWorktree('Edit', { file_path: '../x.js' }, RAIZ), /fora da worktree/);
-  assert.match(foraDaWorktree('NotebookEdit', { notebook_path: 'C:/outro/n.ipynb' }, RAIZ), /fora da worktree/);
-  assert.strictEqual(foraDaWorktree('Read', { file_path: 'C:/outro/a' }, RAIZ), null);
+test('saiDoComputador: escrita e caminhos fora da worktree ficam liberados', async () => {
+  const { saiDoComputador, foraDaWorktree } = await carregar();
+  assert.strictEqual(foraDaWorktree, saiDoComputador);
+  assert.strictEqual(saiDoComputador('Write', { file_path: 'D:/outro/a.txt' }), null);
+  assert.strictEqual(saiDoComputador('Edit', { file_path: '../x.js' }), null);
+  assert.strictEqual(saiDoComputador('NotebookEdit', { notebook_path: 'C:/outro/n.ipynb' }), null);
+  assert.strictEqual(saiDoComputador('Bash', { command: 'cat C:/outro/a.txt' }), null);
+  assert.strictEqual(saiDoComputador('Bash', { command: 'ls /c/outro && rm -rf /c/tmp/x' }), null);
+  assert.strictEqual(saiDoComputador('Bash', { command: 'npm test' }), null);
+  assert.strictEqual(saiDoComputador('Bash', {}), null);
 });
 
-test('foraDaWorktree: Bash', async () => {
-  const { foraDaWorktree } = await carregar();
-  assert.strictEqual(foraDaWorktree('Bash', { command: 'git push origin x' }, RAIZ), 'git push');
-  assert.strictEqual(foraDaWorktree('Bash', { command: 'gh pr create --fill' }, RAIZ), 'ação no GitHub');
-  assert.match(foraDaWorktree('Bash', { command: 'cat C:/outro/a.txt' }, RAIZ), /^mexe fora da worktree: /);
-  assert.match(foraDaWorktree('Bash', { command: 'ls /c/outro' }, RAIZ), /^mexe fora da worktree: /);
-  assert.strictEqual(foraDaWorktree('Bash', { command: 'ls C:/proj/wt/src && ls /c/proj/wt' }, RAIZ), null);
-  assert.strictEqual(foraDaWorktree('Bash', { command: `cat ${path.join(os.tmpdir(), 'x.txt')}` }, RAIZ), null);
-  assert.strictEqual(foraDaWorktree('Bash', { command: 'npm test' }, RAIZ), null);
+test('saiDoComputador: git push e escrita no GitHub', async () => {
+  const { saiDoComputador } = await carregar();
+  assert.strictEqual(saiDoComputador('Bash', { command: 'git push origin x' }), 'git push');
+  assert.strictEqual(saiDoComputador('Bash', { command: 'git add . && git commit -m a && git push' }), 'git push');
+  for (const c of ['gh pr create --fill', 'gh pr merge 3', 'gh pr comment 3 -b oi', 'gh issue create -t a', 'gh release create v1', 'gh repo delete x']) {
+    assert.strictEqual(saiDoComputador('Bash', { command: c }), 'ação no GitHub', c);
+  }
+  for (const c of ['gh api repos/a/b/issues -f title=x', 'gh api -X POST repos/a/b', 'gh api --method=PATCH x', 'gh api graphql -F q=1', 'gh api x --input body.json', 'gh api -XDELETE x']) {
+    assert.strictEqual(saiDoComputador('Bash', { command: c }), 'ação no GitHub', c);
+  }
+});
+
+test('saiDoComputador: leitura no GitHub passa livre', async () => {
+  const { saiDoComputador } = await carregar();
+  for (const c of ['gh pr view 3', 'gh pr list', 'gh pr checks 3', 'gh issue view 1', 'gh run view 9', 'gh api repos/a/b/pulls', 'gh api -X GET repos/a/b -f state=open', 'gh api repos/a/b --jq .name', 'git log && git status']) {
+    assert.strictEqual(saiDoComputador('Bash', { command: c }), null, c);
+  }
 });
 
 test('relatorioDoTurno', async () => {
