@@ -10,7 +10,7 @@ import { execFile } from 'node:child_process';
 import { IAS, executar as executarIa, estadoContas, motivoIndisponivel } from './ias.mjs';
 import { classificarErro } from './limites.mjs';
 import { pcDisponivel } from './pc.mjs';
-import { MAX_AGENTES, foraDaWorktree, relatorioDoTurno, instrucoesDoAgente, instrucoesDoOrquestrador } from './orquestrador.mjs';
+import { MAX_AGENTES, saiDoComputador, relatorioDoTurno, instrucoesDoAgente, instrucoesDoOrquestrador } from './orquestrador.mjs';
 
 const MARGEM_LIMITE_MS = 90 * 1000;     // espera um pouco além do reset antes de retomar
 const SEM_HORARIO_MS = 15 * 60 * 1000;  // sem horário de reset conhecido: tenta de novo a cada 15 min
@@ -325,12 +325,12 @@ ${m.pai ? instrucoesDoAgente(m.pasta, m.modo) : instrucoesDoOrquestrador()}` },
       extraArgs: { chrome: null, settings: JSON.stringify({ autoCompactWindow: this.janelaAutocompact() || 100_000_000, enableWorkflows: true }) },
     };
     if (m.pai) {
-      // Agente: escrever fora da worktree, git push e GitHub viram pedido à conversa principal.
+      // Agente: só o que sai do computador (git push, escrita no GitHub) vira pedido à conversa principal.
       opcoes.hooks.PreToolUse.push({
-        matcher: 'Edit|Write|MultiEdit|NotebookEdit|Bash',
+        matcher: 'Bash',
         timeout: 7 * 24 * 3600,
         hooks: [async (entrada, toolUseID, { signal }) => {
-          const motivo = foraDaWorktree(entrada.tool_name, entrada.tool_input, this.meta.pasta);
+          const motivo = saiDoComputador(entrada.tool_name, entrada.tool_input);
           if (!motivo) return {};
           const r = await this.pedirAoPrincipal(entrada.tool_name, entrada.tool_input, motivo, { toolUseID, signal });
           return { hookSpecificOutput: { hookEventName: 'PreToolUse',

@@ -1,8 +1,6 @@
-// Orquestrador: regras de worktree dos agentes, relatório do turno e as ferramentas agente_* da conversa principal.
+// Orquestrador: o que os agentes não podem fazer sozinhos (sair do computador), relatório do turno e as ferramentas agente_* da conversa principal.
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import os from 'node:os';
-import path from 'node:path';
 import fs from 'node:fs';
 import { resumoParaPassagem } from './sessoes.mjs';
 import { listarConversasPc, acharConversaPc, lerConversaPc } from './conversas-pc.mjs';
@@ -12,46 +10,35 @@ export const MAX_AGENTES = 4;
 const texto = (t) => ({ content: [{ type: 'text', text: t }] });
 const erro = (t) => ({ ...texto(t), isError: true });
 
-// minúsculas, "/" como separador, "/c/x" = "c:/x", sem "." e ".." e sem barra final
-function norm(p) {
-  let s = String(p).replace(/\\/g, '/');
-  const m = s.match(/^\/([a-zA-Z])(\/.*)?$/);
-  if (m) s = `${m[1]}:${m[2] || '/'}`;
-  s = path.posix.normalize(s.toLowerCase());
-  return s.length > 1 ? s.replace(/\/+$/, '') : s;
-}
+// Ações no GitHub via gh que escrevem (saem do computador).
+const GH_ESCRITA = /\bgh\s+(pr\s+(create|merge|comment|review|close|edit|reopen|ready)|issue\s+(create|comment|close|edit|reopen|delete)|release\s+(create|edit|delete|upload)|repo\s+(create|delete|edit|fork)|gist\s+(create|edit|delete)|workflow\s+run|run\s+(rerun|cancel))\b/;
 
-function dentro(p, base) {
-  const a = norm(p);
-  const b = norm(base);
-  return a === b || a.startsWith(b.endsWith('/') ? b : `${b}/`);
-}
-
-// Motivo (string) se a ação sai da pasta do agente; null se pode rodar liberado.
-export function foraDaWorktree(ferramenta, input, raiz) {
-  input = input || {};
-  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(ferramenta)) {
-    const alvo = ferramenta === 'NotebookEdit' ? input.notebook_path : input.file_path;
-    if (!alvo) return null;
-    const bruto = String(alvo).replace(/\\/g, '/');
-    const abs = /^([a-zA-Z]:)?\//.test(bruto) ? bruto : `${String(raiz).replace(/\\/g, '/')}/${bruto}`;
-    return dentro(abs, raiz) ? null : `escreve fora da worktree: ${alvo}`;
-  }
-  if (ferramenta === 'Bash') {
-    const cmd = String(input.command || '');
-    if (/\bgit\s+push\b/.test(cmd)) return 'git push';
-    if (/\bgh\s+(pr\s+(create|merge|comment|review|close|edit)|issue\s+(create|comment|close|edit)|release\s+create|api\b)/.test(cmd)) return 'ação no GitHub';
-    const drives = cmd.match(/[A-Za-z]:[\\/][^\s"'`;|&<>]*/g) || [];
-    // tira os caminhos de drive antes de procurar "/c/x", para "C:/a/b" não virar "/a/b"
-    const resto = cmd.replace(/[A-Za-z]:[\\/][^\s"'`;|&<>]*/g, ' ');
-    const unix = resto.match(/(?<![\w.])\/[a-z]\/[^\s"'`;|&<>]*/g) || [];
-    const tmp = os.tmpdir();
-    for (const c of [...drives, ...unix]) {
-      if (!dentro(c, raiz) && !dentro(c, tmp)) return `mexe fora da worktree: ${c}`;
+// `gh api` só lê (passa livre) se não tiver -X/--method diferente de GET nem campos (-f/-F/--field/--input viram POST).
+function ghApiEscreve(cmd) {
+  for (const m of cmd.matchAll(/\bgh\s+api\b([^;|&\n]*)/g)) {
+    const args = m[1];
+    const metodo = args.match(/(?:^|\s)(?:-X\s*|--method[=\s]+)["']?([A-Za-z]+)/);
+    if (metodo) {
+      if (metodo[1].toUpperCase() !== 'GET') return true;
+      continue;
     }
+    if (/(?:^|\s)(?:-[fF]|--field|--raw-field|--input)(?=[\s=]|$)|(?:^|\s)-[fF]\S/.test(args)) return true;
   }
+  return false;
+}
+
+// Motivo (string) se a ação do agente sai do computador (git push, escrita no GitHub); null se pode rodar liberado.
+// Edit/Write e comandos em qualquer pasta do PC ficam liberados.
+export function saiDoComputador(ferramenta, input) {
+  if (ferramenta !== 'Bash') return null;
+  const cmd = String((input || {}).command || '');
+  if (/\bgit\s+push\b/.test(cmd)) return 'git push';
+  if (GH_ESCRITA.test(cmd) || ghApiEscreve(cmd)) return 'ação no GitHub';
   return null;
 }
+
+// Nome antigo, mantido por compatibilidade.
+export const foraDaWorktree = saiDoComputador;
 
 // Texto do último bloco k:'texto' depois do último k:'user' dos eventos; '' se não houver.
 export function relatorioDoTurno(eventos, limite = 1500) {
@@ -69,7 +56,7 @@ export function instrucoesDoOrquestrador() {
   O agente NÃO viu a conversa: a tarefa precisa ser autocontida (objetivo, arquivos, restrições, critério de pronto).
   Cada agente roda liberado na própria worktree, aparece na lateral e, ao terminar, manda um relatório curto como
   mensagem "🤖 Agente ...". Mantenha seu contexto enxuto: leia o relatório, use agente_detalhes só se precisar e leve ao
-  usuário só o que importa. Pedidos de permissão dos agentes chegam aqui: responda com agente_responder. Push, PR e
+  usuário só o que importa. Pedidos de permissão dos agentes (só git push e GitHub) chegam aqui: responda com agente_responder. Push, PR e
   mensagens só com ok do usuário, salvo se ele já autorizou nesta conversa. Para juntar o trabalho, faça o merge da
   branch do agente (o nome está em agente_listar).
   Você também enxerga todas as conversas do Claude neste PC (tela e terminal): conversas_listar, conversa_ler (resumo) e
@@ -84,7 +71,7 @@ export function instrucoesDoAgente(pasta, modo = 'bypassPermissions') {
   return `# Agente do orquestrador
 Você é um agente disparado pela conversa principal da tela (o orquestrador); não fala direto com o usuário.
 Trabalhe sozinho até terminar, sem AskUserQuestion: se faltar informação, termine e diga o que falta.
-${acesso} Escrever fora dela, git push e ações no GitHub passam pelo orquestrador (pode demorar).
+${acesso} Pode mexer em qualquer pasta do PC; só git push e ações no GitHub passam pelo orquestrador (pode demorar).
 Commite o trabalho na sua branch quando fizer sentido; nunca dê push.
 Termine SEMPRE com um relatório curto (até 10 linhas):
 Feito: ...
@@ -171,7 +158,7 @@ chega nesta conversa quando ele terminar. A tarefa precisa ser autocontida: o ag
       return texto(`${resumoParaPassagem(ag.eventos(), max_caracteres || 6000)}\n\nPendências abertas: ${pend.length ? pend.join(', ') : 'nenhuma'}`);
     });
 
-  const responder = tool('agente_responder', 'Responde a um pedido de permissão de um agente (escrever fora da worktree, git push, GitHub).',
+  const responder = tool('agente_responder', 'Responde a um pedido de permissão de um agente (git push ou ação no GitHub, que saem do computador).',
     { id: z.string(), pedido: z.string(), decisao: z.enum(['permitir', 'negar']), mensagem: z.string().optional() },
     async ({ id, pedido, decisao, mensagem }) => {
       const ag = filho(id);
