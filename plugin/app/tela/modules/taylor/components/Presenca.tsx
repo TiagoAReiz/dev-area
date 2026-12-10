@@ -17,7 +17,7 @@ type Cor = [number, number, number];
 const hex = (h: string): Cor => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as Cor;
 // [clara, meio, funda] por estado: coral é a assinatura; lilás só no pensar; âmbar só quando precisa de você
 const PALETAS: Record<EstadoPresenca, [Cor, Cor, Cor]> = {
-  ocioso: [hex('#ffc9a3'), hex('#ff8a76'), hex('#b44a8c')],
+  ocioso: [hex('#ffc9a3'), hex('#ff8a76'), hex('#c2527f')],
   ouvindo: [hex('#ffe1c2'), hex('#ff9d7e'), hex('#e0577f')],
   pensando: [hex('#e3d6ff'), hex('#a98bff'), hex('#d0609a')],
   falando: [hex('#fff0d9'), hex('#ff8466'), hex('#e8467a')],
@@ -92,7 +92,7 @@ export function Presenca({ estado, aoClicar, dica }: { estado: EstadoPresenca; a
       atual.fase += dt * vel;
 
       const c = lado / 2;
-      const R = lado * 0.3 * escala * (1 + amp * Math.sin((t / resp) * Math.PI * 2)) * (1 + atual.nivel * 0.08);
+      const R = lado * 0.33 * escala * (1 + amp * Math.sin((t / resp) * Math.PI * 2)) * (1 + atual.nivel * 0.08);
       ctx!.clearRect(0, 0, lado, lado);
       CAMADAS.forEach((cam, i) => {
         const raio = R * cam.tam;
@@ -113,7 +113,7 @@ export function Presenca({ estado, aoClicar, dica }: { estado: EstadoPresenca; a
         const gx = c + Math.cos(ang) * raio * 0.38; const gy = c + Math.sin(ang) * raio * 0.38 - raio * 0.12;
         const g = ctx!.createRadialGradient(gx, gy, raio * 0.05, c, c, raio * 1.12);
         const [clara, meio, funda] = atual.cores;
-        if (i === 0) { g.addColorStop(0, rgba(meio, 1)); g.addColorStop(0.55, rgba(funda, 0.95)); g.addColorStop(1, rgba(funda, 0.75)); }
+        if (i === 0) { g.addColorStop(0, rgba(meio, 1)); g.addColorStop(0.7, rgba(funda, 0.95)); g.addColorStop(1, rgba(funda, 0.75)); }
         else if (i === 1) { g.addColorStop(0, rgba(clara, 0.95)); g.addColorStop(0.6, rgba(meio, 0.55)); g.addColorStop(1, rgba(meio, 0)); }
         else { g.addColorStop(0, 'rgba(255,250,245,.95)'); g.addColorStop(0.5, rgba(clara, 0.5)); g.addColorStop(1, rgba(clara, 0)); }
         ctx!.globalCompositeOperation = i ? 'screen' : 'source-over';

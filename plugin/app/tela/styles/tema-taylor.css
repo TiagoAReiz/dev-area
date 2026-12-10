@@ -120,7 +120,7 @@ body.modo-taylor.lateral-aberta #lateral { transform: none; visibility: visible;
   position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: var(--tam);
   padding: 0; border: 0; border-radius: 24px; background: none; color: var(--txt); cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-.tl-presenca-visual { position: relative; display: block; width: 100%; aspect-ratio: 1; }
+.tl-presenca-visual { position: relative; display: block; width: 100%; aspect-ratio: 1; margin-bottom: -7%; }
 .tl-forma { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .tl-aura {
   position: absolute; inset: 4%; border-radius: 50%; pointer-events: none;
