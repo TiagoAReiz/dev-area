@@ -36,7 +36,30 @@
       }
     }
   },
-  "/jarvis/ajuda": {
+  "/": {
+    "hints": 64,
+    "slots": {
+      "children": {
+        "hints": 160,
+        "slots": null
+      }
+    }
+  },
+  "/quadro": {
+    "hints": 64,
+    "slots": {
+      "children": {
+        "hints": 96,
+        "slots": {
+          "children": {
+            "hints": 160,
+            "slots": null
+          }
+        }
+      }
+    }
+  },
+  "/taylor/ajuda": {
     "hints": 64,
     "slots": {
       "children": {
@@ -55,30 +78,7 @@
       }
     }
   },
-  "/jarvis": {
-    "hints": 64,
-    "slots": {
-      "children": {
-        "hints": 96,
-        "slots": {
-          "children": {
-            "hints": 160,
-            "slots": null
-          }
-        }
-      }
-    }
-  },
-  "/": {
-    "hints": 64,
-    "slots": {
-      "children": {
-        "hints": 160,
-        "slots": null
-      }
-    }
-  },
-  "/quadro": {
+  "/taylor": {
     "hints": 64,
     "slots": {
       "children": {

@@ -1,0 +1,38 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/taylor/layout,_N_T_/taylor/ajuda/layout,_N_T_/taylor/ajuda/page,_N_T_/taylor/ajuda"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/taylor/ajuda/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 64,
+    "slots": {
+      "children": {
+        "hints": 96,
+        "slots": {
+          "children": {
+            "hints": 96,
+            "slots": {
+              "children": {
+                "hints": 160,
+                "slots": null
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/f36150b78d5f3f92bf995c13f047f5d55e93f6cbff6ac0cdfdc09f690caa5ed8/$/taylor/ajuda",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/taylor/ajuda/page"
+    },
+    "isFallback": false
+  }
+}

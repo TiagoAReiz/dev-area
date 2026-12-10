@@ -5,7 +5,7 @@
       "routeType": "page",
       "response": "complete",
       "compute": "static",
-      "htmlSize": 11000,
+      "htmlSize": 11112,
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -62,7 +62,7 @@
       "routeType": "page",
       "response": "complete",
       "compute": "static",
-      "htmlSize": 13258,
+      "htmlSize": 13370,
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -90,7 +90,7 @@
       "routeType": "page",
       "response": "complete",
       "compute": "static",
-      "htmlSize": 12007,
+      "htmlSize": 12119,
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -105,62 +105,6 @@
       "initialRevalidateSeconds": false,
       "srcRoute": "/agentes",
       "dataRoute": "/agentes.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
-    "/jarvis": {
-      "routeType": "page",
-      "response": "complete",
-      "compute": "static",
-      "htmlSize": 11510,
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/jarvis",
-      "dataRoute": "/jarvis.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
-    "/jarvis/ajuda": {
-      "routeType": "page",
-      "response": "complete",
-      "compute": "static",
-      "htmlSize": 15973,
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/jarvis/ajuda",
-      "dataRoute": "/jarvis/ajuda.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -206,7 +150,7 @@
       "routeType": "page",
       "response": "complete",
       "compute": "static",
-      "htmlSize": 12859,
+      "htmlSize": 12971,
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -229,13 +173,69 @@
         "x-next-revalidated-tags",
         "x-next-revalidate-tag-token"
       ]
+    },
+    "/taylor": {
+      "routeType": "page",
+      "response": "complete",
+      "compute": "static",
+      "htmlSize": 11622,
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/taylor",
+      "dataRoute": "/taylor.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/taylor/ajuda": {
+      "routeType": "page",
+      "response": "complete",
+      "compute": "static",
+      "htmlSize": 17018,
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/taylor/ajuda",
+      "dataRoute": "/taylor/ajuda.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
     }
   },
   "dynamicRoutes": {},
   "notFoundRoutes": [],
   "preview": {
-    "previewModeId": "4c5b4f92069c83800c7bb2319737e1c6",
-    "previewModeSigningKey": "2935df9babad3b178ba0cce3a992e18fb51c20d0caa288039a647adfd64fc69e",
-    "previewModeEncryptionKey": "91781c95988bdc2c0ae3db3925009c16ec5f8c3372fc4fc67765671d9b45f4a6"
+    "previewModeId": "351adb4a112842b1b2b833775da8fdc8",
+    "previewModeSigningKey": "03d814025648bf4e617470f2f214ffbedb53ad0af3bc48beecda018924b72d99",
+    "previewModeEncryptionKey": "841f2a98417ffae4a99de353e194c8d2f64252b44842b4f3e7dc7b7a0b696206"
   }
 }

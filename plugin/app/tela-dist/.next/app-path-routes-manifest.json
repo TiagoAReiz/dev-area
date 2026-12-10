@@ -49,10 +49,10 @@
   "/api/voz/transcrever/route": "/api/voz/transcrever",
   "/api/vscode/route": "/api/vscode",
   "/conversa/[id]/page": "/conversa/[id]",
-  "/jarvis/ajuda/page": "/jarvis/ajuda",
-  "/jarvis/page": "/jarvis",
   "/manifest.webmanifest/route": "/manifest.webmanifest",
   "/page": "/",
   "/quadro/page": "/quadro",
+  "/taylor/ajuda/page": "/taylor/ajuda",
+  "/taylor/page": "/taylor",
   "/terminal/[id]/page": "/terminal/[id]"
 }

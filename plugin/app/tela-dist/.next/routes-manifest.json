@@ -12,6 +12,18 @@
       "priority": true,
       "statusCode": 308,
       "regex": "^(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))/$"
+    },
+    {
+      "source": "/jarvis",
+      "destination": "/taylor",
+      "statusCode": 307,
+      "regex": "^(?!/_next)/jarvis(?:/)?$"
+    },
+    {
+      "source": "/jarvis/ajuda",
+      "destination": "/taylor/ajuda",
+      "statusCode": 307,
+      "regex": "^(?!/_next)/jarvis/ajuda(?:/)?$"
     }
   ],
   "headers": [],
@@ -376,18 +388,6 @@
       "namedRegex": "^/api/vscode(?:/)?$"
     },
     {
-      "page": "/jarvis",
-      "regex": "^/jarvis(?:/)?$",
-      "routeKeys": {},
-      "namedRegex": "^/jarvis(?:/)?$"
-    },
-    {
-      "page": "/jarvis/ajuda",
-      "regex": "^/jarvis/ajuda(?:/)?$",
-      "routeKeys": {},
-      "namedRegex": "^/jarvis/ajuda(?:/)?$"
-    },
-    {
       "page": "/manifest.webmanifest",
       "regex": "^/manifest\\.webmanifest(?:/)?$",
       "routeKeys": {},
@@ -398,6 +398,18 @@
       "regex": "^/quadro(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/quadro(?:/)?$"
+    },
+    {
+      "page": "/taylor",
+      "regex": "^/taylor(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/taylor(?:/)?$"
+    },
+    {
+      "page": "/taylor/ajuda",
+      "regex": "^/taylor/ajuda(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/taylor/ajuda(?:/)?$"
     }
   ],
   "dataRoutes": [],
