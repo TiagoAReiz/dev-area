@@ -345,10 +345,8 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
       o.onended = () => { ctx.close().catch(() => {}); };
     } catch { /* sem áudio */ }
   }
-  // certeza mínima do ouvinte em "Taylor" enquanto ela fala: a própria voz na caixa de som vira "taylor" fraco.
-  // No trabalho ela fala quase o tempo todo: corte alto demais fazia o nome não pegar (no microfone real: 0,5 a 0,98).
-  const CONF_NOME_FALANDO = 0.6;
-  function taylor(acao: 'despertar' | 'nome' | 'parar', conf = 1) {
+  // "Taylor" vale com a mesma certeza (a do ouvinte) falando ou não: só o eco do próprio nome é ignorado
+  function taylor(acao: 'despertar' | 'nome' | 'parar') {
     if (!vivo) return;
     if (acao === 'despertar') {
       st.conversa = true; gravarLS('vozConversa', '1'); st.turnoAcabou = true; st.forcarEnvio = false; st.travada = false;
@@ -364,7 +362,6 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     // o ouvinte do PC também ouve a caixa de som: "Taylor" dito pela própria Taylor não pode calá-la
     const falouONome = /\btaylor\b/.test(normalizar(`${st.fila.map((f) => f.texto).join(' ')} ${st.recentes.slice(-1).join(' ')}`));
     if (acao === 'nome' && falouONome && (st.falando || Date.now() - st.fimFala < 2500)) return;
-    if (acao === 'nome' && st.falando && conf < CONF_NOME_FALANDO) return;
     calar();
     if (acao === 'nome') { st.travada = false; passarAVez(); descartarGravacao(); } // a próxima fala vai mesmo com o turno em andamento
     else {

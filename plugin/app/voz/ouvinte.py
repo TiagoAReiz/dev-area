@@ -15,7 +15,7 @@ def saida(obj):
 
 CONF_TAYLOR = 0.85  # certeza mínima na palavra "taylor" para despertar e parar (abrem conversa / param o trabalho)
 # "taylor" sozinho só reabre o microfone: aceita com menos certeza (no microfone real veio entre 0,5 e 0,98).
-# Enquanto ela fala, a tela exige CONF_TAYLOR (a voz dela na caixa de som não pode calá-la): por isso o evento leva "conf".
+# Vale igual com ela falando ou não (a tela só ignora o eco do próprio nome). O evento leva "conf" para o log.
 CONF_NOME = 0.45
 CONF_SAUDACAO = 0.5  # "olá"/"oi" vêm com menos certeza (o próprio teste deu 0,74 para "olá")
 
