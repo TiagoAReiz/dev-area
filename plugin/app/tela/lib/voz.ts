@@ -57,6 +57,28 @@ type EstadoVoz = {
 export type EstadoVozPublico = { ouvindo: boolean; falando: boolean; conversa: boolean; ler: boolean; vivo: boolean };
 let ultimoEstadoVoz: EstadoVozPublico | null = null;
 export const estadoVozAtual = (): EstadoVozPublico | null => ultimoEstadoVoz;
+
+// Nível da fala que está tocando (0..1), para a presença da Taylor ondular com a voz. Só mede o áudio que passa
+// pelo AudioContext (Gemini/servidor); a voz do sistema (speechSynthesis) não dá para medir e devolve null.
+let analisador: AnalyserNode | null = null;
+let amostras: Uint8Array<ArrayBuffer> | null = null;
+function saidaComNivel(ctx: AudioContext): AudioNode {
+  if (analisador?.context === ctx) return analisador;
+  try {
+    analisador = ctx.createAnalyser();
+    analisador.fftSize = 512;
+    analisador.connect(ctx.destination);
+    amostras = new Uint8Array(new ArrayBuffer(analisador.fftSize));
+    return analisador;
+  } catch { analisador = null; return ctx.destination; }
+}
+export function nivelVoz(): number | null {
+  if (!analisador || !amostras || analisador.context.state !== 'running') return null;
+  analisador.getByteTimeDomainData(amostras);
+  let soma = 0;
+  for (let i = 0; i < amostras.length; i++) { const v = (amostras[i] - 128) / 128; soma += v * v; }
+  return Math.min(1, Math.sqrt(soma / amostras.length) * 4);
+}
 export type ControleVoz = {
   aoEvento(ev: any): void; aoDelta(texto: string): void; calar(): void; pararDeOuvir(descartar?: boolean): void;
   ouvir(op?: { manterFala?: boolean }): void; estado: EstadoVoz; emConversa(): boolean;
@@ -291,7 +313,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
         const canal = buf.getChannelData(0);
         for (let i = 0; i < n; i++) canal[i] = dv.getInt16(i * 2, true) / 32768;
         const f = ctx.createBufferSource();
-        f.buffer = buf; f.connect(ctx.destination);
+        f.buffer = buf; f.connect(saidaComNivel(ctx));
         proximo = Math.max(proximo, ctx.currentTime + 0.05);
         f.start(proximo); proximo += buf.duration;
         fontes.add(f);
@@ -318,7 +340,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     if (g !== st.geracao) return true;
     await new Promise<void>((ok) => {
       const f = ctx.createBufferSource();
-      f.buffer = buf; f.playbackRate.value = velocidade(); f.connect(ctx.destination);
+      f.buffer = buf; f.playbackRate.value = velocidade(); f.connect(saidaComNivel(ctx));
       let feito = false;
       const fim = () => { if (feito) return; feito = true; if (st.fluxo === parar) st.fluxo = null; ok(); };
       const parar = { parar() { try { f.stop(); } catch { /* já parou */ } fim(); } };
@@ -505,7 +527,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     botaoLer.setAttribute('aria-pressed', String(lendo()));
     botaoLer.textContent = st.falando ? '⏹' : '🔊';
     botaoLer.title = st.falando ? 'Parar de falar (Esc)' : st.ler ? 'Não ler as respostas em voz alta' : 'Ler as respostas em voz alta';
-    // quem desenha a voz fora dos botões (o núcleo do modo Jarvis) escuta este evento
+    // quem desenha a voz fora dos botões (a presença do tema Taylor) escuta este evento
     if (typeof window !== 'undefined') {
       ultimoEstadoVoz = { ouvindo: st.ouvindo, falando: st.falando, conversa: st.conversa, ler: lendo(), vivo };
       window.dispatchEvent(new CustomEvent<EstadoVozPublico>('devarea:voz', { detail: ultimoEstadoVoz }));
