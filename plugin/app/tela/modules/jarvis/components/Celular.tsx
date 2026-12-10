@@ -2,6 +2,7 @@
 // Peças do Jarvis no celular: camada "toque para falar" (o iOS só libera microfone e som depois de um toque),
 // câmera que anexa à próxima fala e tela acordada enquanto a conversa por voz está ligada.
 import { useEffect, useRef } from 'react';
+import type { ControleVoz } from '../../../lib/voz';
 
 // O navegador deixaria tocar som agora, sem um toque? (no iOS um AudioContext novo nasce suspenso)
 export function audioJaLiberado(): boolean {
@@ -12,6 +13,22 @@ export function audioJaLiberado(): boolean {
     const ok = ctx.state === 'running';
     ctx.close().catch(() => {});
     return ok;
+  } catch { return false; }
+}
+
+// Pede o microfone sem gesto: com a permissão já dada ao site (Safari: Ajustes do site > Microfone > Permitir) passa
+// direto; negado, sem HTTPS ou bloqueado por falta de toque, devolve false. O stream fica com a voz (a gravação
+// para a transcrição usa o mesmo) para não pedir de novo; sem transcrição, solta na hora.
+export async function ligarMicrofone(v: ControleVoz): Promise<boolean> {
+  const atual = v.estado.microfone;
+  if (atual?.getTracks().some((t) => t.readyState === 'live')) return true;
+  v.estado.microfone = null; // o iOS encerra o microfone ao esconder a aba: stream morto não serve mais
+  const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+  if (!md?.getUserMedia) return false;
+  try {
+    const s = await md.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    if (v.estado.transcricao) v.estado.microfone = s; else s.getTracks().forEach((t) => t.stop());
+    return true;
   } catch { return false; }
 }
 
