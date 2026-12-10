@@ -9,30 +9,31 @@ import sys
 GRAMATICA = ["olá taylor", "oi taylor", "taylor para", "taylor", "[unk]"]
 # Gramática restrita "puxa" qualquer som para a palavra mais parecida: só aceita com confiança alta em todas as palavras.
 # "taylor" sozinho é o mais fácil de dar falso positivo (barulho, a própria Taylor na caixa de som): exige mais.
-CONF_MIN = 0.85
-CONF_NOME = 0.97
-
-
-def saida(obj):
-    print(json.dumps(obj, ensure_ascii=False), flush=True)
-
-
-def confiante(resultado, minimo):
-    palavras = resultado.get("result") or []
-    return bool(palavras) and all(p.get("conf", 0) >= minimo for p in palavras)
+CONF_TAYLOR = 0.85  # certeza mínima na palavra "taylor"
+CONF_SAUDACAO = 0.5  # "olá"/"oi" vêm com menos certeza (o próprio teste deu 0,74 para "olá")
 
 
 def evento(texto, resultado=None):
-    t = " ".join(texto.split())
-    if resultado is not None and not confiante(resultado, CONF_NOME if t == "taylor" else CONF_MIN):
+    """Texto do Vosk (com ou sem as palavras e a certeza de cada uma) -> despertar | parar | nome | None.
+    Ignora o ruído em volta ([unk]): "taylor [unk]" ainda é o nome."""
+    if resultado is not None and resultado.get("result"):
+        palavras = [(w.get("word", ""), w.get("conf", 0)) for w in resultado["result"]]
+    else:
+        palavras = [(w, 1.0) for w in texto.split()]
+    uteis = [(w, c) for w, c in palavras if w != "[unk]"]
+    nomes = [w for w, _ in uteis]
+    if "taylor" not in nomes:
         return None
-    if t in ("olá taylor", "oi taylor"):
+    i = nomes.index("taylor")
+    if uteis[i][1] < CONF_TAYLOR:
+        return None
+    antes = uteis[i - 1] if i > 0 else None
+    depois = uteis[i + 1] if i + 1 < len(uteis) else None
+    if antes and antes[0] in ("olá", "oi") and antes[1] >= CONF_SAUDACAO:
         return "despertar"
-    if t == "taylor para":
+    if depois and depois[0] == "para":
         return "parar"
-    if t == "taylor":
-        return "nome"
-    return None
+    return "nome"
 
 
 def main():
