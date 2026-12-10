@@ -5,8 +5,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api } from './api';
 import { horaCurta } from './formatacao';
 
-export type Tema = 'neon' | 'classico' | 'jarvis';
-export const TEMAS: [Tema, string][] = [['neon', 'Neon'], ['classico', 'Clássico'], ['jarvis', 'Jarvis']];
+import { normalizarTema, type Tema } from './tema';
+export { TEMAS, type Tema } from './tema';
 export type NomeModal = 'vigia' | 'tarefa' | 'issues' | 'projeto' | 'contas' | 'limites' | 'celular' | 'paleta';
 export type Estado = {
   carregado: boolean; local: boolean; versao: string; atualizacao: any; home: string; config: any;
@@ -23,7 +23,7 @@ export type Acoes = {
   recarregar(): Promise<void>; carregarSessao(id: string): Promise<void>;
   abrirModal(nome: NomeModal, args?: any): void; fecharModal(): void;
   toast(texto: string, ms?: number): void; mudarTema(t: Tema): void;
-  // tema só desta aba (deep link /jarvis): não grava no localStorage, então não muda o tema salvo deste navegador
+  // tema só desta aba (deep link /taylor): não grava no localStorage, então não muda o tema salvo deste navegador
   temaDaAba(t: Tema): void;
 }
 
@@ -31,7 +31,7 @@ const inicial: Estado = {
   carregado: false, local: true, versao: '', atualizacao: null, home: '', config: { compactarEm: 75 },
   sessoes: {}, terminal: [], vigias: [], tiposVigia: {}, tarefas: [], contas: {},
   eventos: {}, pendentes: {},
-  ui: { modal: null, modalArgs: undefined, tema: 'neon', temaPronto: false, toasts: [] },
+  ui: { modal: null, modalArgs: undefined, tema: 'classico', temaPronto: false, toasts: [] },
   conectado: false, delta: {}, previews: {}, uso: null, limite: null, limites: null, rede: null, progressoProjeto: '',
 };
 
@@ -86,7 +86,7 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
     document.documentElement.dataset.tema = t;
     try { localStorage.setItem('devarea-tema', t); sessionStorage.removeItem(TEMA_ABA); } catch { /* sem storage */ }
     mudar((e) => ({ ...e, ui: { ...e.ui, tema: t } }));
-    toast(t === 'neon' ? 'Tema neon ligado' : t === 'jarvis' ? 'Modo Jarvis ligado' : 'Tema clássico');
+    toast(t === 'taylor' ? 'Tema Taylor ligado' : 'Tema clássico');
   }, [mudar, toast]);
   const temaDaAba = useCallback((t: Tema) => {
     document.documentElement.dataset.tema = t;
@@ -187,11 +187,16 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
     });
   }, [mudar, toast]);
 
-  // tema salvo (o da aba, vindo do deep link /jarvis, vale antes do salvo e some ao fechar a aba)
+  // tema salvo (o da aba, vindo do deep link /taylor, vale antes do salvo e some ao fechar a aba);
+  // quem tinha 'jarvis' salvo passa a 'taylor' e quem tinha 'neon' (removido) cai no clássico, já regravado
   useEffect(() => {
     let t: string | null = null;
-    try { t = sessionStorage.getItem(TEMA_ABA) || localStorage.getItem('devarea-tema'); } catch { /* */ }
-    const tema: Tema = t === 'classico' || t === 'jarvis' ? t : 'neon';
+    try {
+      const salvo = localStorage.getItem('devarea-tema');
+      if (salvo && salvo !== normalizarTema(salvo)) localStorage.setItem('devarea-tema', normalizarTema(salvo));
+      t = sessionStorage.getItem(TEMA_ABA) || salvo;
+    } catch { /* */ }
+    const tema: Tema = normalizarTema(t);
     document.documentElement.dataset.tema = tema;
     mudar((e) => ({ ...e, ui: { ...e.ui, tema, temaPronto: true } }));
   }, [mudar]);

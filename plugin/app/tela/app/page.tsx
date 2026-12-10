@@ -2,11 +2,11 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { NovaConversa } from '../modules/nova-conversa/components/NovaConversa';
-import { CHAVE_VER_TUDO, deveAbrirJarvis, escolherPrincipal } from '../lib/celular';
+import { CHAVE_VER_TUDO, deveAbrirTaylor, escolherPrincipal } from '../lib/celular';
 import { useEstado } from '../lib/estado';
 
-// No celular a raiz abre o /jarvis (a Taylor ouvindo), salvo "ver tudo" nesta aba.
-// No modo Jarvis o início abre direto a conversa principal (?nova=1 mostra a tela de nova conversa).
+// No celular a raiz abre o /taylor (a Taylor ouvindo), salvo "ver tudo" nesta aba.
+// No tema Taylor o início abre direto a conversa principal (?nova=1 mostra a tela de nova conversa).
 function Inicio() {
   const { ui, sessoes, carregado } = useEstado();
   const router = useRouter();
@@ -15,14 +15,14 @@ function Inicio() {
   useEffect(() => {
     let verTudo = false;
     try { verTudo = sessionStorage.getItem(CHAVE_VER_TUDO) === '1'; } catch { /* sem storage */ }
-    const ir = deveAbrirJarvis({ caminho: location.pathname, host: location.hostname, userAgent: navigator.userAgent, verTudo, nova });
+    const ir = deveAbrirTaylor({ caminho: location.pathname, host: location.hostname, userAgent: navigator.userAgent, verTudo, nova });
     setCelular(ir);
-    if (ir) router.replace('/jarvis');
+    if (ir) router.replace('/taylor');
   }, [nova, router]);
-  const jarvis = ui.temaPronto && ui.tema === 'jarvis' && !nova && celular === false;
-  const principal = jarvis && carregado ? escolherPrincipal(sessoes) : undefined;
+  const taylor = ui.temaPronto && ui.tema === 'taylor' && !nova && celular === false;
+  const principal = taylor && carregado ? escolherPrincipal(sessoes) : undefined;
   useEffect(() => { if (principal) router.replace(`/conversa/${principal}`); }, [principal, router]);
-  if (celular !== false || (jarvis && (!carregado || principal))) return null;
+  if (celular !== false || (taylor && (!carregado || principal))) return null;
   return <NovaConversa />;
 }
 

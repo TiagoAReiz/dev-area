@@ -10,7 +10,7 @@ type Props = {
   ignorar?: RefObject<HTMLElement | null>;
   // com âncora, o popover vai para um portal no <body> com position: fixed, junto da âncora.
   // Assim ele escapa de overflow e de stacking contexts (transform, backdrop-filter, z-index)
-  // dos painéis onde o botão mora (ex.: lateral no tema neon).
+  // dos painéis onde o botão mora (ex.: lateral com backdrop-filter).
   ancora?: RefObject<HTMLElement | null>;
 };
 

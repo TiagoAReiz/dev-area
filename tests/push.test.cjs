@@ -45,7 +45,7 @@ test('limparLinha tira código, caminhos, URLs e tokens e corta numa linha curta
   assert.ok(limparLinha('x'.repeat(10) + ' ' + 'palavra '.repeat(40)).length <= 110);
   assert.equal(limparLinha('```js\nconst segredo = 1\n```\n**Pronto**: tudo certo'), 'Pronto: tudo certo');
   const p = montarPayload({ titulo: 'Agente terminou', corpo: 'ok', url: 'javascript:alert(1)', tag: 'a' });
-  assert.deepEqual(p, { titulo: 'Agente terminou', corpo: 'ok', url: '/jarvis', tag: 'a' });
+  assert.deepEqual(p, { titulo: 'Agente terminou', corpo: 'ok', url: '/taylor', tag: 'a' });
   assert.equal(montarPayload({ titulo: '', corpo: '', url: '/conversa/abc123' }).url, '/conversa/abc123');
 });
 
@@ -126,7 +126,7 @@ test('envio: payload criptografado, dedupe e remoção de inscrição expirada (
   respostas[morto.sub.endpoint] = 410;
   respostas[sumiu.sub.endpoint] = 404;
 
-  const n = await push.notificar({ tipo: 'agente', titulo: '🤖 Login terminou', corpo: 'build passa em C:\\repo\\x\\y', url: '/jarvis' }, { chave: 'ag:1' });
+  const n = await push.notificar({ tipo: 'agente', titulo: '🤖 Login terminou', corpo: 'build passa em C:\\repo\\x\\y', url: '/taylor' }, { chave: 'ag:1' });
   assert.equal(n, 1);
   assert.equal(enviados.length, 3);
   const doVivo = enviados.find((e) => e.url === vivo.sub.endpoint);
@@ -171,7 +171,7 @@ test('não notifica aparelho com a tela visível, com preferência desligada ou 
   assert.equal(await push.notificar({ tipo: 'vigia', titulo: 'v', corpo: '' }), 0);
   // o teste vai mesmo desligado, só para o aparelho pedido
   enviados.length = 0;
-  assert.equal(await push.notificar({ tipo: 'teste', titulo: 'Jarvis', corpo: 'ok' }, { teste: true, aparelho: 'a1' }), 1);
+  assert.equal(await push.notificar({ tipo: 'teste', titulo: 'Taylor', corpo: 'ok' }, { teste: true, aparelho: 'a1' }), 1);
   assert.deepEqual(enviados, [a1.sub.endpoint]);
 
   push.mudarPrefs({ ativo: true });

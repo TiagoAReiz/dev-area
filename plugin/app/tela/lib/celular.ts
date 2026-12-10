@@ -1,6 +1,6 @@
 // Celular e conversa principal (a Taylor): funções puras, testadas em tests/celular.test.cjs.
 
-// "Ver tudo" no Jarvis: nesta aba o celular para de cair no /jarvis ao abrir a raiz (some ao fechar a aba).
+// "Ver tudo" na Taylor: nesta aba o celular para de cair no /taylor ao abrir a raiz (some ao fechar a aba).
 export const CHAVE_VER_TUDO = 'devarea-ver-tudo';
 
 // Conversa principal: a marcada como principal; sem marcada, a de agentes mais recente; sem nenhuma, a mais recente.
@@ -23,8 +23,8 @@ export function ehAcessoCelular({ host, userAgent }: { host?: string; userAgent?
   return (!!h && !LOCAIS.has(h)) || MOBILE.test(String(userAgent || ''));
 }
 
-// Abrir a raiz "/" no celular leva direto ao /jarvis, salvo "?nova=1" ou "ver tudo" nesta aba.
-export function deveAbrirJarvis({ caminho, host, userAgent, verTudo, nova }:
+// Abrir a raiz "/" no celular leva direto ao /taylor, salvo "?nova=1" ou "ver tudo" nesta aba.
+export function deveAbrirTaylor({ caminho, host, userAgent, verTudo, nova }:
   { caminho: string; host?: string; userAgent?: string; verTudo?: boolean; nova?: boolean }): boolean {
   if (caminho !== '/' || verTudo || nova) return false;
   return ehAcessoCelular({ host, userAgent });

@@ -1,5 +1,5 @@
 'use client';
-// Peças do Jarvis no celular: camada "toque para falar" (o iOS só libera microfone e som depois de um toque),
+// Peças da Taylor no celular: camada "toque para falar" (o iOS só libera microfone e som depois de um toque),
 // câmera que anexa à próxima fala e tela acordada enquanto a conversa por voz está ligada.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { ControleVoz } from '../../../lib/voz';
@@ -75,9 +75,9 @@ export function CamadaFalar({ aoTocar, semVoz }: { aoTocar(): void; semVoz: bool
   const botao = useRef<HTMLButtonElement>(null);
   useEffect(() => { botao.current?.focus(); }, []);
   return (
-    <div className="jv-camada" role="dialog" aria-modal="true" aria-label="Começar a conversa por voz">
-      <button ref={botao} type="button" className="jv-camada-botao" onClick={aoTocar}>
-        <span className="jv-camada-anel" aria-hidden="true"><span /></span>
+    <div className="tl-camada" role="dialog" aria-modal="true" aria-label="Começar a conversa por voz">
+      <button ref={botao} type="button" className="tl-camada-botao" onClick={aoTocar}>
+        <span className="tl-camada-anel" aria-hidden="true"><span /></span>
         <b>Toque para falar</b>
         <small>{semVoz ? 'Este navegador não reconhece voz: dá para escrever e mandar fotos.' : 'Libera o microfone e o som e já começa a ouvir.'}</small>
       </button>
@@ -97,7 +97,7 @@ export function BotaoCamera({ aoEscolher }: { aoEscolher(arquivos: File[]): void
   const entrada = useRef<HTMLInputElement>(null);
   return (
     <>
-      <button type="button" className="jv-camera" onClick={() => entrada.current?.click()} title="Tirar foto ou gravar vídeo" aria-label="Câmera: foto ou vídeo">
+      <button type="button" className="tl-camera" onClick={() => entrada.current?.click()} title="Tirar foto ou gravar vídeo" aria-label="Câmera: foto ou vídeo">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.6" /></svg>
       </button>
       <EntradaCamera entrada={entrada} aoEscolher={aoEscolher} />
@@ -105,7 +105,7 @@ export function BotaoCamera({ aoEscolher }: { aoEscolher(arquivos: File[]): void
   );
 }
 
-// Layout de celular do Jarvis (viewport estreita, mesmo corte do CSS): tela limpa, só o núcleo e um menu ⋯.
+// Layout de celular da Taylor (viewport estreita, mesmo corte do CSS): tela limpa, só a presença e um menu ⋯.
 export const CONSULTA_CELULAR = '(max-width: 760px)';
 export function useEstreito() {
   const [estreito, setEstreito] = useState(false);
@@ -133,10 +133,10 @@ type ItemMenu = { chave: string; icone: string; rotulo: string; conta?: number; 
 
 export function BotaoMenuCelular({ aberto, alerta, aoClicar }: { aberto: boolean; alerta: boolean; aoClicar(): void }) {
   return (
-    <button type="button" className={`jv-menu-cel${alerta ? ' alerta' : ''}`} onClick={aoClicar} aria-expanded={aberto} aria-haspopup="dialog"
+    <button type="button" className={`tl-menu-cel${alerta ? ' alerta' : ''}`} onClick={aoClicar} aria-expanded={aberto} aria-haspopup="dialog"
       aria-label={alerta ? 'Menu (tem pendência esperando você)' : 'Menu'} title="Menu">
       <span aria-hidden="true">⋯</span>
-      {alerta ? <i className="jv-menu-ponto" aria-hidden="true" /> : null}
+      {alerta ? <i className="tl-menu-ponto" aria-hidden="true" /> : null}
     </button>
   );
 }
@@ -152,18 +152,18 @@ export function FolhaMenu({ itens, aba, titulos, aoVoltar, aoFechar, children }:
     return () => document.removeEventListener('keydown', tecla);
   }, [aba, aoFechar]);
   return (
-    <div className="jv-folha-fundo" onClick={(e) => { if (e.target === e.currentTarget) aoFechar(); }}>
-      <div ref={folha} className="jv-folha" role="dialog" aria-modal="true" aria-label={aba ? titulos[aba] : 'Menu'}>
+    <div className="tl-folha-fundo" onClick={(e) => { if (e.target === e.currentTarget) aoFechar(); }}>
+      <div ref={folha} className="tl-folha" role="dialog" aria-modal="true" aria-label={aba ? titulos[aba] : 'Menu'}>
         <header>
-          {aba ? <button type="button" className="jv-icone" onClick={aoVoltar} aria-label="Voltar ao menu">‹</button> : <span className="jv-folha-alca" aria-hidden="true" />}
+          {aba ? <button type="button" className="tl-icone" onClick={aoVoltar} aria-label="Voltar ao menu">‹</button> : <span className="tl-folha-alca" aria-hidden="true" />}
           <b>{aba ? titulos[aba] : 'Taylor'}</b>
-          <button type="button" className="jv-icone" onClick={aoFechar} aria-label="Fechar menu">✕</button>
+          <button type="button" className="tl-icone" onClick={aoFechar} aria-label="Fechar menu">✕</button>
         </header>
-        {aba ? <div className="jv-folha-corpo">{children}</div> : (
-          <nav className="jv-folha-itens">
+        {aba ? <div className="tl-folha-corpo">{children}</div> : (
+          <nav className="tl-folha-itens">
             {itens.map((it) => (
-              <button key={it.chave} type="button" className={`jv-folha-item${it.chama ? ' chama' : ''}${it.perigo ? ' perigo' : ''}`} onClick={it.acao}>
-                <span className="jv-folha-ic" aria-hidden="true">{it.icone}</span>
+              <button key={it.chave} type="button" className={`tl-folha-item${it.chama ? ' chama' : ''}${it.perigo ? ' perigo' : ''}`} onClick={it.acao}>
+                <span className="tl-folha-ic" aria-hidden="true">{it.icone}</span>
                 <span>{it.rotulo}</span>
                 {it.conta ? <small>{it.conta}</small> : null}
               </button>

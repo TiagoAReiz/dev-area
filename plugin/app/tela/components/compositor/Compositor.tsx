@@ -9,7 +9,7 @@ import type { ControleVoz } from '../../lib/voz';
 import { Anexos, useAnexos } from './Anexos';
 import { Voz } from './Voz';
 
-// O que o compositor expõe para quem o hospeda (o modo Jarvis usa para a câmera e para a voz no toque).
+// O que o compositor expõe para quem o hospeda (o tema Taylor usa para a câmera e para a voz no toque).
 export type ControleCompositor = {
   voz(): ControleVoz | null;
   adicionar(arquivos: Iterable<File>): void;

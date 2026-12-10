@@ -86,7 +86,7 @@ export function Tailscale({ ts, mudarTs, redeAtiva, ligarAcesso, qrTailscale, mu
     <div id="cel-ts" className="cel-ts">
       <b>🌐 De qualquer lugar (Tailscale)</b>
       <p className="sub">Ligado: <code className="mono">{t.url}</code></p>
-      <p className="sub">Jarvis no iPhone (Toque Atrás/Siri): <code className="mono">{`${t.url}/jarvis`}</code> · <a href="/jarvis/ajuda" target="_blank" rel="noopener">passo a passo</a></p>
+      <p className="sub">Taylor no iPhone (Toque Atrás/Siri): <code className="mono">{`${t.url}/taylor`}</code> · <a href="/taylor/ajuda" target="_blank" rel="noopener">passo a passo</a></p>
       <div className="cel-ts-acoes">
         <Botao variante={qrTailscale ? ['primario', 'pequeno'] : 'pequeno'} onClick={() => mudarQr(true)}>QR pelo Tailscale</Botao>
         <Botao variante={!qrTailscale ? ['primario', 'pequeno'] : 'pequeno'} onClick={() => mudarQr(false)}>QR da rede local</Botao>

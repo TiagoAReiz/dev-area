@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import './globals.css';
-import '../styles/tema-neon.css';
-import '../styles/tema-jarvis.css';
+import '../styles/tema-taylor.css';
 import '../styles/orquestrador.css';
 import { Providers } from '../components/Providers';
 import { Modais } from '../components/Modais';
@@ -10,16 +9,16 @@ import { Lateral } from '../components/Lateral';
 export const metadata = {
   title: 'dev-area',
   manifest: '/manifest.webmanifest',
-  icons: { apple: '/apple-touch-icon.png' },
-  appleWebApp: { capable: true, title: 'Jarvis', statusBarStyle: 'black-translucent' as const },
+  icons: { icon: '/taylor.svg', apple: '/apple-touch-icon.png' },
+  appleWebApp: { capable: true, title: 'Taylor', statusBarStyle: 'black-translucent' as const },
 };
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt-BR" data-tema="neon" suppressHydrationWarning>
+    <html lang="pt-BR" data-tema="classico" suppressHydrationWarning>
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-        <meta name="theme-color" content="#0c0716" />
+        <meta name="theme-color" content="#140f17" />
         <meta name="color-scheme" content="light dark" />
         {/* PWA no iPhone: o Next só emite mobile-web-app-capable; o iOS ainda olha o nome antigo */}
         <meta name="apple-mobile-web-app-capable" content="yes" />

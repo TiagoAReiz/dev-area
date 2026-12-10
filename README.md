@@ -56,7 +56,7 @@ Abra pelo atalho **dev-area** (ou peça ao Claude "abre a tela", ou `/dev-area:t
   Atalhos de pedido (Implementar, Abrir PR, Meus PRs, GMUD, Revisar...) só preenchem o texto: é conversa, não comando.
 - **Anexos:** cole print (Ctrl+V), arraste arquivos, PDF ou vídeo, ou mande link. Vídeo e link do YouTube viram quadros
   e transcrição para o Claude entender o passo a passo (precisa de `ffmpeg` e `yt-dlp`; o Claude oferece instalar).
-- **Tema:** neon (pôr do sol, palmeiras, grade animada e uma abertura curta) é o padrão; o botão ◐ no topo da lateral troca para o clássico. Respeita "reduzir movimento" do sistema.
+- **Tema:** o botão ◐ troca entre o **Clássico** (claro/escuro do sistema, o padrão) e o **Taylor**, o visual próprio da orquestradora: a conversa principal vira a "presença" que respira e reage à voz, com painéis discretos de agentes, vigias, pendências e relatórios. No celular, o endereço do PC abre direto em `/taylor`. Respeita "reduzir movimento" do sistema.
 - **Acompanhar:** as ações do Claude aparecem resumidas, os subagentes aninhados com o que cada um faz, o plano como
   checklist. Permissões e perguntas viram botões. Notificação quando alguma conversa precisa de você.
 - **Várias ao mesmo tempo:** a lateral mostra todas as conversas com status (trabalhando, precisa de você, pronta) e também

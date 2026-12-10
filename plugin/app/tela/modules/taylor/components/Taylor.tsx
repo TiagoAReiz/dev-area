@@ -1,6 +1,6 @@
 'use client';
-// Modo Jarvis: visão imersiva da conversa principal (a Taylor). No centro o núcleo que reage à voz, a transcrição ao vivo
-// e a última resposta; em volta, painéis HUD com agentes filhos, vigias, pendências e relatórios. O histórico fica recolhido
+// Tema Taylor: visão imersiva da conversa principal (a Taylor). No centro a presença que reage à voz, a transcrição ao vivo
+// e a última resposta; em volta, painéis discretos com agentes filhos, vigias, pendências e relatórios. O histórico fica recolhido
 // numa gaveta e o texto é secundário (o mesmo Compositor, que também carrega a voz de lib/voz.ts).
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -13,8 +13,9 @@ import { md } from '../../../lib/markdown';
 import { estadoVozAtual, type EstadoVozPublico } from '../../../lib/voz';
 import { LinhaDoTempo } from '../../conversa/components/LinhaDoTempo';
 import { PainelAgente } from '../../conversa/components/PainelAgente';
-import { ATIVOS, PainelAgentes, PainelPendentes, PainelRelatorios, PainelVigias, usePendencias } from './Hud';
-import { Nucleo, type EstadoNucleo } from './Nucleo';
+import { ATIVOS, PainelAgentes, PainelPendentes, PainelRelatorios, PainelVigias, usePendencias } from './Paineis';
+import { Presenca, type EstadoPresenca } from './Presenca';
+import { MarcaTaylor } from './Marca';
 import { CHAVE_VER_TUDO } from '../../../lib/celular';
 import {
   audioJaLiberado, BotaoCamera, BotaoMenuCelular, CamadaFalar, EntradaCamera, FolhaMenu, ligarMicrofone, reduzirImagem, resumoLegenda,
@@ -66,7 +67,7 @@ function partirResposta(texto: string) {
   return m ? { falado: m[1].trim(), tela: m[2].trim() } : { falado: texto.trim(), tela: '' };
 }
 
-export function Jarvis({ id }: { id: string }) {
+export function Taylor({ id }: { id: string }) {
   const estado = useEstado();
   const { carregarSessao, toast, temaDaAba } = useAcoes();
   const router = useRouter();
@@ -86,7 +87,7 @@ export function Jarvis({ id }: { id: string }) {
   const [camada, setCamada] = useState(false);
   useTelaAcordada(!!voz?.conversa);
   useVisibilidadePush();
-  // celular: tela limpa (núcleo + menu ⋯); o resto abre pela folha do menu
+  // celular: tela limpa (presença + menu ⋯); o resto abre pela folha do menu
   const estreito = useEstreito();
   const [menu, setMenu] = useState(false);
   const [abaMenu, setAbaMenu] = useState<AbaMenu | null>(null);
@@ -94,7 +95,7 @@ export function Jarvis({ id }: { id: string }) {
   const camera = useRef<HTMLInputElement>(null);
   const fecharMenu = useCallback(() => { setMenu(false); setAbaMenu(null); }, []);
 
-  // deep link /jarvis (?ouvir=1): começa a ouvir já. Com o microfone já permitido para o site, liga sem toque;
+  // deep link /taylor (?ouvir=1): começa a ouvir já. Com o microfone já permitido para o site, liga sem toque;
   // o som (iOS) fica para o primeiro toque em qualquer lugar. Só se o microfone falhar aparece "toque para falar".
   const tentarOuvir = useCallback(async () => {
     const v = controle.current?.voz();
@@ -131,11 +132,10 @@ export function Jarvis({ id }: { id: string }) {
     v.liberarAudio();
     if (v.temReconhecimento) v.taylor('despertar');
   }, []);
-  // "ver tudo": a tela normal nesta aba (o celular para de cair no Jarvis até fechar a aba)
+  // "ver tudo": a tela normal (tema clássico) nesta aba; o celular para de cair na Taylor até fechar a aba
   const verTudo = useCallback(() => {
-    let salvo: string | null = null;
-    try { sessionStorage.setItem(CHAVE_VER_TUDO, '1'); salvo = localStorage.getItem('devarea-tema'); } catch { /* sem storage */ }
-    temaDaAba(salvo === 'classico' ? 'classico' : 'neon');
+    try { sessionStorage.setItem(CHAVE_VER_TUDO, '1'); } catch { /* sem storage */ }
+    temaDaAba('classico');
     router.push('/');
   }, [router, temaDaAba]);
   const aoFotografar = useCallback(async (arquivos: File[]) => {
@@ -144,10 +144,10 @@ export function Jarvis({ id }: { id: string }) {
 
   useEffect(() => { carregarSessao(id).catch((e) => toast(e.message)); }, [id, carregarSessao, toast]);
 
-  // sem lateral fixa: ela vira gaveta (☰) enquanto o modo Jarvis está na tela
+  // sem lateral fixa: ela vira gaveta (☰) enquanto a Taylor está na tela
   useEffect(() => {
-    document.body.classList.add('modo-jarvis');
-    return () => document.body.classList.remove('modo-jarvis');
+    document.body.classList.add('modo-taylor');
+    return () => document.body.classList.remove('modo-taylor');
   }, []);
 
   const filhos = useMemo(() => Object.values<any>(estado.sessoes).filter((s) => s.pai === id)
@@ -184,15 +184,15 @@ export function Jarvis({ id }: { id: string }) {
   const nPendencias = usePendencias(sids).total;
   const status = sessao?.status;
   const ocupada = status === 'trabalhando' || status === 'esperando';
-  const estadoNucleo: EstadoNucleo = !estado.conectado && estado.carregado ? 'offline'
+  const estadoPresenca: EstadoPresenca = !estado.conectado && estado.carregado ? 'offline'
     : voz?.falando ? 'falando'
     : voz?.ouvindo ? 'ouvindo'
     : status === 'esperando' || (estreito && nPendencias > 0) ? 'esperando'
     : status === 'trabalhando' || delta ? 'pensando'
     : 'ocioso';
 
-  // o núcleo é o botão da voz: falando, cala; senão liga/desliga a conversa por voz (o clique libera o áudio no navegador)
-  const aoClicarNucleo = useCallback(() => {
+  // a presença é o botão da voz: falando, cala; senão liga/desliga a conversa por voz (o clique libera o áudio no navegador)
+  const aoClicarPresenca = useCallback(() => {
     controle.current?.voz()?.liberarAudio();
     if (voz?.falando) { document.getElementById('btn-ler')?.click(); return; }
     document.getElementById('btn-conversa-voz')?.click();
@@ -240,98 +240,97 @@ export function Jarvis({ id }: { id: string }) {
     ...(!nPendencias ? [{ chave: 'pendencias', icone: '!', rotulo: 'Pendências', acao: () => setAbaMenu('pendencias' as const) }] : []),
     { chave: 'notificacoes', icone: '◔', rotulo: 'Notificações', acao: () => setAbaMenu('notificacoes' as const) },
     { chave: 'ver-tudo', icone: '▦', rotulo: 'Ver tudo', acao: () => { fecharMenu(); verTudo(); } },
-    { chave: 'ajuda', icone: '?', rotulo: 'Ajuda', acao: () => { fecharMenu(); router.push('/jarvis/ajuda'); } },
+    { chave: 'ajuda', icone: '?', rotulo: 'Ajuda', acao: () => { fecharMenu(); router.push('/taylor/ajuda'); } },
     ...(voz?.conversa ? [{ chave: 'voz', icone: '⏻', rotulo: 'Desligar voz', acao: () => { document.getElementById('btn-conversa-voz')?.click(); fecharMenu(); } }] : []),
   ];
 
   return (
-    <section id="jarvis" className={`jv${historico ? ' com-historico' : ''}${estreito ? ' celular' : ''}${escrever ? ' com-texto' : ''}${nAnexos ? ' com-anexo' : ''}`}
-      data-estado={estadoNucleo}>
-      <div className="jv-grade" aria-hidden="true" />
+    <section id="taylor" className={`tl${historico ? ' com-historico' : ''}${estreito ? ' celular' : ''}${escrever ? ' com-texto' : ''}${nAnexos ? ' com-anexo' : ''}`}
+      data-estado={estadoPresenca}>
       {estreito ? <BotaoMenuCelular aberto={menu} alerta={nPendencias > 0} aoClicar={() => (menu ? fecharMenu() : setMenu(true))} /> : (
-      <header className="jv-topo">
-        <button type="button" className="jv-icone btn-lateral jv-menu" title="Conversas" aria-label="Abrir conversas">☰</button>
-        <div className="jv-marca">
-          <b>TAYLOR</b>
+      <header className="tl-topo">
+        <button type="button" className="tl-icone btn-lateral tl-menu" title="Conversas" aria-label="Abrir conversas">☰</button>
+        <div className="tl-marca">
+          <MarcaTaylor />
           <span>{sessao?.titulo && sessao.titulo !== 'Taylor' ? sessao.titulo : 'orquestradora'}</span>
         </div>
-        <div className="jv-telemetria" aria-hidden="true">
-          <span>{`AG ${String(nAtivos).padStart(2, '0')}`}</span>
-          <span>{`CTX ${sessao?.contexto?.pct != null ? `${Math.round(sessao.contexto.pct)}%` : '--'}`}</span>
-          <span className={estado.conectado ? 'on' : 'off'}>{estado.conectado ? 'LINK OK' : 'SEM LINK'}</span>
+        <div className="tl-situacao" aria-hidden="true">
+          <span className={nAtivos ? 'vivo' : ''}>{nAtivos ? `${nAtivos} ${nAtivos === 1 ? 'agente' : 'agentes'}` : 'sem agentes'}</span>
+          {sessao?.contexto?.pct != null ? <span>{`contexto ${Math.round(sessao.contexto.pct)}%`}</span> : null}
+          <span className={estado.conectado ? 'on' : 'off'}>{estado.conectado ? 'conectada' : 'sem conexão'}</span>
           <span>{relogio}</span>
         </div>
-        <div className="jv-topo-acoes">
-          {ocupada ? <button type="button" className="jv-botao perigo" onClick={parar} title="Parar a Taylor">■ Parar</button> : null}
-          <button type="button" className={`jv-botao${historico ? ' ativo' : ''}`} aria-expanded={historico} onClick={() => setHistorico((h) => !h)}
+        <div className="tl-topo-acoes">
+          {ocupada ? <button type="button" className="tl-botao perigo" onClick={parar} title="Parar a Taylor">■ Parar</button> : null}
+          <button type="button" className={`tl-botao${historico ? ' ativo' : ''}`} aria-expanded={historico} onClick={() => setHistorico((h) => !h)}
             title="Histórico da conversa">Histórico</button>
-          <Link href="/?nova=1" className="jv-botao" title="Nova conversa">+ Nova</Link>
-          <button type="button" className="jv-botao" onClick={verTudo} title="Sair do Jarvis e ver a tela normal (só nesta aba)">Ver tudo</button>
+          <Link href="/?nova=1" className="tl-botao" title="Nova conversa">+ Nova</Link>
+          <button type="button" className="tl-botao" onClick={verTudo} title="Ver a tela normal, com todas as conversas (só nesta aba)">Ver tudo</button>
           <AlternarTema />
         </div>
       </header>
       )}
 
-      <div className="jv-palco">
+      <div className="tl-palco">
         {estreito ? null : (
-          <aside className="jv-coluna jv-esq">
+          <aside className="tl-coluna tl-esq">
             <PainelAgentes filhos={filhos} aoAbrir={abrirAgente} />
             <PainelVigias />
           </aside>
         )}
 
-        <div className="jv-centro">
-          <Nucleo estado={estadoNucleo} aoClicar={aoClicarNucleo} dica={dica} />
+        <div className="tl-centro">
+          <Presenca estado={estadoPresenca} aoClicar={aoClicarPresenca} dica={dica} />
           {estreito ? (
-            <div className="jv-falas" aria-live="polite">
-              {mostrarTranscricao ? <p className="jv-transcricao">{transcricao}</p>
-                : legenda ? <p key={chaveResp} className="jv-legenda">{legenda}</p>
-                : !voz?.conversa && eventos ? <p className="jv-dica">Toque no núcleo para falar.</p> : null}
+            <div className="tl-falas" aria-live="polite">
+              {mostrarTranscricao ? <p className="tl-transcricao">{transcricao}</p>
+                : legenda ? <p key={chaveResp} className="tl-legenda">{legenda}</p>
+                : !voz?.conversa && eventos ? <p className="tl-dica">Toque na Taylor para falar.</p> : null}
             </div>
           ) : (
-          <div className="jv-falas" aria-live="polite">
+          <div className="tl-falas" aria-live="polite">
             {mostrarTranscricao ? (
-              <p className="jv-transcricao"><span className="jv-rot">Você</span>{transcricao}</p>
+              <p className="tl-transcricao"><span className="tl-rot">Você</span>{transcricao}</p>
             ) : ultimaFala?.texto ? (
-              <p className="jv-voce"><span className="jv-rot">Você</span>{String(ultimaFala.texto).slice(0, 280)}</p>
+              <p className="tl-voce"><span className="tl-rot">Você</span>{String(ultimaFala.texto).slice(0, 280)}</p>
             ) : null}
             {falado ? (
-              <div className={`jv-resposta${delta ? ' ao-vivo' : ''}`}>
-                <div className="jv-resposta-fala md" dangerouslySetInnerHTML={{ __html: md(falado) }} />
+              <div className={`tl-resposta${delta ? ' ao-vivo' : ''}`}>
+                <div className="tl-resposta-fala md" dangerouslySetInnerHTML={{ __html: md(falado) }} />
                 {tela ? (
-                  <details className="jv-resposta-tela" open={detalhe} onToggle={(e) => setDetalhe((e.target as HTMLDetailsElement).open)}>
+                  <details className="tl-resposta-tela" open={detalhe} onToggle={(e) => setDetalhe((e.target as HTMLDetailsElement).open)}>
                     <summary>Detalhes na tela</summary>
                     <div className="md" dangerouslySetInnerHTML={{ __html: md(tela) }} />
                   </details>
                 ) : null}
               </div>
-            ) : !eventos ? <p className="jv-dica">Conectando…</p>
-              : estadoNucleo === 'pensando' ? <p className="jv-dica">Trabalhando nisso…</p>
-              : <p className="jv-dica">{voz?.conversa ? 'Pode falar.' : 'Toque no núcleo para falar, ou escreva abaixo.'}</p>}
+            ) : !eventos ? <p className="tl-dica">Conectando…</p>
+              : estadoPresenca === 'pensando' ? <p className="tl-dica">Trabalhando nisso…</p>
+              : <p className="tl-dica">{voz?.conversa ? 'Pode falar.' : 'Clique na Taylor para falar, ou escreva abaixo.'}</p>}
           </div>
           )}
         </div>
 
         {estreito ? null : (
-          <aside className="jv-coluna jv-dir">
+          <aside className="tl-coluna tl-dir">
             <PainelPendentes sids={sids} />
             <PainelRelatorios filhos={filhos} aoAbrir={abrirAgente} />
           </aside>
         )}
       </div>
 
-      <div className="jv-entrada">
+      <div className="tl-entrada">
         {nAnexos ? (
-          <div className="jv-anexo-pendente" role="status">
+          <div className="tl-anexo-pendente" role="status">
             <span>{`📎 ${nAnexos === 1 ? '1 anexo vai' : `${nAnexos} anexos vão`} junto com a próxima fala`}</span>
-            <button type="button" className="jv-botao" onClick={() => controle.current?.enviar()}>Enviar agora</button>
-            <button type="button" className="jv-icone" aria-label="Descartar anexos" onClick={() => controle.current?.limparAnexos()}>✕</button>
+            <button type="button" className="tl-botao" onClick={() => controle.current?.enviar()}>Enviar agora</button>
+            <button type="button" className="tl-icone" aria-label="Descartar anexos" onClick={() => controle.current?.limparAnexos()}>✕</button>
           </div>
         ) : null}
-        <div className="jv-entrada-linha">
+        <div className="tl-entrada-linha">
           {estreito ? null : <BotaoCamera aoEscolher={aoFotografar} />}
           <Compositor sessaoId={id} aoEnviar={aoEnviar} controle={controle} aoMudarAnexos={setNAnexos} />
-          {estreito ? <button type="button" className="jv-icone jv-fechar-texto" onClick={() => setEscrever(false)} aria-label="Esconder o campo de texto">✕</button> : null}
+          {estreito ? <button type="button" className="tl-icone tl-fechar-texto" onClick={() => setEscrever(false)} aria-label="Esconder o campo de texto">✕</button> : null}
         </div>
       </div>
       {estreito ? <EntradaCamera entrada={camera} aoEscolher={aoFotografar} /> : null}
@@ -350,13 +349,13 @@ export function Jarvis({ id }: { id: string }) {
       {camada ? <CamadaFalar aoTocar={aoTocarCamada} semVoz={controle.current?.voz()?.temReconhecimento === false} /> : null}
 
       {historico ? (
-        <aside className="jv-gaveta" aria-label="Histórico da conversa">
-          <header><b>Histórico</b><button type="button" className="jv-icone" onClick={() => setHistorico(false)} aria-label="Fechar histórico">✕</button></header>
+        <aside className="tl-gaveta" aria-label="Histórico da conversa">
+          <header><b>Histórico</b><button type="button" className="tl-icone" onClick={() => setHistorico(false)} aria-label="Fechar histórico">✕</button></header>
           <LinhaDoTempo sid={id} eventos={eventos || []} pendentes={estado.pendentes[id] || []} delta={delta} sessao={sessao} />
         </aside>
       ) : null}
       {agenteAberto ? (
-        <div className="jv-sobreposto" onClick={(e) => { if (e.target === e.currentTarget) router.replace(`/conversa/${id}`); }}>
+        <div className="tl-sobreposto" onClick={(e) => { if (e.target === e.currentTarget) router.replace(`/conversa/${id}`); }}>
           <PainelAgente id={agenteAberto} paiId={id} />
         </div>
       ) : null}
