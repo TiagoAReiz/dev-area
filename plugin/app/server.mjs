@@ -3,10 +3,17 @@
 // As instâncias (sessões, vigias, tarefas...) vivem no núcleo (nucleo.mjs), compartilhado via globalThis.__devarea.
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { iniciarNucleo } from './nucleo.mjs';
 import { escutar } from './atualizar.mjs';
+
+// Chaves de provedores ficam fora da pasta versionada, em ~/.dev-area/.env.
+// O Node carrega o arquivo antes de atender qualquer rota da tela.
+if (typeof process.loadEnvFile === 'function') {
+  try { process.loadEnvFile(path.join(process.env.DEV_AREA_HOME || path.join(os.homedir(), '.dev-area'), '.env')); } catch { /* arquivo opcional */ }
+}
 
 const N = iniciarNucleo();
 const { AQUI, PORTA, VERSAO, COOKIE, TOKEN, APP, TIPOS, sessoes, rede, atualizador,
