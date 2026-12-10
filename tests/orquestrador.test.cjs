@@ -61,7 +61,7 @@ function montar(over = {}) {
 test('ferramentasDeOrquestrador: nomes', async () => {
   const { ferramentasDeOrquestrador } = await carregar();
   const t = ferramentasDeOrquestrador({ sessao: montar().sessao });
-  assert.deepStrictEqual(t.map((x) => x.name), ['agente_criar', 'agente_listar', 'agente_mensagem', 'agente_detalhes', 'agente_responder', 'agente_parar']);
+  assert.deepStrictEqual(t.map((x) => x.name), ['agente_criar', 'agente_listar', 'agente_mensagem', 'agente_detalhes', 'agente_responder', 'agente_parar', 'conversas_listar', 'conversa_ler', 'agente_adotar']);
 });
 
 test('agente_criar: cria, enfileira', async () => {
@@ -166,4 +166,113 @@ test('pedirAoPrincipal cria a pendência e responder libera', async () => {
   assert.match(pai.enviado[0].conteudo[0].text, new RegExp(`id "${f.meta.id}"`));
   f.responder('ped1', { decisao: 'permitir' });
   assert.strictEqual((await p).behavior, 'allow');
+});
+
+test('canUseTool de agente manda a permissão ao principal, menos AskUserQuestion', async () => {
+  const { pai, filho } = await montarSessoes();
+  const f = await filho();
+  const p = f.decidirPermissao('Bash', { command: 'npm test' }, { toolUseID: 'perm1' });
+  assert.ok(f.pendentes.has('perm1'));
+  assert.strictEqual(pai.enviado.length, 1);
+  assert.match(pai.enviado[0].conteudo[0].text, /pedido "perm1"/);
+  assert.match(pai.enviado[0].conteudo[0].text, /Motivo: pede permissão \(modo default\)/);
+  f.responder('perm1', { decisao: 'permitir' });
+  assert.strictEqual((await p).behavior, 'allow');
+  const r = await f.decidirPermissao('AskUserQuestion', { questions: [] }, { toolUseID: 'perg1' });
+  assert.strictEqual(r.behavior, 'allow');
+  assert.strictEqual(pai.enviado.length, 1);
+  assert.ok(!f.pendentes.has('perg1'));
+});
+
+// ---- conversas do PC: listar, ler e adotar ----
+async function montarAdocao() {
+  const fs = require('node:fs');
+  const { ferramentasDeOrquestrador } = await carregar();
+  const { g, pai, filho } = await montarSessoes();
+  const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'orq-cfg-'));
+  process.env.CLAUDE_CONFIG_DIR = cfg;
+  const proj = path.join(cfg, 'projects', 'p1');
+  fs.mkdirSync(proj, { recursive: true });
+  const escrever = (sid, cwd, pedido, idadeMs = 10 * 60 * 1000) => {
+    const arq = path.join(proj, `${sid}.jsonl`);
+    const l = [
+      { type: 'ai-title', aiTitle: `Titulo ${sid}` },
+      { type: 'user', cwd, timestamp: '2026-12-09T10:00:00Z', message: { role: 'user', content: pedido } },
+      { type: 'assistant', message: { content: [{ type: 'text', text: `feito ${sid}` }] } },
+    ];
+    fs.writeFileSync(arq, l.map((x) => JSON.stringify(x)).join('\n'));
+    const t = new Date(Date.now() - idadeMs);
+    fs.utimesSync(arq, t, t);
+  };
+  const f = Object.fromEntries(ferramentasDeOrquestrador({ sessao: pai }).map((t) => [t.name, t.handler]));
+  return { g, pai, filho, escrever, f, cfg, tmp: pai.meta.pasta };
+}
+
+test('agente_adotar: conversa da tela parada', async () => {
+  const { g, pai, f, tmp } = await montarAdocao();
+  const c = await g.criar({ pasta: tmp, titulo: 'solta' });
+  c.enviar = () => {};
+  c.encerrar = () => {};
+  const r = await f.agente_adotar({ id: c.meta.id });
+  assert.ok(!r.isError, r.content[0].text);
+  assert.match(r.content[0].text, /Sem instrução/);
+  assert.strictEqual(c.meta.pai, pai.meta.id);
+  assert.strictEqual(c.meta.agente.adotada, true);
+  assert.match((await f.agente_adotar({ id: c.meta.id })).content[0].text, /já é seu agente/);
+  assert.match((await f.agente_adotar({ id: pai.meta.id })).content[0].text, /própria conversa/);
+  const t = await g.criar({ pasta: tmp });
+  t.mudar({ status: 'trabalhando' });
+  const r2 = await f.agente_adotar({ id: t.meta.id });
+  assert.ok(r2.isError);
+  assert.match(r2.content[0].text, /rodando agora/);
+  assert.ok(!t.meta.pai);
+});
+
+test('agente_adotar: conversa do terminal', async () => {
+  const { g, pai, f, escrever, tmp } = await montarAdocao();
+  escrever('sid-parada', tmp, 'faça x');
+  escrever('sid-ativa', tmp, 'faça y', 1000);
+  const enviados = [];
+  const orig = g.criar.bind(g);
+  g.criar = async (o) => { const s = await orig(o); s.enviar = (m) => enviados.push(m); return s; };
+  const r0 = await f.agente_adotar({ id: 'sid-ativa' });
+  assert.ok(r0.isError);
+  assert.match(r0.content[0].text, /confirmado_ativa/);
+  assert.strictEqual(g.filhos(pai.meta.id).length, 0);
+  assert.match((await f.agente_adotar({ id: 'nao-existe' })).content[0].text, /id desconhecido/);
+  const r = await f.agente_adotar({ id: 'sid-parada', instrucao: 'continue' });
+  assert.ok(!r.isError, r.content[0].text);
+  assert.match(r.content[0].text, /terminal, modo acceptEdits\)\. Mandei a instrução/);
+  const [ag] = g.filhos(pai.meta.id);
+  assert.strictEqual(ag.meta.claudeSid, 'sid-parada');
+  assert.strictEqual(ag.meta.modo, 'acceptEdits');
+  assert.strictEqual(ag.meta.agente.adotada, true);
+  assert.strictEqual(enviados[0].origem, 'principal');
+  const r2 = await f.agente_adotar({ id: 'sid-ativa', confirmado_ativa: true });
+  assert.ok(!r2.isError, r2.content[0].text);
+});
+
+test('conversas_listar e conversa_ler', async () => {
+  const { g, pai, f, escrever, tmp } = await montarAdocao();
+  escrever('sid-a', tmp, 'pedido a');
+  escrever('sid-b', tmp, 'pedido b');
+  const c = await g.criar({ pasta: tmp, titulo: 'da tela', retomar: 'sid-b' });
+  const l = (await f.conversas_listar({})).content[0].text;
+  assert.match(l, /\[sid-a\] Titulo sid-a .* terminal · parada/);
+  assert.ok(!l.includes('[sid-b]'));
+  assert.match(l, new RegExp(`\\[${c.meta.id}\\] da tela .* tela`));
+  assert.ok(!l.includes(`[${pai.meta.id}]`));
+  assert.match((await f.conversas_listar({ busca: 'zzzz' })).content[0].text, /Nenhuma conversa/);
+  const r = await f.conversa_ler({ id: 'sid-a' });
+  assert.match(r.content[0].text, /Usuário: pedido a/);
+  assert.match(r.content[0].text, /Resposta: feito sid-a/);
+  assert.ok((await f.conversa_ler({ id: 'nada' })).isError);
+});
+
+test('instrucoesDoAgente: modo muda a frase de acesso', async () => {
+  const { instrucoesDoAgente } = await carregar();
+  assert.match(instrucoesDoAgente('C:/p'), /roda liberado dentro de C:\/p/);
+  const t = instrucoesDoAgente('C:/p', 'acceptEdits');
+  assert.ok(!t.includes('roda liberado'));
+  assert.match(t, /pedidos de permissão vão para o orquestrador/);
 });
