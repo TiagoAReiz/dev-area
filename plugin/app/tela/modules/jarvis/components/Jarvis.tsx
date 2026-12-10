@@ -21,6 +21,8 @@ import {
   useEstreito, useTelaAcordada, type AbaMenu,
 } from './Celular';
 import { flushSync } from 'react-dom';
+import { PainelNotificacoes } from './Notificacoes';
+import { useVisibilidadePush } from '../../../lib/notificacoes';
 
 export { escolherPrincipal } from '../../../lib/celular';
 
@@ -83,6 +85,7 @@ export function Jarvis({ id }: { id: string }) {
   const [nAnexos, setNAnexos] = useState(0);
   const [camada, setCamada] = useState(false);
   useTelaAcordada(!!voz?.conversa);
+  useVisibilidadePush();
   // celular: tela limpa (núcleo + menu ⋯); o resto abre pela folha do menu
   const estreito = useEstreito();
   const [menu, setMenu] = useState(false);
@@ -235,6 +238,7 @@ export function Jarvis({ id }: { id: string }) {
     { chave: 'agentes', icone: '◇', rotulo: 'Agentes', conta: nAtivos, acao: () => setAbaMenu('agentes' as const) },
     { chave: 'vigias', icone: '◎', rotulo: 'Vigias', acao: () => setAbaMenu('vigias' as const) },
     ...(!nPendencias ? [{ chave: 'pendencias', icone: '!', rotulo: 'Pendências', acao: () => setAbaMenu('pendencias' as const) }] : []),
+    { chave: 'notificacoes', icone: '◔', rotulo: 'Notificações', acao: () => setAbaMenu('notificacoes' as const) },
     { chave: 'ver-tudo', icone: '▦', rotulo: 'Ver tudo', acao: () => { fecharMenu(); verTudo(); } },
     { chave: 'ajuda', icone: '?', rotulo: 'Ajuda', acao: () => { fecharMenu(); router.push('/jarvis/ajuda'); } },
     ...(voz?.conversa ? [{ chave: 'voz', icone: '⏻', rotulo: 'Desligar voz', acao: () => { document.getElementById('btn-conversa-voz')?.click(); fecharMenu(); } }] : []),
@@ -333,13 +337,14 @@ export function Jarvis({ id }: { id: string }) {
       {estreito ? <EntradaCamera entrada={camera} aoEscolher={aoFotografar} /> : null}
       {estreito && menu ? (
         <FolhaMenu itens={itensMenu} aba={abaMenu} aoVoltar={() => setAbaMenu(null)} aoFechar={fecharMenu}
-          titulos={{ agentes: 'Agentes', vigias: 'Vigias', pendencias: 'Pendências' }}>
+          titulos={{ agentes: 'Agentes', vigias: 'Vigias', pendencias: 'Pendências', notificacoes: 'Notificações' }}>
           {abaMenu === 'agentes' ? (
             <>
               <PainelAgentes filhos={filhos} aoAbrir={(ag) => { fecharMenu(); abrirAgente(ag); }} />
               <PainelRelatorios filhos={filhos} aoAbrir={(ag) => { fecharMenu(); abrirAgente(ag); }} />
             </>
-          ) : abaMenu === 'vigias' ? <PainelVigias /> : abaMenu === 'pendencias' ? <PainelPendentes sids={sids} /> : null}
+          ) : abaMenu === 'vigias' ? <PainelVigias /> : abaMenu === 'pendencias' ? <PainelPendentes sids={sids} />
+            : abaMenu === 'notificacoes' ? <PainelNotificacoes /> : null}
         </FolhaMenu>
       ) : null}
       {camada ? <CamadaFalar aoTocar={aoTocarCamada} semVoz={controle.current?.voz()?.temReconhecimento === false} /> : null}

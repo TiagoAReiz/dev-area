@@ -382,6 +382,16 @@ body.modo-jarvis.lateral-aberta #lateral { transform: none; visibility: visible;
 .jv-folha-item.perigo { border-color: rgba(255, 90, 110, .45); background: var(--erro-suave); grid-column: 1 / -1; }
 .jv-folha-item.perigo .jv-folha-ic { color: var(--erro); }
 .jv-folha-corpo { display: flex; flex-direction: column; gap: 12px; padding: 12px; overflow: auto; min-height: 0; }
+.jv-notif { display: flex; flex-direction: column; gap: 10px; }
+.jv-notif-estado { margin: 0; color: var(--fraco); font-size: 14px; }
+.jv-notif-estado b { color: var(--txt); font-weight: 600; }
+.jv-notif-estado[data-estado="ativado"] b { color: var(--iris-tinta); }
+.jv-notif-estado[data-estado="negado"] b { color: var(--ambar); }
+.jv-notif .jv-folha-item[disabled] { opacity: .55; cursor: default; }
+.jv-notif-prefs { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px; font-size: 14px; }
+.jv-notif-prefs label { display: flex; gap: 10px; align-items: flex-start; }
+.jv-notif-prefs input { margin-top: 2px; accent-color: var(--iris); width: 18px; height: 18px; flex: none; }
+.jv-notif-nota { color: var(--fraco); font-size: 12px; line-height: 1.4; }
 @keyframes jv-sobe { from { transform: translateY(30px); opacity: 0; } }
 
 /* ---------------------------------------------------------------- menos movimento */

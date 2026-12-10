@@ -128,7 +128,7 @@ export function resumoLegenda(texto: string, max = 150): string {
   return `${corte.slice(0, corte.lastIndexOf(' ') > max * 0.6 ? corte.lastIndexOf(' ') : max).replace(/[,.;:\s]+$/, '')}…`;
 }
 
-export type AbaMenu = 'agentes' | 'vigias' | 'pendencias';
+export type AbaMenu = 'agentes' | 'vigias' | 'pendencias' | 'notificacoes';
 type ItemMenu = { chave: string; icone: string; rotulo: string; conta?: number; chama?: boolean; perigo?: boolean; acao(): void };
 
 export function BotaoMenuCelular({ aberto, alerta, aoClicar }: { aberto: boolean; alerta: boolean; aoClicar(): void }) {
