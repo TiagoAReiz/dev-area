@@ -46,6 +46,23 @@ export class Sessoes {
 
   pegar(id) { return this.mapa.get(id); }
 
+  // Conversa principal (a Taylor): no máximo uma marcada. Muda só a flag, sem mexer em "atualizada" (a ordem da lateral).
+  marcarPrincipal(id, principal = true) {
+    for (const s of this.mapa.values()) {
+      const quer = s.meta.id === id ? !!principal : principal ? false : !!s.meta.principal;
+      if (quer === !!s.meta.principal) continue;
+      if (quer) s.meta.principal = true; else delete s.meta.principal;
+      s.salvarMeta();
+      this.emitir(s.meta.id, { k: 'meta', meta: s.publica() });
+    }
+  }
+
+  // Quem cria ou adota agentes vira a principal, se nenhuma estiver marcada.
+  garantirPrincipal(id) {
+    if ([...this.mapa.values()].some((s) => s.meta.principal && !s.meta.arquivada)) return;
+    this.marcarPrincipal(id);
+  }
+
   // Agentes (conversas filhas) de uma conversa principal, do mais antigo para o mais novo.
   filhos(paiId) {
     return [...this.mapa.values()].filter((s) => s.meta.pai === paiId).sort((a, b) => a.meta.criada - b.meta.criada);
@@ -209,9 +226,9 @@ class Sessao {
   get arqMeta() { return path.join(this.g.dir, `${this.meta.id}.json`); }
 
   publica() {
-    const { id, pasta, titulo, modelo, modeloReal, modo, effort, status, criada, atualizada, custo, arquivada, claudeSid, contexto, retomarEm, ia, pai, agente } = this.meta;
+    const { id, pasta, titulo, modelo, modeloReal, modo, effort, status, criada, atualizada, custo, arquivada, claudeSid, contexto, retomarEm, ia, pai, agente, principal } = this.meta;
     const contaAtual = this.contaDe(ia || 'claude');
-    return { id, ia: ia || 'claude', conta: contaAtual, pasta, titulo: titulo || path.basename(pasta), modelo, modeloReal, modo, effort: effort || '', status, retomarEm: status === 'limite' ? retomarEm || null : null, criada, atualizada, custo, arquivada,
+    return { id, ia: ia || 'claude', conta: contaAtual, pasta, titulo: titulo || path.basename(pasta), modelo, modeloReal, modo, effort: effort || '', status, retomarEm: status === 'limite' ? retomarEm || null : null, criada, atualizada, custo, arquivada, principal: !!principal,
       claudeSid, contexto: contexto || null, pendentes: this.pendentes.size,
       agentes: this.meta.agentes || [], agentesAtivos: this.agentesAtivos(),
       worktree: this.meta.worktree ? { branch: this.meta.worktree.branch, base: this.meta.worktree.base, raiz: this.meta.worktree.raiz, removida: !!this.meta.worktree.removida } : null,
@@ -867,8 +884,9 @@ ${relatorio}
     }
   }
 
-  async configurar({ modelo, modo, titulo, arquivada, effort, ia, conta, pc }) {
+  async configurar({ modelo, modo, titulo, arquivada, effort, ia, conta, pc, principal }) {
     const mud = {};
+    if (principal !== undefined) this.g.marcarPrincipal(this.meta.id, !!principal);
     if (pc !== undefined) {
       mud.pc = !!pc;
       this.notaPendente = [this.notaPendente, `(Nota da tela: o controle do PC foi ${pc ? 'ligado' : 'desligado'} nesta conversa.)`].filter(Boolean).join('\n\n');
