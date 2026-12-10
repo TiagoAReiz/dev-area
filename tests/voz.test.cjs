@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
 test('fala: trechos fecham frase, param antes de código e do corte da tela', async () => {
   const { proximoTrecho, limparParaFala } = await import('../plugin/app/web/voz.js');
@@ -45,4 +47,10 @@ test('instalador da Taylor: argumentos, plano e atalho (sem baixar nada)', async
   assert.match(a.atalho, /Startup.dev-area\.lnk$/);
   assert.match(a.argumentos, /abrir\.mjs" --sem-janela$/);
   assert.match(m.scriptAtalho(a), /CreateShortcut\(.*dev-area\.lnk'\)/);
+  // com o lançador estável (~/.dev-area/abrir.mjs) existente, o atalho usa ele e não a pasta desta versão
+  const lanc = path.join(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'lanc-')), 'abrir.mjs');
+  fs.writeFileSync(lanc, '');
+  const b = m.planoInicializacao('/app', { appData: 'C:/x', node: 'node.exe', lancador: lanc });
+  assert.ok(b.argumentos.includes(lanc));
+  assert.equal(m.planoInicializacao('/app', { appData: 'C:/x', node: 'node.exe', lancador: lanc + '.nao' }).argumentos.includes(lanc + '.nao'), false);
 });
