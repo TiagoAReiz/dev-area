@@ -425,7 +425,7 @@ ${m.pai ? instrucoesDoAgente(m.pasta, m.modo) : instrucoesDoOrquestrador()}` },
             this.registrar({ k: 'fim', ok: false, custo: msg.total_cost_usd, duracao: msg.duration_ms, erro: 'limite da assinatura' });
             this.meta.custo = (this.meta.custo || 0) + (msg.total_cost_usd || 0);
             this.aguardarLimite();
-            this.g.aoTerminarTurno?.();
+            this.g.aoTerminarTurno?.(this);
             break;
           }
           this.registrar({ k: 'fim', ok: msg.subtype === 'success', custo: msg.total_cost_usd, duracao: msg.duration_ms,
@@ -434,7 +434,7 @@ ${m.pai ? instrucoesDoAgente(m.pasta, m.modo) : instrucoesDoOrquestrador()}` },
           if (this.meta.pai) this.reportarAoPrincipal(msg.subtype === 'success');
           this.marcarVisto('claude');
           this.atualizarContexto().then((c) => this.talvezCompactar(c));
-          this.g.aoTerminarTurno?.();
+          this.g.aoTerminarTurno?.(this);
           break;
         case 'rate_limit_event':
           this.limiteInfo = msg.rate_limit_info;
@@ -670,6 +670,7 @@ ${m.pai ? instrucoesDoAgente(m.pasta, m.modo) : instrucoesDoOrquestrador()}` },
     }
     this.registrar(ev);
     this.mudar({ status: 'esperando' });
+    this.g.aoPendente?.(this, ev);
     return new Promise((resolver) => {
       const aoAbortar = () => { this.pendentes.delete(id); resolver({ behavior: 'deny', message: 'cancelado' }); };
       extra.signal?.addEventListener?.('abort', aoAbortar, { once: true });
@@ -700,6 +701,7 @@ Responda com agente_responder (id "${this.meta.id}", pedido "${pedido}", decisao
   reportarAoPrincipal(ok) {
     const relatorio = relatorioDoTurno(this.eventos());
     this.mudar({ agente: { ...this.meta.agente, relatorio, fim: Date.now() } });
+    this.g.aoAgenteTerminar?.(this, ok, relatorio);
     const pai = this.g.pegar(this.meta.pai);
     if (pai) {
       const cab = `🤖 Agente ${this.publica().titulo.replace(/^🤖\s*/u, '')} [${this.meta.id}] ${ok ? 'terminou' : 'falhou'}`;
@@ -859,7 +861,7 @@ ${relatorio}
           this.registrar({ k: 'aviso', nivel: 'erro', texto: `${nome} não está logado. Use o botão Contas na lateral para entrar.` });
         }
         this.mudar({ status: r.abortado ? 'parada' : r.ok ? 'pronta' : 'erro' });
-        this.g.aoTerminarTurno?.();
+        this.g.aoTerminarTurno?.(this);
       }
     } catch (e) {
       this.registrar({ k: 'aviso', nivel: 'erro', texto: `${nome} parou com erro: ${e.message}` });

@@ -24,6 +24,8 @@ export type Nucleo = {
   taylor: any;
   atualizador: any;
   registroUso: any;
+  push: any;
+  aparelhoDoCookie(cabecalho: string | null, local: boolean): string | null;
   TIPOS_VIGIA: any;
   eventos: { on(ev: string, fn: Ouvinte): void; off(ev: string, fn: Ouvinte): void };
   emitir(sid: string | null, ev: any): void;

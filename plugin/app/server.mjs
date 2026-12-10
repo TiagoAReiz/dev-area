@@ -80,7 +80,7 @@ function servirAntiga(req, res, p) {
 }
 
 // ---- roteamento ---------------------------------------------------------------
-const PWA_PUBLICOS = new Set(['/manifest.webmanifest', '/jarvis-192.png', '/jarvis-512.png', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png']);
+const PWA_PUBLICOS = new Set(['/manifest.webmanifest', '/sw.js', '/jarvis-192.png', '/jarvis-512.png', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png']);
 // Sem acesso: o app da Tela de Início do iPhone pode ter cookies separados do Safari; o campo só leva o código
 // de pareamento (o mesmo do QR, uso único) para /parear, que é quem valida.
 const PAGINA_SEM_ACESSO = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">

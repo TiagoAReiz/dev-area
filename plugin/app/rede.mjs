@@ -88,10 +88,14 @@ export class Rede {
   }
 
   // Chave de aparelho válida? (atualiza o último uso no máximo a cada minuto)
-  aparelhoValido(chave, ip) {
-    if (!chave) return false;
+  aparelhoDaChave(chave) {
+    if (!chave) return null;
     const h = sha(chave);
-    const ap = this.cfg.aparelhos.find((a) => a.chave.length === h.length && crypto.timingSafeEqual(Buffer.from(a.chave), Buffer.from(h)));
+    return this.cfg.aparelhos.find((a) => a.chave.length === h.length && crypto.timingSafeEqual(Buffer.from(a.chave), Buffer.from(h))) || null;
+  }
+
+  aparelhoValido(chave, ip) {
+    const ap = this.aparelhoDaChave(chave);
     if (!ap) return false;
     if (Date.now() - (ap.ultimoUso || 0) > 60_000) { ap.ultimoUso = Date.now(); ap.ip = ip; this.salvar(); }
     return true;
