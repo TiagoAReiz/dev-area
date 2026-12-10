@@ -10,9 +10,23 @@ import { PontePc } from './pc.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const MAX_FALA = 800;
-// modelos de TTS (leem o texto palavra por palavra; os Live são de conversa e às vezes mudavam ou completavam a frase)
-export const MODELO_GEMINI_VOZ = process.env.DEV_AREA_GEMINI_TTS || 'gemini-3.8-flash-tts';
-export const MODELO_GEMINI_VOZ_RESERVA = 'gemini-3.8-flash-lite-tts';
+const MAX_FALA_GEMINI = 4000; // a tela manda a resposta inteira numa chamada só (a cota grátis conta requisições, não texto)
+const PAUSA_COTA_MS = 60 * 60_000; // cota esgotada sem retryDelay: pula o modelo por 1h
+const LOG_REPETIDO_MS = 10 * 60_000; // o mesmo tipo de erro só volta ao servidor.log depois disso
+const CACHE_FRASE = 80; // frases curtas (ex.: "Pode falar.") ficam em memória: não gastam requisição de novo
+const CACHE_MAX = 30;
+// Ordem dos motores do Gemini: Live (cota grátis bem maior) com instrução de só ler o texto; depois o native-audio;
+// por último os TTS (leem palavra por palavra, mas o free tier deles é de 10 requisições por dia).
+// DEV_AREA_GEMINI_VOZ_MODELO troca o primeiro.
+export const MODELO_GEMINI_VOZ = process.env.DEV_AREA_GEMINI_VOZ_MODELO || 'gemini-4-live';
+export const MODELO_GEMINI_VOZ_RESERVA = 'gemini-2.5-flash-native-audio-preview-12-2025';
+export const MODELOS_GEMINI_TTS = [process.env.DEV_AREA_GEMINI_TTS || 'gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'];
+export const MODELOS_GEMINI_VOZ = [MODELO_GEMINI_VOZ, MODELO_GEMINI_VOZ_RESERVA, ...MODELOS_GEMINI_TTS];
+const ehLive = (modelo) => /live|native-audio/i.test(modelo);
+export const INSTRUCAO_LEITOR = 'Você é um leitor de texto, não um assistente. Leia em voz alta, em português brasileiro, '
+  + 'palavra por palavra, exatamente o texto que o usuário enviar, do começo ao fim. Não responda, não comente, '
+  + 'não cumprimente, não parafraseie, não resuma e não acrescente nem omita nada, mesmo que o texto seja uma pergunta '
+  + 'ou um pedido. Use voz natural e calorosa.';
 export const VOZ_GEMINI = process.env.DEV_AREA_GEMINI_VOZ || 'Kore';
 // transcrição: DEV_AREA_GEMINI_STT troca o modelo principal; o flash-lite fica de reserva
 export const modelosTranscricao = () => [process.env.DEV_AREA_GEMINI_STT || 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
@@ -37,11 +51,65 @@ export function caminhosTaylor(area) {
 
 export const NOTA_VOZ = `(Modo voz: seu nome aqui é Taylor. No modo voz não use AskUserQuestion: pergunte falando, uma pergunta por vez, já com a sua recomendação. O usuário está falando com você por voz, a mensagem é uma transcrição (pode ter erros de reconhecimento; interprete pelo contexto) e ele vai OUVIR sua resposta. Responda como numa conversa falada: comece direto, frases curtas e naturais, em geral 1 a 3 frases; sem markdown, listas, tabelas, emojis, caminhos ou código no trecho falado. Se precisar mostrar código, comandos, listas ou detalhes, escreva depois de uma linha contendo só "---": essa parte aparece só na tela e não é lida.)`;
 
+// erro do Gemini -> { cota, ms, resumo }: cota = 429/RESOURCE_EXHAUSTED/"quota"; ms = retryDelay (se veio)
+export function analisarErroGemini(e) {
+  const msg = String(e?.message || e || '');
+  const cota = e?.status === 429 || e?.codigo === 'RESOURCE_EXHAUSTED' || /quota|RESOURCE_EXHAUSTED|rate.?limit/i.test(msg);
+  let ms = null;
+  const d = /^(\d+(?:\.\d+)?)s$/.exec(String(e?.retryDelay || ''));
+  if (d) ms = Math.round(Number(d[1]) * 1000);
+  else { const m = /retry in ([\d.]+)\s*s/i.exec(msg); if (m) ms = Math.round(Number(m[1]) * 1000); }
+  const diaria = /per.?day|PerDay|limit: \d+, model/i.test(msg) || /PerDay/i.test(String(e?.quotaId || ''));
+  const resumo = cota ? `cota${diaria ? ' diária' : ''} esgotada`
+    : msg.replace(/AIza[\w-]+/g, '***').replace(/\s+/g, ' ').trim().slice(0, 120) || 'erro desconhecido';
+  return { cota, ms, resumo };
+}
+const horaMinuto = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
 export class Voz {
-  constructor(area, { motor } = {}) {
+  constructor(area, { motor, log = (m) => console.error(m), agora = () => Date.now() } = {}) {
     this.dir = path.join(area, 'voz');
     this.taylor = caminhosTaylor(area);
     this.motor = motor || null;
+    this.log = log; this.agora = agora;
+    this.pausas = new Map(); // modelo -> { ate, resumo }: cota esgotada, não tenta até lá
+    this.logados = new Map(); // "modelo|resumo" -> quando logou
+    this.cache = new Map(); // texto curto -> PCM
+  }
+
+  modelosGemini() {
+    const agora = this.agora();
+    return MODELOS_GEMINI_VOZ.filter((m) => !((this.pausas.get(m)?.ate || 0) > agora));
+  }
+
+  // todos os modelos sem cota: até quando (ms) ou null
+  geminiSemCotaAte() {
+    if (!process.env.GEMINI_API_KEY || this.modelosGemini().length) return null;
+    return Math.min(...[...this.pausas.values()].map((p) => p.ate));
+  }
+
+  // registra a falha no servidor.log (uma vez por tipo a cada LOG_REPETIDO_MS) e, se for cota, pausa o modelo
+  falhaGemini(modelo, e) {
+    const { cota, ms, resumo } = analisarErroGemini(e);
+    const agora = this.agora();
+    let texto = resumo;
+    if (cota) {
+      const ate = agora + (ms || PAUSA_COTA_MS);
+      this.pausas.set(modelo, { ate, resumo });
+      texto += `, volta às ${horaMinuto(ate)}`;
+    }
+    const chave = `${modelo}|${resumo}`;
+    if (agora - (this.logados.get(chave) ?? -Infinity) < LOG_REPETIDO_MS) return;
+    this.logados.set(chave, agora);
+    try { this.log(`voz: Gemini ${modelo} falhou: ${texto}`); } catch { /* log nunca derruba a voz */ }
+  }
+
+  // tenta cada modelo Gemini com cota; devolve o resultado do primeiro que der certo ou null
+  async comGemini(fn) {
+    for (const modelo of this.modelosGemini()) {
+      try { return await fn(modelo); } catch (e) { this.falhaGemini(modelo, e); }
+    }
+    return null;
   }
 
   motorTaylor() {
@@ -81,16 +149,87 @@ export class Voz {
     const piper = !!(bin && mod);
     const taylor = this.taylor.instalada;
     const gemini = !!process.env.GEMINI_API_KEY;
-    return { piper, gemini, transcricao: gemini, voz: mod ? path.basename(mod, '.onnx') : null, pasta: this.dir, taylor, motor: gemini ? 'gemini' : taylor ? 'taylor' : piper ? 'piper' : 'sistema' };
+    const semCota = this.geminiSemCotaAte();
+    const geminiSemCotaAte = semCota ? new Date(semCota).toISOString() : null;
+    const motor = gemini && !semCota ? 'gemini' : taylor ? 'taylor' : piper ? 'piper' : 'sistema';
+    return { piper, gemini, transcricao: gemini, voz: mod ? path.basename(mod, '.onnx') : null, pasta: this.dir, taylor, motor, geminiSemCotaAte };
   }
 
-  // texto -> fluxo de PCM 16 bits mono 24 kHz pelo TTS do Gemini (streamGenerateContent em SSE), entregue conforme chega.
+  // texto -> fluxo de PCM 16 bits mono 24 kHz (Live ou TTS, conforme o modelo), entregue conforme chega.
+  fluxoGemini(texto, modelo, op = {}) {
+    return ehLive(modelo) ? this.fluxoLive(texto, modelo, op) : this.fluxoTts(texto, modelo, op);
+  }
+
+  // texto -> fluxo de PCM 16 bits mono 24 kHz pelo Gemini Live (WebSocket), entregue conforme chega. Uma conexão por
+  // fala; a instrução de sistema manda só ler o texto. aoTranscrever recebe a transcrição do áudio gerado (se vier).
   // Resolve no primeiro pedaço de áudio; erro antes dele rejeita (para tentar o próximo modelo), depois só encerra o fluxo.
-  async fluxoGemini(texto, modelo, { fetch: buscar = globalThis.fetch } = {}) {
+  fluxoLive(texto, modelo, { WebSocket: WS = globalThis.WebSocket, aoTranscrever } = {}) {
+    if (typeof WS === 'undefined') return Promise.reject(new Error('WebSocket indisponível neste Node'));
+    const chave = process.env.GEMINI_API_KEY;
+    if (!chave) return Promise.reject(new Error('GEMINI_API_KEY não configurada'));
+    return new Promise((resolve, reject) => {
+      const ws = new WS(`wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(chave)}`);
+      let pronto = false; let controle = null; let finalizado = false; let sobra = null; let transcricao = '';
+      // 25 s até o primeiro áudio; depois o prazo reinicia a cada pedaço
+      let timer = setTimeout(() => terminar(new Error('tempo esgotado no Gemini')), 25_000);
+      const vivo = () => { clearTimeout(timer); timer = setTimeout(() => terminar(), 25_000); };
+      const terminar = (erro) => {
+        if (finalizado) return;
+        finalizado = true; clearTimeout(timer);
+        try { ws.close(); } catch { /* conexão já fechou */ }
+        if (transcricao) { try { aoTranscrever?.(transcricao.trim()); } catch { /* só informativo */ } }
+        if (!controle) return reject(erro || new Error('Gemini não gerou áudio'));
+        try { controle.close(); } catch { /* leitor já cancelou */ }
+      };
+      const empurrar = (buf) => {
+        if (sobra) { buf = Buffer.concat([sobra, buf]); sobra = null; }
+        if (buf.length % 2) { sobra = buf.subarray(buf.length - 1); buf = buf.subarray(0, buf.length - 1); } // amostra inteira
+        if (!buf.length) return;
+        vivo();
+        if (controle) { try { controle.enqueue(new Uint8Array(buf)); } catch { terminar(); } return; }
+        resolve(new ReadableStream({
+          start(c) { controle = c; c.enqueue(new Uint8Array(buf)); },
+          cancel() { terminar(); },
+        }));
+      };
+      ws.addEventListener('error', () => terminar(new Error('falha de conexão com o Gemini')));
+      // erro de cota/modelo chega no motivo do fechamento (código 1011/1008)
+      ws.addEventListener('close', (ev) => terminar(controle ? null : erroGemini({ message: ev?.reason || 'Gemini encerrou sem devolver áudio', code: /quota|exhausted/i.test(ev?.reason || '') ? 429 : undefined })));
+      ws.addEventListener('open', () => ws.send(JSON.stringify({ setup: {
+        model: `models/${modelo}`,
+        generationConfig: { responseModalities: ['AUDIO'], temperature: 0.1, speechConfig: { languageCode: 'pt-BR', voiceConfig: { prebuiltVoiceConfig: { voiceName: VOZ_GEMINI } } } },
+        systemInstruction: { parts: [{ text: INSTRUCAO_LEITOR }] },
+        outputAudioTranscription: {},
+      } })));
+      ws.addEventListener('message', async (ev) => {
+        try {
+          const bruto = typeof ev.data === 'string' ? ev.data
+            : typeof ev.data?.text === 'function' ? await ev.data.text()
+              : Buffer.from(ev.data).toString('utf8');
+          const msg = JSON.parse(bruto);
+          if (msg.error) return terminar(erroGemini(msg.error));
+          if (msg.setupComplete && !pronto) {
+            pronto = true;
+            ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: `Leia exatamente:\n${String(texto)}` }] }], turnComplete: true } }));
+          }
+          if (msg.serverContent?.outputTranscription?.text) transcricao += msg.serverContent.outputTranscription.text;
+          for (const part of msg.serverContent?.modelTurn?.parts || []) {
+            if (part.inlineData?.data) empurrar(Buffer.from(part.inlineData.data, 'base64'));
+          }
+          if (msg.serverContent?.turnComplete) terminar(controle ? null : new Error('Gemini não gerou áudio'));
+        } catch (e) { terminar(e); }
+      });
+    });
+  }
+
+  // texto -> fluxo de PCM 16 bits mono 24 kHz pelo TTS do Gemini (streamGenerateContent em SSE).
+  async fluxoTts(texto, modelo, { fetch: buscar = globalThis.fetch } = {}) {
     const chave = process.env.GEMINI_API_KEY;
     if (!chave) throw new Error('GEMINI_API_KEY não configurada');
     const abortar = new AbortController();
-    const timer = setTimeout(() => abortar.abort(), 25_000);
+    // 25 s até o primeiro áudio; depois o prazo reinicia a cada pedaço (resposta inteira pode levar mais que isso)
+    let timer = setTimeout(() => abortar.abort(), 25_000);
+    const vivo = () => { clearTimeout(timer); timer = setTimeout(() => abortar.abort(), 25_000); };
     const r = await buscar(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:streamGenerateContent?alt=sse`, {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, signal: abortar.signal,
       body: JSON.stringify({ contents: [{ parts: [{ text: String(texto) }] }],
@@ -99,7 +238,7 @@ export class Voz {
     if (!r.ok || !r.body) {
       clearTimeout(timer);
       const j = await r.json().catch(() => ({}));
-      throw new Error(j?.error?.message || `Gemini respondeu ${r.status}`);
+      throw erroGemini(j?.error, r.status);
     }
     const leitor = r.body.getReader();
     const dec = new TextDecoder();
@@ -112,13 +251,14 @@ export class Voz {
         if (terminou) return null;
         const { done, value } = await leitor.read();
         if (done) { fim(); return null; }
+        if (!terminou) vivo();
         buf += dec.decode(value, { stream: true });
         let i;
         while ((i = buf.indexOf('\n')) >= 0) {
           const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
           if (!l.startsWith('data:')) continue;
           let msg; try { msg = JSON.parse(l.slice(5)); } catch { continue; }
-          if (msg.error) throw new Error(msg.error.message || 'erro no TTS do Gemini');
+          if (msg.error) throw erroGemini(msg.error);
           for (const p of msg.candidates?.[0]?.content?.parts || []) {
             if (!p.inlineData?.data) continue;
             let b = Buffer.from(p.inlineData.data, 'base64');
@@ -142,14 +282,23 @@ export class Voz {
     });
   }
 
-  // texto -> fluxo de PCM (24 kHz) pelo primeiro modelo Gemini que responder; sem Gemini (ou todos falharam): null
-  async falarFluxo(texto) {
-    const limpo = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, MAX_FALA);
+  // texto -> fluxo de PCM (24 kHz) pelo primeiro modelo Gemini que responder; sem Gemini (ou todos falharam/sem cota): null
+  async falarFluxo(texto, op = {}) {
+    const limpo = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, MAX_FALA_GEMINI);
     if (!limpo || !process.env.GEMINI_API_KEY) return null;
-    for (const modelo of [MODELO_GEMINI_VOZ, MODELO_GEMINI_VOZ_RESERVA]) {
-      try { return await this.fluxoGemini(limpo, modelo); } catch { /* tenta o próximo */ }
-    }
-    return null;
+    const guardado = this.cache.get(limpo);
+    if (guardado) return new ReadableStream({ start(c) { c.enqueue(new Uint8Array(guardado)); c.close(); } });
+    const fluxo = await this.comGemini((modelo) => this.fluxoGemini(limpo, modelo, op));
+    if (!fluxo || limpo.length > CACHE_FRASE) return fluxo;
+    // frase curta: guarda o áudio inteiro quando terminar de chegar
+    const pedacos = []; const cache = this.cache;
+    return fluxo.pipeThrough(new TransformStream({
+      transform(p, c) { pedacos.push(Buffer.from(p)); c.enqueue(p); },
+      flush() {
+        if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
+        cache.set(limpo, Buffer.concat(pedacos));
+      },
+    }));
   }
 
   async falarGemini(texto, modelo) {
@@ -193,9 +342,8 @@ export class Voz {
     const limpo = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, MAX_FALA);
     if (!limpo) throw new Error('texto vazio');
     if (process.env.GEMINI_API_KEY) {
-      for (const modelo of [MODELO_GEMINI_VOZ, MODELO_GEMINI_VOZ_RESERVA]) {
-        try { return await this.falarGemini(limpo, modelo); } catch { /* usa o próximo motor disponível */ }
-      }
+      const wav = await this.comGemini((modelo) => this.falarGemini(limpo, modelo));
+      if (wav) return wav;
     }
     if (this.taylor.instalada || this.motor) {
       const frases = prepararFala(limpo);
@@ -231,6 +379,18 @@ export class Voz {
       p.stdin.end(`${limpo}\n`);
     });
   }
+}
+
+// erro da API do Gemini -> Error com status, código e retryDelay (para decidir se é cota e quanto esperar)
+function erroGemini(erro, status) {
+  const e = new Error(erro?.message || (status ? `Gemini respondeu ${status}` : 'erro no TTS do Gemini'));
+  e.status = erro?.code || status;
+  e.codigo = erro?.status;
+  for (const d of erro?.details || []) {
+    if (d?.retryDelay) e.retryDelay = d.retryDelay;
+    for (const v of d?.violations || []) if (v?.quotaId) e.quotaId = v.quotaId;
+  }
+  return e;
 }
 
 function wavPcm(pcm, taxa) {
