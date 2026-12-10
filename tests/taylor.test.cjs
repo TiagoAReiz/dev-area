@@ -61,7 +61,7 @@ test('ouvinte.py segue o contrato', () => {
   for (const e of ['despertar', 'parar', 'nome', '"pronto"', '"erro"']) assert.ok(src.includes(e), e);
   assert.match(src, /sys\.exit\(1\)/);
   // toda função chamada no nível do módulo precisa existir (a 0.27.4 perdeu a saida() e o ouvinte caía ao subir)
-  for (const f of ['saida', 'evento', 'main']) assert.match(src, new RegExp(`^def ${f}\\(`, 'm'), `falta def ${f}`);
+  for (const f of ['saida', 'evento', 'certeza', 'main']) assert.match(src, new RegExp(`^def ${f}\\(`, 'm'), `falta def ${f}`);
 });
 
 test('ouvinte.py roda de verdade quando o venv da Taylor existe', { skip: !fs.existsSync(path.join(require('node:os').homedir(), '.dev-area', 'voz', 'taylor', '.venv')) }, () => {
@@ -70,9 +70,9 @@ test('ouvinte.py roda de verdade quando o venv da Taylor existe', { skip: !fs.ex
   const arq = path.join(__dirname, '..', 'plugin', 'app', 'voz', 'ouvinte.py');
   const codigo = `import importlib.util as u, json; s=u.spec_from_file_location('o', r'${arq}'); o=u.module_from_spec(s); s.loader.exec_module(o)
 R=lambda *p: {'result':[{'word':w,'conf':c} for w,c in p]}
-print(json.dumps([o.evento('', R(('olá',0.74),('taylor',1.0))), o.evento('', R(('taylor',0.95),('[unk]',0.9))), o.evento('', R(('taylor',0.9),('para',1))), o.evento('', R(('taylor',0.5)))]))
+print(json.dumps([o.evento('', R(('olá',0.74),('taylor',1.0))), o.evento('', R(('taylor',0.95),('[unk]',0.9))), o.evento('', R(('taylor',0.9),('para',1))), o.evento('', R(('taylor',0.5))), o.evento('', R(('taylor',0.4))), o.evento('', R(('olá',0.9),('taylor',0.6))), o.certeza(R(('taylor',0.6234)))]))
 o.saida({'ok': True})`;
   const out = execFileSync(py, ['-I', '-c', codigo], { encoding: 'utf8' }).trim().split(/\r?\n/);
-  assert.deepEqual(JSON.parse(out[0]), ['despertar', 'nome', 'parar', null]);
+  assert.deepEqual(JSON.parse(out[0]), ['despertar', 'nome', 'parar', 'nome', null, 'nome', 0.623]);
   assert.deepEqual(JSON.parse(out[1]), { ok: true });
 });

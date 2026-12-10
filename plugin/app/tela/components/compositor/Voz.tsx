@@ -47,8 +47,8 @@ export function Voz({ sessaoId, entradaRef, enviar, vozRef }: Props) {
   }, [sessaoId, vozRef]);
   useEffect(() => {
     const ouvir = (e: Event) => {
-      const acao = (e as CustomEvent).detail?.acao;
-      if (acao === 'nome' || acao === 'parar') vozRef.current?.taylor(acao);
+      const { acao, conf } = (e as CustomEvent).detail || {};
+      if (acao === 'nome' || acao === 'parar') vozRef.current?.taylor(acao, typeof conf === 'number' ? conf : undefined);
     };
     window.addEventListener('devarea:taylor', ouvir);
     return () => window.removeEventListener('devarea:taylor', ouvir);

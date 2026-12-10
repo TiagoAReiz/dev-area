@@ -106,7 +106,7 @@ export class Taylor {
     if (m.pronto === true) { this.ouvindo = true; this.erro = null; this.log('ouvinte da Taylor pronto'); return; }
     if (m.erro) { this.erro = String(m.erro); this.log(`ouvinte da Taylor: ${this.erro}`); return; }
     const ev = m.evento;
-    if (ev) this.log(`ouvinte da Taylor: ${ev}`);
+    if (ev) this.log(`ouvinte da Taylor: ${ev}${typeof m.conf === 'number' ? ` (${m.conf})` : ''}`);
     if (ev === 'despertar') {
       const agora = Date.now();
       if (this.ultimoDespertar && agora - this.ultimoDespertar < this.intervaloMs) return;
@@ -114,6 +114,6 @@ export class Taylor {
     }
     const f = this.cb[ev];
     if (!f) return;
-    try { Promise.resolve(f()).catch((e) => this.log(`erro em ${ev}: ${e?.message || e}`)); } catch (e) { this.log(`erro em ${ev}: ${e?.message || e}`); }
+    try { Promise.resolve(f({ conf: typeof m.conf === 'number' ? m.conf : 1 })).catch((e) => this.log(`erro em ${ev}: ${e?.message || e}`)); } catch (e) { this.log(`erro em ${ev}: ${e?.message || e}`); }
   }
 }

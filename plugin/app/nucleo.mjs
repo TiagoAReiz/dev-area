@@ -421,7 +421,7 @@ ${v.entao && !r.semAcao
     if (eventos.listenerCount('ev') === 0) abrirNavegador(`http://127.0.0.1:${PORTA}/conversa/${id}?taylor=1`);
   }
   const taylor = new Taylor({ area: AREA, ...(opcoes.taylor || {}), log: (m) => console.error(m),
-    aoDespertar, aoNome: () => emitir(null, { k: 'taylor', acao: 'nome' }), aoParar: () => emitir(null, { k: 'taylor', acao: 'parar' }) });
+    aoDespertar, aoNome: ({ conf } = {}) => emitir(null, { k: 'taylor', acao: 'nome', ...(typeof conf === 'number' ? { conf } : {}) }), aoParar: () => emitir(null, { k: 'taylor', acao: 'parar' }) });
   if (sessoes.config().taylorOuvir !== false) { taylor.ligar(); if (taylor.estado().instalada) voz.aquecer(); }
 
   // Desliga tudo (sessões, vigias, previews, portas) e sai. Usado por /api/desligar, sinais e pela atualização.

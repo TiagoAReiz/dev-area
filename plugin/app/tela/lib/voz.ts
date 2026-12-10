@@ -44,7 +44,7 @@ type EstadoVoz = {
 export type ControleVoz = {
   aoEvento(ev: any): void; aoDelta(texto: string): void; calar(): void; pararDeOuvir(descartar?: boolean): void;
   ouvir(op?: { manterFala?: boolean }): void; estado: EstadoVoz; emConversa(): boolean;
-  taylor(acao: 'despertar' | 'nome' | 'parar'): void; // eventos da Taylor (ouvinte do PC) e ?taylor=1
+  taylor(acao: 'despertar' | 'nome' | 'parar', conf?: number): void; // eventos da Taylor (ouvinte do PC) e ?taylor=1
   destruir(): void; // tira o que a voz ligou no documento (a versão sem React vivia a página inteira)
 };
 export type OpcoesVoz = {
@@ -287,7 +287,9 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
       o.onended = () => { ctx.close().catch(() => {}); };
     } catch { /* sem áudio */ }
   }
-  function taylor(acao: 'despertar' | 'nome' | 'parar') {
+  // certeza mínima do ouvinte em "Taylor" enquanto ela fala: a própria voz na caixa de som vira "taylor" fraco
+  const CONF_NOME_FALANDO = 0.85;
+  function taylor(acao: 'despertar' | 'nome' | 'parar', conf = 1) {
     if (!vivo) return;
     if (acao === 'despertar') {
       st.conversa = true; gravarLS('vozConversa', '1'); st.turnoAcabou = true; st.forcarEnvio = false; st.travada = false;
@@ -303,6 +305,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     // o ouvinte do PC também ouve a caixa de som: "Taylor" dito pela própria Taylor não pode calá-la
     const falouONome = /\btaylor\b/.test(normalizar(`${st.fila.map((f) => f.texto).join(' ')} ${st.recentes.slice(-1).join(' ')}`));
     if (acao === 'nome' && falouONome && (st.falando || Date.now() - st.fimFala < 2500)) return;
+    if (acao === 'nome' && st.falando && conf < CONF_NOME_FALANDO) return;
     calar();
     if (acao === 'nome') { st.travada = false; st.forcarEnvio = true; } // a próxima fala vai mesmo com o turno em andamento
     else {
