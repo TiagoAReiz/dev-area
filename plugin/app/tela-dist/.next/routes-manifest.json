@@ -340,6 +340,12 @@
       "namedRegex": "^/api/voz/falar(?:/)?$"
     },
     {
+      "page": "/api/voz/transcrever",
+      "regex": "^/api/voz/transcrever(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/voz/transcrever(?:/)?$"
+    },
+    {
       "page": "/api/vscode",
       "regex": "^/api/vscode(?:/)?$",
       "routeKeys": {},

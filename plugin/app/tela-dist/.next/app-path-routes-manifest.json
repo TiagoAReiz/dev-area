@@ -42,6 +42,7 @@
   "/api/vigias/route": "/api/vigias",
   "/api/voz/falar/route": "/api/voz/falar",
   "/api/voz/route": "/api/voz",
+  "/api/voz/transcrever/route": "/api/voz/transcrever",
   "/api/vscode/route": "/api/vscode",
   "/conversa/[id]/page": "/conversa/[id]",
   "/page": "/",
