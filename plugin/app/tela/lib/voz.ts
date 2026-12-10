@@ -37,7 +37,7 @@ type ItemFila = { texto: string; audio?: Promise<Blob | null> };
 type EstadoVoz = {
   ouvindo: boolean; querOuvir: boolean; falando: boolean; fila: ItemFila[]; geracao: number; tocando: boolean;
   conversa: boolean; ler: boolean; interromper: boolean;
-  recentes: string[]; fimFala: number; forcarEnvio: boolean;
+  recentes: string[]; fimFala: number; forcarEnvio: boolean; travada: boolean;
   rec: any; base: string; final: string; timer: any; voz: SpeechSynthesisVoice | null; turnoAcabou: boolean;
   falado: number; piper: boolean; audio: HTMLAudioElement | null;
 };
@@ -66,7 +66,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     conversa: lerLS('vozConversa') === '1',
     ler: lerLS('vozLer') === '1',
     interromper: lerLS('vozInterromper') === '1', // só com fone: na caixa de som o microfone pega a própria voz
-    recentes: [], fimFala: 0, forcarEnvio: false,
+    recentes: [], fimFala: 0, forcarEnvio: false, travada: false,
     rec: null, base: '', final: '', timer: null, voz: null, turnoAcabou: true,
     falado: 0, piper: false, audio: null,
   };
@@ -78,7 +78,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   if (!SR) for (const b of [botaoMic, botaoConversa]) { b.disabled = true; b.title = 'Este navegador não tem reconhecimento de voz (use Chrome ou Edge)'; }
 
   function ouvir({ manterFala = false }: { manterFala?: boolean } = {}) {
-    if (!vivo || !SR || st.ouvindo) return;
+    if (!vivo || !SR || st.ouvindo || st.travada) return;
     if (!manterFala) calar();
     const rec = new SR();
     rec.lang = 'pt-BR'; rec.continuous = true; rec.interimResults = true;
@@ -94,6 +94,8 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
       // enquanto ela fala: ignora o eco da própria voz; fala de verdade por cima interrompe
       const ouvido = (novoFinal + parcial).trim();
       const soNome = st.conversa && palavras(ouvido).join(' ') === 'taylor';
+      // "trava": não manda nem reabre o microfone; a fala em andamento segue (só o nome ou o botão destravam)
+      if (st.conversa && ehTrava(ouvido) && !(st.falando && ehEco(ouvido))) { travar(); return; }
       if (st.falando) {
         if (soNome && !ehEco(ouvido)) { calar(); st.forcarEnvio = true; return; } // "Taylor": cala e passa a ouvir
         if (!st.interromper || ehEco(ouvido) || palavras(ouvido).length < 2) return;
@@ -117,6 +119,17 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     rec.onend = () => { if (st.rec !== rec) return; st.ouvindo = false; st.rec = null; desenhar(); if (st.querOuvir) setTimeout(() => ouvir({ manterFala: true }), 150); };
     try { rec.start(); } catch { return; }
     st.rec = rec; st.ouvindo = true; st.querOuvir = true;
+    desenhar();
+  }
+  function ehTrava(ouvido: string): boolean {
+    return palavras(ouvido).join(' ') === 'trava';
+  }
+  function travar() {
+    st.travada = true;
+    clearTimeout(st.timer);
+    pararDeOuvir(true);
+    st.base = ''; st.final = '';
+    entrada.value = ''; entrada.dispatchEvent(new Event('input'));
     desenhar();
   }
   function ehEco(ouvido: string): boolean {
@@ -267,14 +280,14 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   function taylor(acao: 'despertar' | 'nome' | 'parar') {
     if (!vivo) return;
     if (acao === 'despertar') {
-      st.conversa = true; gravarLS('vozConversa', '1'); st.turnoAcabou = true; st.forcarEnvio = false;
+      st.conversa = true; gravarLS('vozConversa', '1'); st.turnoAcabou = true; st.forcarEnvio = false; st.travada = false;
       calar(); desenhar(); bip();
       ouvir({ manterFala: true });
       return;
     }
     if (!st.conversa) return;
     calar();
-    if (acao === 'nome') st.forcarEnvio = true; // a próxima fala vai mesmo com o turno em andamento
+    if (acao === 'nome') { st.travada = false; st.forcarEnvio = true; } // a próxima fala vai mesmo com o turno em andamento
     else {
       const id = sessaoId?.();
       if (id) api('POST', `/api/sessoes/${id}/parar`).catch(() => {});
@@ -297,6 +310,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   }
   botaoMic.onclick = () => (st.ouvindo ? (st.conversa ? mandar() : pararDeOuvir()) : ouvir());
   botaoConversa.onclick = () => {
+    st.travada = false;
     st.conversa = !st.conversa;
     gravarLS('vozConversa', st.conversa ? '1' : '0');
     if (st.conversa) {
