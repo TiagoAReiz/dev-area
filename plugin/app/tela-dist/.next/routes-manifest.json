@@ -274,6 +274,30 @@
       "namedRegex": "^/api/projetos/novo(?:/)?$"
     },
     {
+      "page": "/api/push",
+      "regex": "^/api/push(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/push(?:/)?$"
+    },
+    {
+      "page": "/api/push/inscricao",
+      "regex": "^/api/push/inscricao(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/push/inscricao(?:/)?$"
+    },
+    {
+      "page": "/api/push/teste",
+      "regex": "^/api/push/teste(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/push/teste(?:/)?$"
+    },
+    {
+      "page": "/api/push/visivel",
+      "regex": "^/api/push/visivel(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/push/visivel(?:/)?$"
+    },
+    {
       "page": "/api/rede",
       "regex": "^/api/rede(?:/)?$",
       "routeKeys": {},
