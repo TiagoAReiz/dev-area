@@ -1,7 +1,7 @@
 'use client';
 // Peças do Jarvis no celular: camada "toque para falar" (o iOS só libera microfone e som depois de um toque),
 // câmera que anexa à próxima fala e tela acordada enquanto a conversa por voz está ligada.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { ControleVoz } from '../../../lib/voz';
 
 // O navegador deixaria tocar som agora, sem um toque? (no iOS um AudioContext novo nasce suspenso)
@@ -85,6 +85,14 @@ export function CamadaFalar({ aoTocar, semVoz }: { aoTocar(): void; semVoz: bool
   );
 }
 
+// entrada de arquivo da câmera; no celular fica sempre montada (fora do compositor escondido) e o menu a aciona
+export function EntradaCamera({ entrada, aoEscolher }: { entrada: RefObject<HTMLInputElement | null>; aoEscolher(arquivos: File[]): void }) {
+  return (
+    <input ref={entrada} type="file" accept="image/*,video/*" capture="environment" hidden
+      onChange={(e) => { const fs = [...(e.target.files || [])]; e.target.value = ''; if (fs.length) aoEscolher(fs); }} />
+  );
+}
+
 export function BotaoCamera({ aoEscolher }: { aoEscolher(arquivos: File[]): void }) {
   const entrada = useRef<HTMLInputElement>(null);
   return (
@@ -92,8 +100,77 @@ export function BotaoCamera({ aoEscolher }: { aoEscolher(arquivos: File[]): void
       <button type="button" className="jv-camera" onClick={() => entrada.current?.click()} title="Tirar foto ou gravar vídeo" aria-label="Câmera: foto ou vídeo">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.6" /></svg>
       </button>
-      <input ref={entrada} type="file" accept="image/*,video/*" capture="environment" hidden
-        onChange={(e) => { const fs = [...(e.target.files || [])]; e.target.value = ''; if (fs.length) aoEscolher(fs); }} />
+      <EntradaCamera entrada={entrada} aoEscolher={aoEscolher} />
     </>
+  );
+}
+
+// Layout de celular do Jarvis (viewport estreita, mesmo corte do CSS): tela limpa, só o núcleo e um menu ⋯.
+export const CONSULTA_CELULAR = '(max-width: 760px)';
+export function useEstreito() {
+  const [estreito, setEstreito] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia(CONSULTA_CELULAR);
+    const ler = () => setEstreito(mq.matches);
+    ler();
+    mq.addEventListener('change', ler);
+    return () => mq.removeEventListener('change', ler);
+  }, []);
+  return estreito;
+}
+
+// Legenda curta da resposta falada: sem markdown, uma frase ou duas (corta na palavra).
+export function resumoLegenda(texto: string, max = 150): string {
+  const limpo = String(texto || '').replace(/```[\s\S]*?```/g, ' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`#>|~]/g, '').replace(/\s+/g, ' ').trim();
+  if (limpo.length <= max) return limpo;
+  const corte = limpo.slice(0, max);
+  return `${corte.slice(0, corte.lastIndexOf(' ') > max * 0.6 ? corte.lastIndexOf(' ') : max).replace(/[,.;:\s]+$/, '')}…`;
+}
+
+export type AbaMenu = 'agentes' | 'vigias' | 'pendencias';
+type ItemMenu = { chave: string; icone: string; rotulo: string; conta?: number; chama?: boolean; perigo?: boolean; acao(): void };
+
+export function BotaoMenuCelular({ aberto, alerta, aoClicar }: { aberto: boolean; alerta: boolean; aoClicar(): void }) {
+  return (
+    <button type="button" className={`jv-menu-cel${alerta ? ' alerta' : ''}`} onClick={aoClicar} aria-expanded={aberto} aria-haspopup="dialog"
+      aria-label={alerta ? 'Menu (tem pendência esperando você)' : 'Menu'} title="Menu">
+      <span aria-hidden="true">⋯</span>
+      {alerta ? <i className="jv-menu-ponto" aria-hidden="true" /> : null}
+    </button>
+  );
+}
+
+// Folha de baixo com as opções; agentes, vigias e pendências abrem dentro dela (com "voltar").
+export function FolhaMenu({ itens, aba, titulos, aoVoltar, aoFechar, children }:
+  { itens: ItemMenu[]; aba: AbaMenu | null; titulos: Record<AbaMenu, string>; aoVoltar(): void; aoFechar(): void; children?: ReactNode }) {
+  const folha = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    folha.current?.querySelector<HTMLElement>('button')?.focus();
+    const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') aoFechar(); };
+    document.addEventListener('keydown', tecla);
+    return () => document.removeEventListener('keydown', tecla);
+  }, [aba, aoFechar]);
+  return (
+    <div className="jv-folha-fundo" onClick={(e) => { if (e.target === e.currentTarget) aoFechar(); }}>
+      <div ref={folha} className="jv-folha" role="dialog" aria-modal="true" aria-label={aba ? titulos[aba] : 'Menu'}>
+        <header>
+          {aba ? <button type="button" className="jv-icone" onClick={aoVoltar} aria-label="Voltar ao menu">‹</button> : <span className="jv-folha-alca" aria-hidden="true" />}
+          <b>{aba ? titulos[aba] : 'Taylor'}</b>
+          <button type="button" className="jv-icone" onClick={aoFechar} aria-label="Fechar menu">✕</button>
+        </header>
+        {aba ? <div className="jv-folha-corpo">{children}</div> : (
+          <nav className="jv-folha-itens">
+            {itens.map((it) => (
+              <button key={it.chave} type="button" className={`jv-folha-item${it.chama ? ' chama' : ''}${it.perigo ? ' perigo' : ''}`} onClick={it.acao}>
+                <span className="jv-folha-ic" aria-hidden="true">{it.icone}</span>
+                <span>{it.rotulo}</span>
+                {it.conta ? <small>{it.conta}</small> : null}
+              </button>
+            ))}
+          </nav>
+        )}
+      </div>
+    </div>
   );
 }

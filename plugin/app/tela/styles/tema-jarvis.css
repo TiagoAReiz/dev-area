@@ -323,10 +323,71 @@ body.modo-jarvis.lateral-aberta #lateral { transform: none; visibility: visible;
   .jv-anexo-pendente .jv-icone { min-width: 44px; min-height: 44px; }
 }
 
+/* ---------------------------------------------------------------- celular: tela limpa (Jarvis.tsx põe .celular abaixo de 760px)
+   Só o núcleo e, no máximo, a transcrição ou uma legenda curta; o resto abre pelo botão ⋯ (folha de baixo). */
+#jarvis.celular { grid-template-rows: minmax(0, 1fr) auto; }
+#jarvis.celular .jv-palco { display: flex; align-items: center; justify-content: center; overflow: hidden;
+  padding: max(56px, calc(env(safe-area-inset-top) + 48px)) 16px 16px; }
+#jarvis.celular .jv-centro { justify-content: center; gap: 18px; overflow: visible; width: 100%; }
+#jarvis.celular .jv-nucleo { --tam: min(78vw, 46vh, 340px); }
+#jarvis.celular .jv-falas { min-height: 4.8em; align-content: start; padding: 0 6px; }
+#jarvis.celular .jv-transcricao { font-size: 17px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.jv-legenda { margin: 0; color: var(--sub); font-size: 15px; line-height: 1.45; animation: jv-legenda .35s ease-out; }
+@keyframes jv-legenda { from { opacity: 0; transform: translateY(4px); } }
+#jarvis.celular .jv-dica { opacity: .75; }
+
+/* texto só quando pedido pelo menu (ou com anexo esperando a próxima fala) */
+#jarvis.celular .jv-entrada { display: none; }
+#jarvis.celular.com-texto .jv-entrada, #jarvis.celular.com-anexo .jv-entrada { display: flex; }
+#jarvis.celular:not(.com-texto) .jv-entrada-linha { display: none; }
+#jarvis.celular .jv-entrada-linha { align-items: center; }
+.jv-fechar-texto { min-width: 44px; min-height: 44px; }
+
+.jv-menu-cel {
+  position: absolute; z-index: 4; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right));
+  width: 44px; height: 44px; display: grid; place-items: center; padding: 0; cursor: pointer; border-radius: 50%;
+  color: var(--iris-tinta); background: rgba(3, 14, 24, .55); border: 1px solid var(--linha); font: 600 22px/1 var(--hud);
+  -webkit-tap-highlight-color: transparent; opacity: .8; transition: opacity var(--t), border-color var(--t);
+}
+.jv-menu-cel span { transform: translateY(-3px); }
+.jv-menu-cel:hover, .jv-menu-cel:active, .jv-menu-cel[aria-expanded="true"] { opacity: 1; border-color: var(--linha-forte); }
+.jv-menu-cel:focus-visible { outline: 2px solid var(--iris); outline-offset: 2px; }
+.jv-menu-cel.alerta { opacity: 1; border-color: rgba(255, 194, 75, .5); }
+.jv-menu-ponto { position: absolute; top: 5px; right: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--ambar);
+  box-shadow: 0 0 8px var(--ambar); animation: jv-alerta 1.4s ease-in-out infinite; }
+
+.jv-folha-fundo { position: absolute; inset: 0; z-index: 25; display: flex; align-items: flex-end; background: rgba(1, 5, 10, .55); }
+.jv-folha {
+  width: 100%; max-height: 82%; display: flex; flex-direction: column; min-height: 0; background: rgba(2, 10, 18, .97);
+  border-top: 1px solid var(--linha-forte); border-radius: 14px 14px 0 0; box-shadow: var(--sombra-alta); animation: jv-sobe .18s ease-out;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.jv-folha > header { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--linha); }
+.jv-folha > header b { text-align: center; font: 600 12px/1 var(--hud); letter-spacing: .24em; text-transform: uppercase; color: var(--iris-tinta); }
+.jv-folha > header .jv-icone { min-width: 44px; min-height: 40px; }
+.jv-folha-alca { justify-self: start; width: 28px; height: 4px; border-radius: 2px; background: var(--linha-forte); margin-left: 8px; }
+.jv-folha-itens { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px max(12px, env(safe-area-inset-right)) 14px max(12px, env(safe-area-inset-left)); overflow: auto; }
+.jv-folha-item {
+  all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 10px 12px; cursor: pointer;
+  border: 1px solid var(--linha); background: rgba(41, 211, 255, .05); border-radius: 8px; color: var(--txt); font-size: 15px;
+  -webkit-tap-highlight-color: transparent;
+}
+.jv-folha-item:active, .jv-folha-item:hover { background: rgba(41, 211, 255, .14); border-color: var(--linha-forte); }
+.jv-folha-item:focus-visible { outline: 2px solid var(--iris); outline-offset: 1px; }
+.jv-folha-item span:nth-child(2) { flex: 1; min-width: 0; }
+.jv-folha-ic { width: 22px; text-align: center; color: var(--iris-tinta); font-family: var(--hud); }
+.jv-folha-item small { font: 600 12px/1 var(--mono); color: var(--fraco); }
+.jv-folha-item.chama { border-color: rgba(255, 194, 75, .5); background: var(--ambar-suave); grid-column: 1 / -1; }
+.jv-folha-item.chama .jv-folha-ic, .jv-folha-item.chama small { color: var(--ambar); }
+.jv-folha-item.perigo { border-color: rgba(255, 90, 110, .45); background: var(--erro-suave); grid-column: 1 / -1; }
+.jv-folha-item.perigo .jv-folha-ic { color: var(--erro); }
+.jv-folha-corpo { display: flex; flex-direction: column; gap: 12px; padding: 12px; overflow: auto; min-height: 0; }
+@keyframes jv-sobe { from { transform: translateY(30px); opacity: 0; } }
+
 /* ---------------------------------------------------------------- menos movimento */
 @media (prefers-reduced-motion: reduce) {
   .jv-anel, .jv-halo, .jv-ondas circle, .jv-camada-anel, .jv-barras rect, .jv-prog.indeterminado i, .jv-gaveta, .jv-sobreposto > .painel-agente,
-  .jv-transcricao::after, .jv-resposta.ao-vivo .jv-resposta-fala > :last-child::after { animation: none !important; }
+  .jv-transcricao::after, .jv-resposta.ao-vivo .jv-resposta-fala > :last-child::after, .jv-menu-ponto, .jv-folha, .jv-legenda { animation: none !important; }
   .jv-nucleo[data-estado="falando"] .jv-barras rect { opacity: .7; }
   .jv-nucleo[data-estado="ouvindo"] .jv-ondas circle:first-child { opacity: .5; transform: scale(1.25); }
   .jv-nucleo[data-estado="esperando"] .jv-halo { opacity: .8; }
