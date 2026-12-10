@@ -13,10 +13,14 @@ import { md } from '../../../lib/markdown';
 import { estadoVozAtual, type EstadoVozPublico } from '../../../lib/voz';
 import { LinhaDoTempo } from '../../conversa/components/LinhaDoTempo';
 import { PainelAgente } from '../../conversa/components/PainelAgente';
-import { ATIVOS, PainelAgentes, PainelPendentes, PainelRelatorios, PainelVigias } from './Hud';
+import { ATIVOS, PainelAgentes, PainelPendentes, PainelRelatorios, PainelVigias, usePendencias } from './Hud';
 import { Nucleo, type EstadoNucleo } from './Nucleo';
 import { CHAVE_VER_TUDO } from '../../../lib/celular';
-import { audioJaLiberado, BotaoCamera, CamadaFalar, ligarMicrofone, reduzirImagem, useTelaAcordada } from './Celular';
+import {
+  audioJaLiberado, BotaoCamera, BotaoMenuCelular, CamadaFalar, EntradaCamera, FolhaMenu, ligarMicrofone, reduzirImagem, resumoLegenda,
+  useEstreito, useTelaAcordada, type AbaMenu,
+} from './Celular';
+import { flushSync } from 'react-dom';
 
 export { escolherPrincipal } from '../../../lib/celular';
 
@@ -79,6 +83,13 @@ export function Jarvis({ id }: { id: string }) {
   const [nAnexos, setNAnexos] = useState(0);
   const [camada, setCamada] = useState(false);
   useTelaAcordada(!!voz?.conversa);
+  // celular: tela limpa (núcleo + menu ⋯); o resto abre pela folha do menu
+  const estreito = useEstreito();
+  const [menu, setMenu] = useState(false);
+  const [abaMenu, setAbaMenu] = useState<AbaMenu | null>(null);
+  const [escrever, setEscrever] = useState(false);
+  const camera = useRef<HTMLInputElement>(null);
+  const fecharMenu = useCallback(() => { setMenu(false); setAbaMenu(null); }, []);
 
   // deep link /jarvis (?ouvir=1): começa a ouvir já. Com o microfone já permitido para o site, liga sem toque;
   // o som (iOS) fica para o primeiro toque em qualquer lugar. Só se o microfone falhar aparece "toque para falar".
@@ -166,12 +177,14 @@ export function Jarvis({ id }: { id: string }) {
     return { ultimaFala: fala, ultimaResposta: resp };
   }, [eventos]);
 
+  const sids = useMemo(() => [id, ...filhos.map((s) => s.id)], [id, filhos]);
+  const nPendencias = usePendencias(sids).total;
   const status = sessao?.status;
   const ocupada = status === 'trabalhando' || status === 'esperando';
   const estadoNucleo: EstadoNucleo = !estado.conectado && estado.carregado ? 'offline'
     : voz?.falando ? 'falando'
     : voz?.ouvindo ? 'ouvindo'
-    : status === 'esperando' ? 'esperando'
+    : status === 'esperando' || (estreito && nPendencias > 0) ? 'esperando'
     : status === 'trabalhando' || delta ? 'pensando'
     : 'ocioso';
 
@@ -192,12 +205,46 @@ export function Jarvis({ id }: { id: string }) {
   const respostaTexto = delta || ultimaResposta?.texto || '';
   const { falado, tela } = partirResposta(respostaTexto);
   const mostrarTranscricao = !!voz?.ouvindo && !!transcricao.trim();
-  const sids = useMemo(() => [id, ...filhos.map((s) => s.id)], [id, filhos]);
   const nAtivos = filhos.filter((s) => ATIVOS.includes(s.status)).length;
 
+  // legenda do celular: a resposta nova aparece curta enquanto ela fala e some sozinha uns segundos depois
+  const chaveResp = ultimaResposta ? `${ultimaResposta.t || ''}:${String(ultimaResposta.texto || '').length}` : '';
+  const respInicial = useRef<string | null>(null);
+  const [legendaViva, setLegendaViva] = useState(false);
+  useEffect(() => {
+    if (!eventos) return;
+    if (respInicial.current === null) { respInicial.current = chaveResp; return; } // a da carga inicial não aparece
+    if (!chaveResp || chaveResp === respInicial.current) return;
+    setLegendaViva(true);
+    const t = setTimeout(() => setLegendaViva(false), 9000);
+    return () => clearTimeout(t);
+  }, [eventos, chaveResp]);
+  const legenda = estreito && !delta && (legendaViva || voz?.falando) ? resumoLegenda(falado) : '';
+
+  const abrirEscrever = useCallback(() => {
+    // flushSync: o foco precisa acontecer ainda dentro do toque, senão o iOS não abre o teclado
+    flushSync(() => { setEscrever(true); setMenu(false); setAbaMenu(null); });
+    document.getElementById('entrada')?.focus();
+  }, []);
+  const itensMenu = [
+    ...(ocupada ? [{ chave: 'parar', icone: '■', rotulo: 'Parar a Taylor', perigo: true, acao: () => { parar(); fecharMenu(); } }] : []),
+    ...(nPendencias ? [{ chave: 'pendencias', icone: '!', rotulo: 'Pendências', conta: nPendencias, chama: true, acao: () => setAbaMenu('pendencias' as const) }] : []),
+    { chave: 'camera', icone: '◉', rotulo: 'Câmera', acao: () => { camera.current?.click(); fecharMenu(); } },
+    { chave: 'escrever', icone: '✎', rotulo: 'Escrever', acao: abrirEscrever },
+    { chave: 'historico', icone: '☰', rotulo: 'Histórico', acao: () => { setHistorico(true); fecharMenu(); } },
+    { chave: 'agentes', icone: '◇', rotulo: 'Agentes', conta: nAtivos, acao: () => setAbaMenu('agentes' as const) },
+    { chave: 'vigias', icone: '◎', rotulo: 'Vigias', acao: () => setAbaMenu('vigias' as const) },
+    ...(!nPendencias ? [{ chave: 'pendencias', icone: '!', rotulo: 'Pendências', acao: () => setAbaMenu('pendencias' as const) }] : []),
+    { chave: 'ver-tudo', icone: '▦', rotulo: 'Ver tudo', acao: () => { fecharMenu(); verTudo(); } },
+    { chave: 'ajuda', icone: '?', rotulo: 'Ajuda', acao: () => { fecharMenu(); router.push('/jarvis/ajuda'); } },
+    ...(voz?.conversa ? [{ chave: 'voz', icone: '⏻', rotulo: 'Desligar voz', acao: () => { document.getElementById('btn-conversa-voz')?.click(); fecharMenu(); } }] : []),
+  ];
+
   return (
-    <section id="jarvis" className={`jv${historico ? ' com-historico' : ''}`} data-estado={estadoNucleo}>
+    <section id="jarvis" className={`jv${historico ? ' com-historico' : ''}${estreito ? ' celular' : ''}${escrever ? ' com-texto' : ''}${nAnexos ? ' com-anexo' : ''}`}
+      data-estado={estadoNucleo}>
       <div className="jv-grade" aria-hidden="true" />
+      {estreito ? <BotaoMenuCelular aberto={menu} alerta={nPendencias > 0} aoClicar={() => (menu ? fecharMenu() : setMenu(true))} /> : (
       <header className="jv-topo">
         <button type="button" className="jv-icone btn-lateral jv-menu" title="Conversas" aria-label="Abrir conversas">☰</button>
         <div className="jv-marca">
@@ -219,15 +266,25 @@ export function Jarvis({ id }: { id: string }) {
           <AlternarTema />
         </div>
       </header>
+      )}
 
       <div className="jv-palco">
-        <aside className="jv-coluna jv-esq">
-          <PainelAgentes filhos={filhos} aoAbrir={abrirAgente} />
-          <PainelVigias />
-        </aside>
+        {estreito ? null : (
+          <aside className="jv-coluna jv-esq">
+            <PainelAgentes filhos={filhos} aoAbrir={abrirAgente} />
+            <PainelVigias />
+          </aside>
+        )}
 
         <div className="jv-centro">
           <Nucleo estado={estadoNucleo} aoClicar={aoClicarNucleo} dica={dica} />
+          {estreito ? (
+            <div className="jv-falas" aria-live="polite">
+              {mostrarTranscricao ? <p className="jv-transcricao">{transcricao}</p>
+                : legenda ? <p key={chaveResp} className="jv-legenda">{legenda}</p>
+                : !voz?.conversa && eventos ? <p className="jv-dica">Toque no núcleo para falar.</p> : null}
+            </div>
+          ) : (
           <div className="jv-falas" aria-live="polite">
             {mostrarTranscricao ? (
               <p className="jv-transcricao"><span className="jv-rot">Você</span>{transcricao}</p>
@@ -248,12 +305,15 @@ export function Jarvis({ id }: { id: string }) {
               : estadoNucleo === 'pensando' ? <p className="jv-dica">Trabalhando nisso…</p>
               : <p className="jv-dica">{voz?.conversa ? 'Pode falar.' : 'Toque no núcleo para falar, ou escreva abaixo.'}</p>}
           </div>
+          )}
         </div>
 
-        <aside className="jv-coluna jv-dir">
-          <PainelPendentes sids={sids} />
-          <PainelRelatorios filhos={filhos} aoAbrir={abrirAgente} />
-        </aside>
+        {estreito ? null : (
+          <aside className="jv-coluna jv-dir">
+            <PainelPendentes sids={sids} />
+            <PainelRelatorios filhos={filhos} aoAbrir={abrirAgente} />
+          </aside>
+        )}
       </div>
 
       <div className="jv-entrada">
@@ -265,10 +325,23 @@ export function Jarvis({ id }: { id: string }) {
           </div>
         ) : null}
         <div className="jv-entrada-linha">
-          <BotaoCamera aoEscolher={aoFotografar} />
+          {estreito ? null : <BotaoCamera aoEscolher={aoFotografar} />}
           <Compositor sessaoId={id} aoEnviar={aoEnviar} controle={controle} aoMudarAnexos={setNAnexos} />
+          {estreito ? <button type="button" className="jv-icone jv-fechar-texto" onClick={() => setEscrever(false)} aria-label="Esconder o campo de texto">✕</button> : null}
         </div>
       </div>
+      {estreito ? <EntradaCamera entrada={camera} aoEscolher={aoFotografar} /> : null}
+      {estreito && menu ? (
+        <FolhaMenu itens={itensMenu} aba={abaMenu} aoVoltar={() => setAbaMenu(null)} aoFechar={fecharMenu}
+          titulos={{ agentes: 'Agentes', vigias: 'Vigias', pendencias: 'Pendências' }}>
+          {abaMenu === 'agentes' ? (
+            <>
+              <PainelAgentes filhos={filhos} aoAbrir={(ag) => { fecharMenu(); abrirAgente(ag); }} />
+              <PainelRelatorios filhos={filhos} aoAbrir={(ag) => { fecharMenu(); abrirAgente(ag); }} />
+            </>
+          ) : abaMenu === 'vigias' ? <PainelVigias /> : abaMenu === 'pendencias' ? <PainelPendentes sids={sids} /> : null}
+        </FolhaMenu>
+      ) : null}
       {camada ? <CamadaFalar aoTocar={aoTocarCamada} semVoz={controle.current?.voz()?.temReconhecimento === false} /> : null}
 
       {historico ? (
