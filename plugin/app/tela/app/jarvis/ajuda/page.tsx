@@ -51,6 +51,17 @@ export default function AjudaJarvis() {
       <h2>4. Siri</h2>
       <p>Diga <b>“E aí Siri, Jarvis”</b>: a Siri roda o atalho pelo nome e abre o mesmo link.</p>
 
+      <h2>Notificações (com a tela bloqueada)</h2>
+      <p>O iPhone avisa quando um agente termina, quando a Taylor ou um agente espera uma permissão/pergunta, quando um vigia dispara e (opcional) quando ela responde com o app fechado. Precisa de iOS 16.4 ou mais novo.</p>
+      <ol>
+        <li>Abra o Jarvis <b>pelo ícone da Tela de Início</b> (passo 1 abaixo). No Safari comum o iPhone não deixa.</li>
+        <li>Toque em <b>⋯ → Notificações → Ativar notificações</b>.</li>
+        <li>No aviso do iPhone, toque em <b>Permitir</b>.</li>
+        <li>Toque em <b>Testar notificação</b> e bloqueie a tela: o aviso chega em alguns segundos.</li>
+      </ol>
+      <p>Com o Jarvis aberto na sua frente ele não notifica (você já está vendo). Para parar: ⋯ → Notificações → desmarque <b>Mandar notificações</b> ou <b>Desligar neste aparelho</b>. Se negou sem querer: Ajustes → Notificações → Jarvis.</p>
+      <p>O aviso passa pelo serviço de push da Apple (criptografado) e leva só um título e uma linha, sem código nem caminhos.</p>
+
       <h2>Câmera</h2>
       <p>No Jarvis, o botão 📷 abre a câmera (foto ou vídeo). O arquivo fica pendente e vai junto com a sua próxima fala; ou toque em “Enviar agora”.</p>
 

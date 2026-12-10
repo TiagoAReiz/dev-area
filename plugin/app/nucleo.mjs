@@ -24,6 +24,7 @@ import { estadoContas, abrirLogin, instalar as instalarIa, IAS, abrirNoVscode, u
 import { Contas, ErroConta, statusLogin } from './contas.mjs';
 import { RegistroUso, ultimoSnapshotCodex, limitesCodexAoVivo, itemClaude, itemCodex, itemGemini } from './limites.mjs';
 import { Atualizador, ErroAtualizacao } from './atualizar.mjs';
+import { Push, ErroPush, ligarNotificacoes } from './push.mjs';
 
 export function nucleo() {
   const n = globalThis.__devarea;
@@ -73,6 +74,7 @@ export function iniciarNucleo(opcoes = {}) {
 
   // Quando um vigia dispara: manda a instrução para a conversa de origem (ou abre uma nova na pasta).
   async function dispararVigia(v, r) {
+    notif.vigia(v, r);
     const texto = `🔔 Vigia "${v.titulo}" disparou.
 
 ${r.resumo || r.situacao}
@@ -101,7 +103,13 @@ ${v.entao && !r.semAcao
       if (uso) emitir(null, { k: 'uso', uso });
     }, 2500);
   };
-  sessoes.aoTerminarTurno = () => publicarUso();
+  // Notificações push (iPhone/PWA): aparelhos revogados perdem as inscrições no próximo envio.
+  let rede;
+  const push = new Push({ dir: APP, aparelhoExiste: (id) => id === 'pc' || !!rede?.cfg.aparelhos.some((a) => a.id === id) });
+  const notif = ligarNotificacoes({ push });
+  sessoes.aoTerminarTurno = (s) => { publicarUso(); if (s) notif.turno(s); };
+  sessoes.aoPendente = (s, ev) => notif.pendente(s, ev);
+  sessoes.aoAgenteTerminar = (s, ok, relatorio) => notif.agente(s, ok, relatorio);
   sessoes.aoLimite = (info) => { emitir(null, { k: 'limite', info }); publicarUso(); };
   setInterval(() => { if (eventos.listenerCount('ev')) publicarUso(false); }, 3 * 60_000).unref();
 
@@ -350,7 +358,7 @@ ${v.entao && !r.semAcao
   }
 
   // ---- rede e autorização --------------------------------------------------------
-  const rede = new Rede({ dir: APP });
+  rede = new Rede({ dir: APP });
 
   function cookie(req, nome) {
     const hdr = req.headers.cookie || '';
@@ -384,9 +392,18 @@ ${v.entao && !r.semAcao
     return true;
   }
 
+  // Id do aparelho dono do cookie (para as inscrições de push): 'pc' para o próprio computador, null sem acesso.
+  function aparelhoDoCookie(cabecalho, local) {
+    const m = String(cabecalho || '').match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
+    const c = m ? m[1] : null;
+    if (!c) return null;
+    if (local && c.length === TOKEN.length && crypto.timingSafeEqual(Buffer.from(c), Buffer.from(TOKEN))) return 'pc';
+    return rede.aparelhoDaChave(c)?.id || null;
+  }
+
   function statusDoErro(e) {
     if (e instanceof ErroAtualizacao) return e.status;
-    const erros400 = [Erro400, ErroVigia, ErroGit, ErroTarefa, ErroPreview, ErroProjeto, ErroConta];
+    const erros400 = [Erro400, ErroVigia, ErroGit, ErroTarefa, ErroPreview, ErroProjeto, ErroConta, ErroPush];
     return erros400.some((C) => e instanceof C) ? 400 : 500;
   }
 
@@ -446,7 +463,7 @@ ${v.entao && !r.semAcao
 
   const n = {
     VERSAO, PORTA, COOKIE, TOKEN, AREA, APP, PLUGIN, DADOS, AQUI, TIPOS,
-    sessoes, vigias, tarefas, previews, contas, rede, projetos, voz, taylor, atualizador, registroUso,
+    sessoes, vigias, tarefas, previews, contas, rede, projetos, voz, taylor, atualizador, registroUso, push, aparelhoDoCookie,
     TIPOS_VIGIA,
     eventos, emitir,
     ligarRede, desligarRede, servidoresRede, registrarServidor, encerrar,
