@@ -21,6 +21,7 @@ export type Nucleo = {
   rede: any;
   projetos: any;
   voz: any;
+  taylor: any;
   atualizador: any;
   registroUso: any;
   TIPOS_VIGIA: any;
