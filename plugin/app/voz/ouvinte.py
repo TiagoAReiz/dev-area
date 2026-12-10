@@ -7,14 +7,25 @@ import queue
 import sys
 
 GRAMATICA = ["olá taylor", "oi taylor", "taylor para", "taylor", "[unk]"]
+# Gramática restrita "puxa" qualquer som para a palavra mais parecida: só aceita com confiança alta em todas as palavras.
+# "taylor" sozinho é o mais fácil de dar falso positivo (barulho, a própria Taylor na caixa de som): exige mais.
+CONF_MIN = 0.85
+CONF_NOME = 0.97
 
 
 def saida(obj):
     print(json.dumps(obj, ensure_ascii=False), flush=True)
 
 
-def evento(texto):
+def confiante(resultado, minimo):
+    palavras = resultado.get("result") or []
+    return bool(palavras) and all(p.get("conf", 0) >= minimo for p in palavras)
+
+
+def evento(texto, resultado=None):
     t = " ".join(texto.split())
+    if resultado is not None and not confiante(resultado, CONF_NOME if t == "taylor" else CONF_MIN):
+        return None
     if t in ("olá taylor", "oi taylor"):
         return "despertar"
     if t == "taylor para":
@@ -35,6 +46,7 @@ def main():
         SetLogLevel(-1)
         modelo = Model(args.modelo)
         rec = KaldiRecognizer(modelo, 16000, json.dumps(GRAMATICA, ensure_ascii=False))
+        rec.SetWords(True)
         fila = queue.Queue()
 
         def aoReceber(dados, frames, tempo, status):
@@ -44,7 +56,8 @@ def main():
             saida({"pronto": True})
             while True:
                 if rec.AcceptWaveform(fila.get()):
-                    ev = evento(json.loads(rec.Result()).get("text", ""))
+                    r = json.loads(rec.Result())
+                    ev = evento(r.get("text", ""), r)
                     if ev:
                         saida({"evento": ev})
     except KeyboardInterrupt:
