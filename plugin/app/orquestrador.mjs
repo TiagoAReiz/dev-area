@@ -3,7 +3,9 @@ import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import os from 'node:os';
 import path from 'node:path';
+import fs from 'node:fs';
 import { resumoParaPassagem } from './sessoes.mjs';
+import { listarConversasPc, acharConversaPc, lerConversaPc } from './conversas-pc.mjs';
 
 export const MAX_AGENTES = 4;
 
@@ -69,14 +71,20 @@ export function instrucoesDoOrquestrador() {
   mensagem "🤖 Agente ...". Mantenha seu contexto enxuto: leia o relatório, use agente_detalhes só se precisar e leve ao
   usuário só o que importa. Pedidos de permissão dos agentes chegam aqui: responda com agente_responder. Push, PR e
   mensagens só com ok do usuário, salvo se ele já autorizou nesta conversa. Para juntar o trabalho, faça o merge da
-  branch do agente (o nome está em agente_listar).`;
+  branch do agente (o nome está em agente_listar).
+  Você também enxerga todas as conversas do Claude neste PC (tela e terminal): conversas_listar, conversa_ler (resumo) e
+  agente_adotar (assume a conversa como agente e continua dali, com o histórico dela). Conversa do terminal ativa agora:
+  pergunte ao usuário antes de adotar.`;
 }
 
-export function instrucoesDoAgente(pasta) {
+export function instrucoesDoAgente(pasta, modo = 'bypassPermissions') {
+  const acesso = modo !== 'bypassPermissions'
+    ? `Você trabalha em ${pasta}; seus pedidos de permissão vão para o orquestrador.`
+    : `Você roda liberado dentro de ${pasta}.`;
   return `# Agente do orquestrador
 Você é um agente disparado pela conversa principal da tela (o orquestrador); não fala direto com o usuário.
 Trabalhe sozinho até terminar, sem AskUserQuestion: se faltar informação, termine e diga o que falta.
-Você roda liberado dentro de ${pasta}. Escrever fora dela, git push e ações no GitHub passam pelo orquestrador (pode demorar).
+${acesso} Escrever fora dela, git push e ações no GitHub passam pelo orquestrador (pode demorar).
 Commite o trabalho na sua branch quando fizer sentido; nunca dê push.
 Termine SEMPRE com um relatório curto (até 10 linhas):
 Feito: ...
@@ -187,5 +195,78 @@ chega nesta conversa quando ele terminar. A tarefa precisa ser autocontida: o ag
       return texto('Parado.');
     });
 
-  return [criar, listar, mensagem, detalhes, responder, parar];
+  const quando = (ms) => {
+    const min = Math.max(0, Math.round((Date.now() - ms) / 60000));
+    if (min < 60) return `há ${min} min`;
+    if (min < 1440) return `há ${Math.round(min / 60)} h`;
+    return `há ${Math.round(min / 1440)} d`;
+  };
+
+  const conversasListar = tool('conversas_listar',
+    'Lista as conversas do Claude neste PC (da tela e do terminal), mais recentes primeiro. Use o id em conversa_ler e agente_adotar.',
+    { busca: z.string().optional(), limite: z.number().optional().describe('padrão 20') },
+    async ({ busca, limite }) => {
+      const lim = limite || 20;
+      const tela = sessao.g.lista().filter((s) => s.id !== meu && !s.arquivada);
+      const termo = String(busca || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const casa = (s) => !termo || String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(termo);
+      const sids = new Set(sessao.g.lista().map((s) => s.claudeSid).filter(Boolean));
+      const itens = [];
+      for (const s of tela) {
+        if (!casa(`${s.titulo} ${s.pasta}`)) continue;
+        itens.push({ atualizada: s.atualizada, linha: `- [${s.id}] ${s.titulo} · ${s.pasta} · tela · ${ESTADOS[s.status] || s.status} · ${quando(s.atualizada)}${s.pai === meu ? ' · já é seu agente' : ''}` });
+      }
+      for (const c of listarConversasPc({ busca, limite: lim })) {
+        if (sids.has(c.sid)) continue;
+        itens.push({ atualizada: c.atualizada, linha: `- [${c.sid}] ${c.titulo} · ${c.pasta} · terminal · ${c.ativa ? 'ativa agora' : 'parada'} · ${quando(c.atualizada)}` });
+      }
+      if (!itens.length) return texto('Nenhuma conversa.');
+      return texto(itens.sort((a, b) => b.atualizada - a.atualizada).slice(0, lim).map((i) => i.linha).join('\n'));
+    });
+
+  const conversaLer = tool('conversa_ler', 'Lê o resumo de uma conversa do PC (da tela ou do terminal) pelo id de conversas_listar.',
+    { id: z.string(), max_caracteres: z.number().optional().describe('padrão 6000') },
+    async ({ id, max_caracteres }) => {
+      const max = max_caracteres || 6000;
+      const s = sessao.g.pegar(id);
+      const t = s ? resumoParaPassagem(s.eventos(), max) : lerConversaPc(id, { max });
+      return t ? texto(t) : desconhecido();
+    });
+
+  const adotar = tool('agente_adotar',
+    'Assume uma conversa do PC (da tela ou do terminal) como agente seu e continua dali, com o histórico dela. Conversa do terminal ativa agora: confirme com o usuário antes.',
+    { id: z.string(), instrucao: z.string().optional(), confirmado_ativa: z.boolean().optional() },
+    async ({ id, instrucao, confirmado_ativa }) => {
+      if (id === meu) return erro('não dá para adotar a própria conversa');
+      let ag = sessao.g.pegar(id) || sessao.g.lista().map((s) => sessao.g.pegar(s.id)).find((s) => s && s.meta.claudeSid === id);
+      let origem = 'tela';
+      if (ag) {
+        if (ag.meta.id === meu) return erro('não dá para adotar a própria conversa');
+        if (ag.meta.pai === meu) return erro('já é seu agente');
+        if (ag.meta.pai) return erro('já é agente de outra conversa');
+        if (['trabalhando', 'esperando'].includes(ag.meta.status)) return erro('está rodando agora; espere terminar ou pare antes');
+        ag.mudar({ pai: meu, agente: { tarefa: instrucao || '', relatorio: '', fim: null, adotada: true } });
+        if (ag.q) ag.encerrar();
+      } else {
+        const c = acharConversaPc(id);
+        if (!c) return desconhecido();
+        if (c.ativa && !confirmado_ativa) return erro('essa conversa do terminal teve atividade há menos de 2 min; confirme com o usuário e chame de novo com confirmado_ativa=true');
+        const pasta = c.pasta && fs.existsSync(c.pasta) ? c.pasta : (sessao.meta.worktree?.raiz || sessao.meta.pasta);
+        try {
+          ag = await sessao.g.criar({ pasta, retomar: id, titulo: `🤖 ${c.titulo}`, modo: 'acceptEdits', pai: meu, tarefa: instrucao || '' });
+        } catch (e) {
+          return erro(`Não adotei: ${e.message}`);
+        }
+        ag.mudar({ agente: { ...ag.meta.agente, adotada: true } });
+        origem = 'terminal';
+      }
+      let fim = 'Sem instrução: use agente_mensagem quando quiser continuar';
+      if (instrucao) {
+        if (sessao.g.ativosDe(meu) >= MAX_AGENTES) { ag.mudar({ status: 'fila' }); fim = 'Na fila'; }
+        else { ag.enviar({ texto: instrucao, conteudo: instrucao, origem: 'principal' }); fim = 'Mandei a instrução'; }
+      }
+      return texto(`Adotei [${ag.meta.id}] ${ag.meta.titulo} (${origem}, modo ${ag.meta.modo}). ${fim}.`);
+    });
+
+  return [criar, listar, mensagem, detalhes, responder, parar, conversasListar, conversaLer, adotar];
 }

@@ -299,14 +299,12 @@ class Sessao {
       cwd: m.pasta,
       settingSources: ['user', 'project', 'local'],
       systemPrompt: { type: 'preset', preset: 'claude_code', append: `${instrucoesDaTela(this.g.pluginDir)}
-${m.pai ? instrucoesDoAgente(m.pasta) : instrucoesDoOrquestrador()}` },
+${m.pai ? instrucoesDoAgente(m.pasta, m.modo) : instrucoesDoOrquestrador()}` },
       includePartialMessages: true,
       enableFileCheckpointing: true,
       permissionMode: m.modo,
       // Perguntas (AskUserQuestion) vão por hook: o canUseTool não é chamado no modo Liberado (bypassPermissions).
-      canUseTool: (ferramenta, input, extra) => (ferramenta === 'AskUserQuestion'
-        ? Promise.resolve({ behavior: 'allow', updatedInput: input })
-        : this.pedirPermissao(ferramenta, input, extra)),
+      canUseTool: (ferramenta, input, extra) => this.decidirPermissao(ferramenta, input, extra),
       hooks: {
         PreToolUse: [{
           matcher: 'AskUserQuestion',
@@ -637,6 +635,13 @@ ${m.pai ? instrucoesDoAgente(m.pasta) : instrucoesDoOrquestrador()}` },
   }
 
   // ---- permissões e perguntas ---------------------------------------------
+  // Decide o canUseTool: perguntas passam; agente pede ao principal; a conversa principal pede à tela.
+  decidirPermissao(ferramenta, input, extra) {
+    if (ferramenta === 'AskUserQuestion') return Promise.resolve({ behavior: 'allow', updatedInput: input });
+    if (this.meta.pai) return this.pedirAoPrincipal(ferramenta, input, `pede permissão (modo ${this.meta.modo})`, extra);
+    return this.pedirPermissao(ferramenta, input, extra);
+  }
+
   pedirPermissao(ferramenta, input, extra = {}) {
     const id = extra.toolUseID || crypto.randomBytes(4).toString('hex');
     let ev;
