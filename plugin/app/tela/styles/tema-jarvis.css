@@ -70,7 +70,8 @@ body.modo-jarvis.lateral-aberta #lateral { transform: none; visibility: visible;
     linear-gradient(90deg, rgba(41, 211, 255, .05) 1px, transparent 1px) 0 0 / 48px 48px;
   mask-image: radial-gradient(70% 70% at 50% 45%, #000 20%, transparent 75%);
 }
-#jarvis > :not(.jv-grade) { position: relative; z-index: 1; }
+#jarvis > .jv-topo, #jarvis > .jv-palco, #jarvis > .jv-entrada { position: relative; z-index: 1; }
+#jarvis > .jv-topo { z-index: 3; }
 
 .jv-topo {
   display: flex; align-items: center; gap: 14px; padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
@@ -267,6 +268,7 @@ body.modo-jarvis.lateral-aberta #lateral { transform: none; visibility: visible;
   /* uma coluna só: núcleo em cima, o que pede ação logo abaixo, o resto depois */
   .jv-palco { display: flex; flex-direction: column; overflow: auto; gap: 12px; padding: 10px 10px 8px; }
   .jv-centro { order: 0; overflow: visible; flex: none; }
+  .jv-coluna { flex: none; min-height: auto; }
   .jv-dir { order: 1; overflow: visible; }
   .jv-esq { order: 2; overflow: visible; }
   .jv-nucleo { --tam: min(62vw, 34vh, 300px); }

@@ -110,7 +110,8 @@ export function Jarvis({ id }: { id: string }) {
     for (let i = evs.length - 1; i >= 0 && (!fala || !resp); i--) {
       const ev = evs[i];
       if (!resp && ev.k === 'texto') resp = ev;
-      if (!fala && ev.k === 'user' && ev.origem !== 'agente') fala = ev;
+      // resposta mais velha que a última fala é do turno anterior: não mostra enquanto ela pensa na nova
+      if (!fala && ev.k === 'user' && ev.origem !== 'agente') { fala = ev; if (!resp) break; }
     }
     return { ultimaFala: fala, ultimaResposta: resp };
   }, [eventos]);
@@ -192,6 +193,7 @@ export function Jarvis({ id }: { id: string }) {
                 ) : null}
               </div>
             ) : !eventos ? <p className="jv-dica">Conectando…</p>
+              : estadoNucleo === 'pensando' ? <p className="jv-dica">Trabalhando nisso…</p>
               : <p className="jv-dica">{voz?.conversa ? 'Pode falar.' : 'Toque no núcleo para falar, ou escreva abaixo.'}</p>}
           </div>
         </div>
@@ -212,7 +214,11 @@ export function Jarvis({ id }: { id: string }) {
           <LinhaDoTempo sid={id} eventos={eventos || []} pendentes={estado.pendentes[id] || []} delta={delta} sessao={sessao} />
         </aside>
       ) : null}
-      {agenteAberto ? <div className="jv-sobreposto"><PainelAgente id={agenteAberto} paiId={id} /></div> : null}
+      {agenteAberto ? (
+        <div className="jv-sobreposto" onClick={(e) => { if (e.target === e.currentTarget) router.replace(`/conversa/${id}`); }}>
+          <PainelAgente id={agenteAberto} paiId={id} />
+        </div>
+      ) : null}
     </section>
   );
 }
