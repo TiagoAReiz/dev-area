@@ -80,7 +80,10 @@ function servirAntiga(req, res, p) {
 }
 
 // ---- roteamento ---------------------------------------------------------------
-const PWA_PUBLICOS = new Set(['/manifest.webmanifest', '/sw.js', '/jarvis-192.png', '/jarvis-512.png', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png']);
+const PWA_PUBLICOS = new Set(['/manifest.webmanifest', '/sw.js', '/taylor-192.png', '/taylor-512.png', '/taylor.svg',
+  '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png']);
+// Ícones de antes do nome Taylor (PWA e notificações já instalados): redirecionam para os novos, também sem cookie.
+const ICONES_ANTIGOS = { '/jarvis-192.png': '/taylor-192.png', '/jarvis-512.png': '/taylor-512.png' };
 // Sem acesso: o app da Tela de Início do iPhone pode ter cookies separados do Safari; o campo só leva o código
 // de pareamento (o mesmo do QR, uso único) para /parear, que é quem valida.
 const PAGINA_SEM_ACESSO = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -108,7 +111,11 @@ function rotear(req, res) {
     return res.end();
   }
   // PWA (Adicionar à Tela de Início): o iOS busca o manifest e os ícones sem o cookie de acesso. Só estes arquivos
-  // estáticos ficam sem cookie (nome, cores, ícone e o caminho /jarvis; nenhum dado). O portão de IP do atender() continua valendo.
+  // estáticos ficam sem cookie (nome, cores, ícone e o caminho /taylor; nenhum dado). O portão de IP do atender() continua valendo.
+  if (req.method === 'GET' && Object.hasOwn(ICONES_ANTIGOS, p)) {
+    res.writeHead(301, { location: ICONES_ANTIGOS[p], 'cache-control': 'public, max-age=86400' });
+    return res.end();
+  }
   if (req.method === 'GET' && PWA_PUBLICOS.has(p)) {
     for (const h of Object.keys(req.headers)) if (h.startsWith('x-devarea-')) delete req.headers[h];
     return handleNext(req, res);

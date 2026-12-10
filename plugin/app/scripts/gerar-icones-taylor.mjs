@@ -1,30 +1,49 @@
-// Gera os ícones PNG do PWA "Jarvis" (núcleo ciano em fundo escuro) em tela/public/. Sem dependências: PNG à mão com zlib.
-// Uso: node scripts/gerar-icones-jarvis.mjs
+// Gera os ícones PNG do PWA "Taylor" em tela/public/: o monograma (um "t" claro sobre a esfera coral→ameixa)
+// em fundo ameixa-grafite, o mesmo desenho de tela/public/taylor.svg. Sem dependências: PNG à mão com zlib.
+// O fundo ocupa o quadrado todo e a esfera fica dentro do círculo seguro (80%), então o 512 serve também de maskable.
+// Uso: node scripts/gerar-icones-taylor.mjs
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), '..', 'tela', 'public');
-const FUNDO = [2, 7, 13];
-const CIANO = [41, 211, 255];
-const CLARO = [185, 243, 255];
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const FUNDO = hex('#140f17');
+const LETRA = hex('#fff8f4');
+const PARADAS = [[0, hex('#ffd2a8')], [0.45, hex('#ff8a76')], [1, hex('#b44a8c')]];
+const mistura = (a, b, t) => a.map((c, i) => c + (b[i] - c) * t);
+function gradiente(t) {
+  t = Math.min(1, Math.max(0, t));
+  for (let i = 1; i < PARADAS.length; i++) {
+    const [p0, c0] = PARADAS[i - 1]; const [p1, c1] = PARADAS[i];
+    if (t <= p1) return mistura(c0, c1, (t - p0) / (p1 - p0));
+  }
+  return PARADAS.at(-1)[1];
+}
 
-// cor do pixel (x, y em 0..1): anéis do núcleo; maskable = conteúdo dentro do círculo seguro de 80%
+// o "t" em coordenadas 0..100 (igual ao SVG): barra, haste e a curvinha do pé (quadrática em segmentos)
+const SEGMENTOS = [[37, 42, 63, 42], [50, 30, 50, 59]];
+for (let i = 0, ant = [50, 59]; i < 16; i++) {
+  const t = (i + 1) / 16;
+  const p = [(1 - t) ** 2 * 50 + 2 * (1 - t) * t * 50 + t * t * 60, (1 - t) ** 2 * 59 + 2 * (1 - t) * t * 69 + t * t * 69];
+  SEGMENTOS.push([...ant, ...p]); ant = p;
+}
+function distSeg(px, py, [ax, ay, bx, by]) {
+  const dx = bx - ax; const dy = by - ay;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+// cor do pixel (x, y em 0..1)
 function cor(x, y) {
-  const dx = x - 0.5; const dy = y - 0.5;
-  const r = Math.hypot(dx, dy);
-  const ang = Math.atan2(dy, dx);
-  const anel = (raio, esp) => Math.abs(r - raio) < esp / 2;
-  if (r < 0.085) return CLARO;
-  if (anel(0.14, 0.022)) return CIANO;
-  if (anel(0.22, 0.012)) return CIANO;
-  // arcos grossos (4 segmentos)
-  if (anel(0.29, 0.035) && Math.sin(ang * 2) > 0.25) return CIANO;
-  // tracinhos em volta
-  if (anel(0.355, 0.03) && Math.abs(Math.sin(ang * 24)) > 0.85) return CIANO;
-  const brilho = Math.max(0, 0.42 - r) * 0.55;
-  return FUNDO.map((c, i) => Math.round(c + (CIANO[i] - c) * brilho));
+  const X = x * 100; const Y = y * 100;
+  if (Math.min(...SEGMENTOS.map((s) => distSeg(X, Y, s))) <= 3.5) return LETRA;
+  const r = Math.hypot(X - 50, Y - 50);
+  if (r <= 34) return gradiente(Math.hypot(X - 42, Y - 36) / 52);
+  // brilho suave em volta da esfera
+  const halo = Math.exp(-(((r - 34) / 14) ** 2)) * 0.22;
+  return mistura(FUNDO, hex('#ff8a76'), halo);
 }
 
 function png(tam) {
@@ -56,7 +75,7 @@ function png(tam) {
 }
 
 mkdirSync(PUBLIC, { recursive: true });
-for (const [nome, tam] of [['jarvis-192.png', 192], ['jarvis-512.png', 512], ['apple-touch-icon.png', 180]]) {
+for (const [nome, tam] of [['taylor-192.png', 192], ['taylor-512.png', 512], ['apple-touch-icon.png', 180], ['apple-touch-icon-precomposed.png', 180]]) {
   writeFileSync(join(PUBLIC, nome), png(tam));
   console.log(nome);
 }
