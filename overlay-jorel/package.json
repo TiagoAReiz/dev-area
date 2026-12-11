@@ -1,0 +1,17 @@
+{
+  "name": "overlay-jorel",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Telinha flutuante do Jorel (dev-area): janela transparente por cima das outras, voz e trechos de código",
+  "main": "main.cjs",
+  "scripts": {
+    "postinstall": "node scripts/preparar.cjs",
+    "preparar": "node scripts/preparar.cjs",
+    "start": "electron .",
+    "atalho": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/criar-atalho.ps1",
+    "servidor-teste": "node scripts/servidor-teste.mjs"
+  },
+  "devDependencies": {
+    "electron": "39.8.10"
+  }
+}
