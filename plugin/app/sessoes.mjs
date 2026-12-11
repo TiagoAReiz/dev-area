@@ -11,6 +11,7 @@ import { execFile } from 'node:child_process';
 import { IAS, executar as executarIa, estadoContas, motivoIndisponivel } from './ias.mjs';
 import { classificarErro } from './limites.mjs';
 import { usoDoResultado, deltaDoAcumulado } from './gasto.mjs';
+import { limiares, janelaCincoHoras, TETO_OPUS_PADRAO } from './avisos.mjs';
 import { pcDisponivel } from './pc.mjs';
 import { MODELO_JOREL, TITULO_JOREL, instrucoesDoJorel, entregarRelatorio } from './jorel.mjs';
 import { MAX_AGENTES, saiDoComputador, relatorioDoTurno, instrucoesDoAgente, instrucoesDoOrquestrador, contextoPosCompactacao } from './orquestrador.mjs';
@@ -105,9 +106,16 @@ export class Sessoes {
   config() {
     try { return { compactarEm: 75, ...JSON.parse(fs.readFileSync(this.arqConfig, 'utf8')) }; } catch { return { compactarEm: 75 }; }
   }
+  // Pct atual da janela de 5 h (do último /api/uso em cache) ou null. Usado pelo teto do opus e pelo aviso.
+  pctCincoHoras() {
+    const j = janelaCincoHoras(this.cacheUso?.dados?.janelas);
+    return j && Number.isFinite(Number(j.pct)) ? Number(j.pct) : null;
+  }
   salvarConfig(campos) {
     const c = { ...this.config(), ...campos };
     if (c.compactarEm !== 0) c.compactarEm = Math.max(3, Math.min(95, Number(c.compactarEm) || 75));
+    if (c.avisoLimite) c.avisoLimite = limiares(c.avisoLimite);
+    if (c.tetoOpus != null) c.tetoOpus = Math.max(1, Math.min(100, Number(c.tetoOpus) || TETO_OPUS_PADRAO));
     fs.writeFileSync(this.arqConfig, JSON.stringify(c, null, 1));
     return c;
   }

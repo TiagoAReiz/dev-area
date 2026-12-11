@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { resumoParaPassagem } from './sessoes.mjs';
+import { opusPedeConfirmacao, TETO_OPUS_PADRAO } from './avisos.mjs';
 import { listarConversasPc, acharConversaPc, lerConversaPc } from './conversas-pc.mjs';
 
 export const MAX_AGENTES = 4;
@@ -130,10 +131,16 @@ chega nesta conversa quando ele terminar. A tarefa precisa ser autocontida: o ag
       pasta: z.string().optional().describe('pasta/repo base (padrão: a desta conversa)'),
       modelo: z.enum(['sonnet', 'opus', 'haiku']).optional().describe('padrão sonnet'),
       worktree: z.boolean().optional().describe('cria uma worktree própria (padrão true)'),
+      confirmado: z.boolean().optional().describe('o usuário já autorizou gastar opus com a janela de 5 h no teto'),
     },
     async (a) => {
       const base = a.pasta || sessao.meta.worktree?.raiz || sessao.meta.pasta;
       const modelo = a.modelo || 'sonnet';
+      const pct = sessao.g.pctCincoHoras?.() ?? null;
+      const teto = sessao.g.config?.().tetoOpus ?? TETO_OPUS_PADRAO;
+      if (modelo === 'opus' && !a.confirmado && opusPedeConfirmacao(pct, teto)) {
+        return erro(`A janela de 5 h está em ${Math.round(pct)}% (teto do opus: ${teto}%). Não iniciei o agente "${a.titulo}" como opus. Pergunte ao usuário se vale gastar; se ele autorizar, chame agente_criar de novo com confirmado=true. Ou use modelo sonnet.`);
+      }
       const ativos = sessao.g.ativosDe(meu);
       const opcoes = { pasta: base, modelo, modo: 'bypassPermissions', titulo: `🤖 ${a.titulo}`, pai: meu, tarefa: a.tarefa };
       let ag;

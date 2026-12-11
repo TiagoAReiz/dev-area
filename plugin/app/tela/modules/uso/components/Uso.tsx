@@ -10,7 +10,8 @@ type Linha = { id: string; titulo: string; pai: string | null; principal: boolea
   entrada: number; saida: number; cacheLido: number; cacheEscrito: number; turnos: number; rel: number;
   contextoFixo: { tokens: number; categorias: { nome: string; tokens: number }[] } | null; primeiroTurno: number | null; contextoPct: number | null };
 type Janela = { rotulo: string; pct: number | null; reseta: number | null; gasto: { entrada: number; saida: number; cacheLido: number; cacheEscrito: number; turnos: number; rel: number } | null };
-type Dados = { dia: string; total: Linha; ranking: Linha[]; conversas: number; janelas: Janela[]; plano: string | null; pesos: any; avisos: any; atualizado: number };
+type Aviso = { limiares: { aviso: number; critico: number }; tetoOpus: number; nivel: '' | 'aviso' | 'critico' };
+type Dados = { aviso?: Aviso; dia: string; total: Linha; ranking: Linha[]; conversas: number; janelas: Janela[]; plano: string | null; pesos: any; atualizado: number };
 
 const mil = (n: number) => (n >= 1e6 ? `${(n / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mi` : n >= 1e3 ? `${(n / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : String(Math.round(n || 0)));
 const un = (n: number) => (n >= 100 ? Math.round(n) : n >= 10 ? n.toFixed(1) : n.toFixed(2)).toString().replace('.', ',');
@@ -77,6 +78,12 @@ export function Uso() {
         </header>
         {erro ? <p className="tr-erro" role="alert">{erro}</p> : null}
         {!d ? <p className="sub">Carregando…</p> : (<>
+          {d.aviso?.nivel ? (
+            <p className={`gs-aviso nivel-${d.aviso.nivel}`} role="status">
+              {d.aviso.nivel === 'critico' ? '■' : '▲'} Janela de 5 h {d.aviso.nivel === 'critico' ? `acima de ${d.aviso.limiares.critico}%: agentes opus pedem confirmação antes de iniciar` : `acima de ${d.aviso.limiares.aviso}%`}.
+              {(() => { const j = d.janelas.find((x) => /5 h/.test(x.rotulo)); return j?.reseta ? ` Reseta ${emQuanto(j.reseta)} (${horaLocal(j.reseta)}).` : ''; })()}
+            </p>
+          ) : null}
           <div className="gs-janelas">
             {d.janelas.length ? d.janelas.slice(0, 3).map((j, i) => <BarraJanela key={i} j={j} />) : <p className="sub">Limites da assinatura indisponíveis agora.</p>}
           </div>

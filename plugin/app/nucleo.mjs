@@ -23,6 +23,7 @@ import { NOTA_VOZ_JOREL, passarParaJorel, passarParaTaylor, MODOS_JOREL, lerCade
 import { Taylor } from './taylor.mjs';
 import { estadoContas, abrirLogin, instalar as instalarIa, IAS, abrirNoVscode, abrirArquivoNoVscode, usarChaveNoGemini, aoExecutar, comando, modeloGeminiPadrao } from './ias.mjs';
 import { Contas, ErroConta, statusLogin } from './contas.mjs';
+import { decidirAviso, janelaCincoHoras, limiares, nivelDoPct, textosDoAviso, TETO_OPUS_PADRAO } from './avisos.mjs';
 import { carregarPesos, contextoFixo, diaLocal } from './gasto.mjs';
 import { RegistroUso, ultimoSnapshotCodex, limitesCodexAoVivo, itemClaude, itemCodex, itemGemini } from './limites.mjs';
 import { Atualizador, ErroAtualizacao } from './atualizar.mjs';
@@ -106,9 +107,29 @@ ${v.entao && !r.semAcao
     clearTimeout(tUso);
     tUso = setTimeout(async () => {
       const uso = await sessoes.uso({ forcar }).catch(() => null);
-      if (uso) emitir(null, { k: 'uso', uso });
+      if (uso) { emitir(null, { k: 'uso', uso }); avisarUso(uso); }
     }, 2500);
   };
+  // Aviso antes de estourar: ao subir de nível (padrão 70% e 90% da janela de 5 h) dá um aviso na tela, uma fala da Taylor
+  // e um push com payload mínimo. Uma vez por nível por ciclo da janela (o estado vive em app/aviso-uso.json).
+  const arqAviso = path.join(APP, 'aviso-uso.json');
+  let ultimoAviso = null;
+  const lerAviso = () => { try { return JSON.parse(fs.readFileSync(arqAviso, 'utf8')); } catch { return {}; } };
+  function avisarUso(uso) {
+    try {
+      const j = janelaCincoHoras(uso?.janelas);
+      if (!j || !Number.isFinite(Number(j.pct))) return;
+      const reseta = j.reseta ? (Number(j.reseta) < 1e12 ? Number(j.reseta) * 1000 : Number(j.reseta)) : Date.parse(j.reseta);
+      const lim = limiares(sessoes.config().avisoLimite);
+      const d = decidirAviso(lerAviso(), { pct: j.pct, reseta: Number.isFinite(reseta) ? reseta : null }, lim);
+      try { fs.writeFileSync(arqAviso, JSON.stringify(d.estado)); } catch { /* sem disco: avisa de novo no próximo ciclo */ }
+      if (!d.avisar) return;
+      const tx = textosDoAviso(d.avisar, j.pct, Number.isFinite(reseta) ? reseta : null);
+      ultimoAviso = { nivel: d.avisar, pct: Math.round(j.pct), reseta: Number.isFinite(reseta) ? reseta : null, t: Date.now() };
+      emitir(null, { k: 'aviso-uso', ...ultimoAviso, titulo: tx.titulo, corpo: tx.corpo, fala: tx.fala });
+      push.notificar({ tipo: 'limite', titulo: tx.titulo, corpo: tx.corpo, url: '/uso', tag: 'limite-5h' }, { chave: `limite:${d.avisar}:${d.estado.ciclo}` }).catch(() => {});
+    } catch { /* aviso é só ajuda: nunca derruba o fluxo */ }
+  }
   // Notificações push (iPhone/PWA): aparelhos revogados perdem as inscrições no próximo envio.
   let rede;
   const push = new Push({ dir: APP, aparelhoExiste: (id) => id === 'pc' || !!rede?.cfg.aparelhos.some((a) => a.id === id) });
@@ -139,6 +160,11 @@ ${v.entao && !r.semAcao
     clearTimeout(tGasto);
     tGasto = setTimeout(() => emitir(null, { k: 'gasto' }), 1500);
   };
+  function avisoDaJanela(j) {
+    const cfg = sessoes.config();
+    const lim = limiares(cfg.avisoLimite);
+    return { limiares: lim, tetoOpus: cfg.tetoOpus ?? TETO_OPUS_PADRAO, nivel: j ? nivelDoPct(j.pct, lim) : '' };
+  }
   function montarGasto() {
     const dia = diaLocal();
     const resumo = registroUso.resumoGasto(dia, { limite: 200 });
@@ -156,7 +182,7 @@ ${v.entao && !r.semAcao
       const gasto = dur && reseta ? registroUso.gastoDesde(reseta - dur) : null;
       return { ...j, reseta: Number.isFinite(reseta) ? reseta : null, gasto };
     };
-    return { dia, total: resumo.total, ranking, conversas: resumo.conversas, janelas: (uso?.janelas || []).map(janelaDe), plano: uso?.plano || null, pesos: pesos(), avisos: sessoes.avisoAtual?.() || null, atualizado: Date.now() };
+    return { dia, total: resumo.total, ranking, conversas: resumo.conversas, janelas: (uso?.janelas || []).map(janelaDe), plano: uso?.plano || null, pesos: pesos(), aviso: avisoDaJanela(janelaCincoHoras(uso?.janelas)), ultimoAviso, atualizado: Date.now() };
   }
   async function limitesCodex(forcar) {
     if (!forcar && cacheCodex && Date.now() - cacheCodex.t < 5 * 60_000) return cacheCodex.r;

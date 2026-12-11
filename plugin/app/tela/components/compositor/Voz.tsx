@@ -113,6 +113,13 @@ export function Voz({ sessaoId, entradaRef, enviar, vozRef }: Props) {
     return () => window.removeEventListener('devarea:taylor', ouvir);
   }, [vozRef]);
 
+  // aviso de limite da janela de 5 h: o servidor emite uma vez por nível; com a voz ligada a Taylor fala
+  useEffect(() => {
+    const ouvir = (e: Event) => { const f = (e as CustomEvent).detail?.fala; if (f) vozRef.current?.dizer(f); };
+    window.addEventListener('devarea:aviso-uso', ouvir);
+    return () => window.removeEventListener('devarea:aviso-uso', ouvir);
+  }, [vozRef]);
+
   // eventos novos da conversa aberta (o histórico carregado não é falado)
   const eventos = sessaoId ? estado.eventos[sessaoId] : undefined;
   const visto = useRef<{ id?: string; n: number } | null>(null);

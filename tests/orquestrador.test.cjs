@@ -88,6 +88,29 @@ test('agente_criar: cria, enfileira', async () => {
   assert.match(r2.content[0].text, /na fila/);
 });
 
+test('agente_criar: opus com a janela de 5 h no teto pede confirmação; sonnet e confirmado passam', async () => {
+  const { ferramentasDeOrquestrador } = await carregar();
+  const m = montar({ pctCincoHoras: () => 93, config: () => ({}) });
+  const f = Object.fromEntries(ferramentasDeOrquestrador({ sessao: m.sessao }).map((t) => [t.name, t.handler]));
+  const r = await f.agente_criar({ tarefa: 'arquitetura', titulo: 'pesado', modelo: 'opus' });
+  assert.ok(r.isError);
+  assert.match(r.content[0].text, /93%.*confirmado=true/s);
+  assert.equal(m.criadas.length, 0, 'não criou o agente');
+  const ok = await f.agente_criar({ tarefa: 'x', titulo: 'ok', modelo: 'sonnet' });
+  assert.match(ok.content[0].text, /criado/);
+  const conf = await f.agente_criar({ tarefa: 'x', titulo: 'conf', modelo: 'opus', confirmado: true });
+  assert.match(conf.content[0].text, /criado/);
+  assert.equal(m.criadas.at(-1).modelo, 'opus');
+  // abaixo do teto (ou sem leitura): opus passa direto
+  const baixo = montar({ pctCincoHoras: () => 40, config: () => ({}) });
+  const f2 = Object.fromEntries(ferramentasDeOrquestrador({ sessao: baixo.sessao }).map((t) => [t.name, t.handler]));
+  assert.match((await f2.agente_criar({ tarefa: 'x', titulo: 'y', modelo: 'opus' })).content[0].text, /criado/);
+  // teto configurado mais baixo
+  const teto = montar({ pctCincoHoras: () => 60, config: () => ({ tetoOpus: 50 }) });
+  const f3 = Object.fromEntries(ferramentasDeOrquestrador({ sessao: teto.sessao }).map((t) => [t.name, t.handler]));
+  assert.ok((await f3.agente_criar({ tarefa: 'x', titulo: 'y', modelo: 'opus' })).isError);
+});
+
 test('agente_mensagem/responder recusam id de outro pai', async () => {
   const { ferramentasDeOrquestrador } = await carregar();
   const m = montar();

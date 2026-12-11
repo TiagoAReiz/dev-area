@@ -24,3 +24,5 @@
 .gs-rel { font-variant-numeric: tabular-nums; }
 .gs-fixo { color: var(--fraco) !important; }
 .gs-nota { margin-top: 18px; }
+.gs-aviso { margin: 4px 0 12px; padding: 8px 12px; border-radius: var(--raio-pequeno); border: 1px solid var(--ambar); color: var(--txt); background: var(--painel); font-size: 13px; }
+.gs-aviso.nivel-critico { border-color: var(--erro); }
