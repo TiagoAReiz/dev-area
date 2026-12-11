@@ -64,8 +64,18 @@ const partirResposta = (texto: string) => {
   return m ? { falado: m[1].trim(), tela: m[2].trim() } : { falado: texto.trim(), tela: '' };
 };
 
+// Preferência: mostrar o painel de trechos aqui na tela (padrão: não; os trechos vão para a extensão do VS Code, vscode-jorel/).
+const CHAVE_PAINEL = 'devarea-jorel-painel-na-tela';
+function usePainelNaTela(): [boolean, (v: boolean) => void] {
+  const [ligado, setLigado] = useState(false);
+  useEffect(() => { try { setLigado(localStorage.getItem(CHAVE_PAINEL) === '1'); } catch { /* sem storage */ } }, []);
+  const mudar = useCallback((v: boolean) => { setLigado(v); try { localStorage.setItem(CHAVE_PAINEL, v ? '1' : '0'); } catch { /* sem storage */ } }, []);
+  return [ligado, mudar];
+}
+
 export function Jorel({ id }: { id: string }) {
   const estado = useEstado();
+  const local = estado.local;
   const { carregarSessao, toast } = useAcoes();
   const router = useRouter();
   const params = useSearchParams();
@@ -77,7 +87,9 @@ export function Jorel({ id }: { id: string }) {
   const voz = useVoz();
   const transcricao = useTranscricao();
   const celular = useEstreito();
+  const [painelNaTela, setPainelNaTela] = usePainelNaTela();
   const estreito = useLargura('(max-width: 1100px)') || celular; // gaveta no lugar do painel lateral
+  const comPainel = painelNaTela;
   const controle = useRef<ControleCompositor | null>(null);
   const [gaveta, setGaveta] = useState(false);
   const [escrever, setEscrever] = useState(false);
@@ -175,7 +187,7 @@ export function Jorel({ id }: { id: string }) {
 
   return (
     <section id="taylor" data-quem="jorel" data-estado={estadoPresenca}
-      className={`tl jorel${celular ? ' celular' : ''}${estreito ? ' estreito' : ''}${escrever ? ' com-texto' : ''}`}>
+      className={`tl jorel${comPainel ? '' : ' sem-painel'}${celular ? ' celular' : ''}${estreito ? ' estreito' : ''}${escrever ? ' com-texto' : ''}`}>
       <header className="tl-topo">
         <button type="button" className="tl-icone btn-lateral tl-menu" title="Conversas" aria-label="Abrir conversas">☰</button>
         <div className="tl-marca">
@@ -191,6 +203,8 @@ export function Jorel({ id }: { id: string }) {
           )}
         </div>
         <div className="tl-topo-acoes">
+          {local ? <a className="tl-botao" href="vscode://dev-area.jorel/painel" title="Abre o painel de trechos do Jorel no VS Code (extensão vscode-jorel)">🧩 Abrir no VS Code</a> : null}
+          <button type="button" className={`tl-botao${comPainel ? ' ativo' : ''}`} aria-pressed={comPainel} onClick={() => setPainelNaTela(!comPainel)} title="Mostra os trechos do Jorel aqui na tela também (por padrão eles ficam só no VS Code)">Painel na tela</button>
           {ocupada ? <button type="button" className="tl-botao perigo" onClick={parar} title="Parar o Jorel">■ Parar</button> : null}
           <button type="button" className={`tl-botao${trocando ? ' ativo' : ''}`} onClick={() => setTrocando((t) => !t)} title="Trocar o projeto (começa um Jorel novo na outra pasta; o caderno continua)">Projeto</button>
           <button type="button" className="tl-botao quem-taylor-botao" onClick={voltar} title="Passa o bastão de volta: o Jorel manda um relatório para a Taylor">↩ Voltar pra Taylor</button>
@@ -242,26 +256,28 @@ export function Jorel({ id }: { id: string }) {
           ) : null}
         </div>
 
-        {estreito ? null : (
+        {estreito || !comPainel ? null : (
           <aside className="tl-coluna tl-dir jl-dir"><PainelTrechos sessaoId={id} /></aside>
         )}
       </div>
 
-      {estreito ? (
+      {estreito && (comPainel || nPendencias || celular) ? (
         <div className="jl-barra">
-          <button type="button" className={`tl-botao${gaveta ? ' ativo' : ''}`} onClick={() => setGaveta((g) => !g)} aria-expanded={gaveta}>
-            {`📎 Trechos${trechos.length ? ` (${trechos.length})` : ''}`}{novos ? <i className="jl-novo" aria-label={`${novos} novos`} /> : null}
-          </button>
+          {comPainel ? (
+            <button type="button" className={`tl-botao${gaveta ? ' ativo' : ''}`} onClick={() => setGaveta((g) => !g)} aria-expanded={gaveta}>
+              {`📎 Trechos${trechos.length ? ` (${trechos.length})` : ''}`}{novos ? <i className="jl-novo" aria-label={`${novos} novos`} /> : null}
+            </button>
+          ) : null}
           {nPendencias ? <button type="button" className="tl-botao chama" onClick={() => setGaveta(true)}>{`! Pendências (${nPendencias})`}</button> : null}
           {celular ? <button type="button" className="tl-botao" onClick={() => { setEscrever((e) => !e); setTimeout(() => document.getElementById('entrada')?.focus(), 0); }}>✎ Escrever</button> : null}
         </div>
       ) : null}
-      {estreito && gaveta ? (
+      {estreito && gaveta && (comPainel || nPendencias) ? (
         <aside className="jl-gaveta" aria-label="Trechos e pendências do Jorel">
           <header><b>Trechos</b><button type="button" className="tl-icone" onClick={() => setGaveta(false)} aria-label="Fechar">✕</button></header>
           <div className="jl-gaveta-corpo">
             {nPendencias ? <PainelPendentes sids={[id]} /> : null}
-            <PainelTrechos sessaoId={id} compacto />
+            {comPainel ? <PainelTrechos sessaoId={id} compacto /> : null}
           </div>
         </aside>
       ) : null}
