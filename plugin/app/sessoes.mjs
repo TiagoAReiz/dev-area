@@ -10,6 +10,7 @@ import { criarWorktree, raizDoRepo, scriptDeSetup, diffDesde, descartarArquivo, 
 import { execFile } from 'node:child_process';
 import { IAS, executar as executarIa, estadoContas, motivoIndisponivel } from './ias.mjs';
 import { classificarErro } from './limites.mjs';
+import { usoDoResultado, deltaDoAcumulado } from './gasto.mjs';
 import { pcDisponivel } from './pc.mjs';
 import { MODELO_JOREL, TITULO_JOREL, instrucoesDoJorel, entregarRelatorio } from './jorel.mjs';
 import { MAX_AGENTES, saiDoComputador, relatorioDoTurno, instrucoesDoAgente, instrucoesDoOrquestrador, contextoPosCompactacao } from './orquestrador.mjs';
@@ -250,7 +251,7 @@ class Sessao {
     const { id, pasta, titulo, modelo, modeloReal, modo, effort, status, criada, atualizada, custo, arquivada, claudeSid, contexto, retomarEm, ia, pai, agente, principal, jorel, jorelModo, bastaoDe } = this.meta;
     const contaAtual = this.contaDe(ia || 'claude');
     return { id, ia: ia || 'claude', conta: contaAtual, pasta, titulo: titulo || path.basename(pasta), modelo, modeloReal, modo, effort: effort || '', status, retomarEm: status === 'limite' ? retomarEm || null : null, criada, atualizada, custo, arquivada, principal: !!principal, jorel: !!jorel, jorelModo: jorel ? jorelModo || 'normal' : null, bastaoDe: bastaoDe || null,
-      claudeSid, contexto: contexto || null, pendentes: this.pendentes.size,
+      claudeSid, contexto: contexto || null, primeiroTurno: this.meta.primeiroTurno || null, pendentes: this.pendentes.size,
       agentes: this.meta.agentes || [], agentesAtivos: this.agentesAtivos(),
       worktree: this.meta.worktree ? { branch: this.meta.worktree.branch, base: this.meta.worktree.base, raiz: this.meta.worktree.raiz, removida: !!this.meta.worktree.removida } : null,
       temGit: !!(this.meta.worktree || this.meta.baseSha), pr: this.meta.pr || null, tarefa: this.meta.tarefa || null, pai: pai || null, agente: agente || null,
@@ -399,6 +400,8 @@ ${m.jorel ? instrucoesDoJorel({ pasta: m.pasta, modo: m.jorelModo || 'normal' })
     if (m.effort) opcoes.effort = m.effort;
     if (m.claudeSid) opcoes.resume = m.claudeSid;
     this.sondando = !this.janelaAutocompact();
+    this.retomando = !!m.claudeSid;
+    this.acumuladoGasto = {};
     this.q = query({ prompt: this.entrada(), options: opcoes });
     this.terminou = this.consumir(this.q).catch((e) => this.aoErroDoSdk(e)).finally(() => {
       this.q = null;
@@ -453,6 +456,7 @@ ${m.jorel ? instrucoesDoJorel({ pasta: m.pasta, modo: m.jorelModo || 'normal' })
         }
         case 'result':
           textoParcial = '';
+          this.anotarGasto(msg);
           if (this.bateuLimite || (msg.is_error && this.limiteInfo?.status === 'rejected')) {
             this.bateuLimite = false;
             this.registrar({ k: 'fim', ok: false, custo: msg.total_cost_usd, duracao: msg.duration_ms, erro: 'limite da assinatura' });
@@ -483,6 +487,19 @@ ${m.jorel ? instrucoesDoJorel({ pasta: m.pasta, modo: m.jorelModo || 'normal' })
       if (msg.type === 'system' && msg.subtype === 'compact_boundary') this.aoCompactar(msg.compact_metadata || {});
       if (msg.type === 'system') this.aoSistema(msg);
     }
+  }
+
+  // Gasto de tokens do turno (delta do modelUsage acumulado) -> registro de gasto da tela. Nunca derruba o turno.
+  anotarGasto(msg) {
+    try {
+      const linhas = deltaDoAcumulado(this.acumuladoGasto ||= {}, usoDoResultado(msg));
+      if (!this.meta.primeiroTurno && !this.retomando && msg.usage) {
+        const u = msg.usage;
+        const tokens = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+        if (tokens) this.meta.primeiroTurno = { tokens, t: Date.now() }; // contexto fixo + o pedido: a régua da economia
+      }
+      if (linhas.length) this.g.aoGasto?.(this, linhas);
+    } catch { /* medir não pode derrubar a conversa */ }
   }
 
   // ---- agentes (subagentes e tarefas em segundo plano) ----------------------

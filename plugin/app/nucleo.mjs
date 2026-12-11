@@ -23,6 +23,7 @@ import { NOTA_VOZ_JOREL, passarParaJorel, passarParaTaylor, MODOS_JOREL, lerCade
 import { Taylor } from './taylor.mjs';
 import { estadoContas, abrirLogin, instalar as instalarIa, IAS, abrirNoVscode, abrirArquivoNoVscode, usarChaveNoGemini, aoExecutar, comando, modeloGeminiPadrao } from './ias.mjs';
 import { Contas, ErroConta, statusLogin } from './contas.mjs';
+import { carregarPesos, contextoFixo, diaLocal } from './gasto.mjs';
 import { RegistroUso, ultimoSnapshotCodex, limitesCodexAoVivo, itemClaude, itemCodex, itemGemini } from './limites.mjs';
 import { Atualizador, ErroAtualizacao } from './atualizar.mjs';
 import { Push, ErroPush, ligarNotificacoes } from './push.mjs';
@@ -129,6 +130,34 @@ ${v.entao && !r.semAcao
     if (ia === 'codex') cacheCodex = null; // o Codex acabou de mudar o uso
     emitir(null, { k: 'limites', ia, erro });
   });
+  // Gasto de tokens (painel /uso): acumula por conversa/dia/hora em limites.json; pesos por modelo configuráveis
+  const pesos = () => carregarPesos({ usuario: path.join(APP, 'pesos.json') });
+  let tGasto;
+  sessoes.aoGasto = (s, linhas) => {
+    const m = s.meta;
+    registroUso.anotarGasto({ id: m.id, titulo: String(m.titulo || path.basename(m.pasta)).replace(/^🤖\s*/u, ''), pai: m.pai || null, principal: !!m.principal }, linhas, { pesos: pesos() });
+    clearTimeout(tGasto);
+    tGasto = setTimeout(() => emitir(null, { k: 'gasto' }), 1500);
+  };
+  function montarGasto() {
+    const dia = diaLocal();
+    const resumo = registroUso.resumoGasto(dia, { limite: 200 });
+    const vivos = new Map(sessoes.lista().map((s) => [s.id, s]));
+    const ranking = resumo.ranking.map((r) => {
+      const v = vivos.get(r.id);
+      const fixo = v ? contextoFixo(v.contexto) : { tokens: 0, categorias: [] };
+      return { ...r, status: v?.status || null, modeloAtual: v?.modeloReal || v?.modelo || r.modelo, contextoFixo: fixo.tokens ? fixo : null,
+        primeiroTurno: v?.primeiroTurno?.tokens || null, contextoPct: v?.contexto?.pct ?? null };
+    });
+    const uso = sessoes.cacheUso?.dados || null;
+    const janelaDe = (j) => {
+      const reseta = j.reseta ? (Number(j.reseta) < 1e12 ? Number(j.reseta) * 1000 : Number(j.reseta)) : Date.parse(j.reseta);
+      const dur = /5 h/.test(j.rotulo) ? 5 * 3600_000 : /^Semana$/.test(j.rotulo) ? 7 * 86400_000 : 0;
+      const gasto = dur && reseta ? registroUso.gastoDesde(reseta - dur) : null;
+      return { ...j, reseta: Number.isFinite(reseta) ? reseta : null, gasto };
+    };
+    return { dia, total: resumo.total, ranking, conversas: resumo.conversas, janelas: (uso?.janelas || []).map(janelaDe), plano: uso?.plano || null, pesos: pesos(), avisos: sessoes.avisoAtual?.() || null, atualizado: Date.now() };
+  }
   async function limitesCodex(forcar) {
     if (!forcar && cacheCodex && Date.now() - cacheCodex.t < 5 * 60_000) return cacheCodex.r;
     const vivo = await limitesCodexAoVivo({ comando }).catch(() => null);
@@ -474,7 +503,7 @@ ${v.entao && !r.semAcao
 
   const n = {
     VERSAO, PORTA, COOKIE, TOKEN, AREA, APP, PLUGIN, DADOS, AQUI, TIPOS,
-    sessoes, vigias, tarefas, previews, contas, rede, projetos, voz, taylor, atualizador, registroUso, push, aparelhoDoCookie,
+    sessoes, montarGasto, vigias, tarefas, previews, contas, rede, projetos, voz, taylor, atualizador, registroUso, push, aparelhoDoCookie,
     auditoria, CATEGORIAS_AUDITORIA, GATILHOS_AUDITORIA,
     TIPOS_VIGIA,
     eventos, emitir,

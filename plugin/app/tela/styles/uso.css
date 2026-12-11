@@ -1,0 +1,26 @@
+/* Painel de gasto (/uso). Só tokens de cor: vale nos temas Clássico e Taylor. Barra + número (nunca só cor). */
+.uso-pagina .inicio-centro { padding-top: 5vh; }
+.gs-janelas { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 6px 0 16px; }
+.gs-janela { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--linha); border-radius: var(--raio); background: var(--painel); }
+.gs-janela-cab { display: flex; justify-content: space-between; align-items: baseline; }
+.gs-janela-cab span { font: 650 20px/1 var(--fonte); font-variant-numeric: tabular-nums; }
+.gs-janela small, .gs-linha small { color: var(--sub); font-size: 12px; }
+.gs-barra { display: block; height: 7px; border-radius: 99px; background: var(--afundado); overflow: hidden; }
+.gs-barra.fino { height: 4px; margin: 4px 0; }
+.gs-barra i { display: block; height: 100%; border-radius: 99px; background: var(--iris); }
+.gs-janela.nivel-aviso .gs-barra i { background: var(--ambar); }
+.gs-janela.nivel-critico .gs-barra i { background: var(--erro); }
+.gs-titulo { font-size: 15px; margin: 18px 0 8px; }
+.gs-lista, .gs-filhos { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.gs-filhos { margin: 6px 0 0 18px; gap: 6px; border-left: 2px solid var(--linha); padding-left: 10px; }
+.gs-item { padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--raio); background: var(--painel); }
+.gs-linha { display: grid; gap: 1px; }
+.gs-linha.filho { padding: 2px 0; }
+.gs-linha-cab { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.gs-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--txt); text-decoration: none; font-weight: 600; }
+.gs-nome:hover { text-decoration: underline; }
+.gs-modelo { font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--linha); color: var(--sub); }
+.gs-modelo.m-opus { color: var(--ambar); border-color: var(--ambar); }
+.gs-rel { font-variant-numeric: tabular-nums; }
+.gs-fixo { color: var(--fraco) !important; }
+.gs-nota { margin-top: 18px; }

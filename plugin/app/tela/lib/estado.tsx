@@ -101,6 +101,7 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
       case 'uso': mudar((e) => ({ ...e, uso: ev.uso })); return;
       // trilha de auditoria: não entra no estado global (pode ser muito); quem mostra (Trilha, painel da Taylor) escuta o evento
       case 'auditoria': window.dispatchEvent(new CustomEvent('devarea:auditoria', { detail: ev.item })); return;
+      case 'gasto': window.dispatchEvent(new CustomEvent('devarea:gasto')); return;
       case 'atualizacao': mudar((e) => ({ ...e, atualizacao: ev.atualizacao })); return;
       case 'rede': mudar((e) => ({ ...e, rede: ev.rede })); return;
       case 'limite': {

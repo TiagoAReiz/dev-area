@@ -1,0 +1,6 @@
+{
+  "_ajuda": "Pesos RELATIVOS (não é dinheiro) para comparar o gasto. Para ajustar, copie para ~/.dev-area/app/pesos.json e mude só o que quiser. 'modelos' multiplica pelo tamanho do modelo (sonnet = 1); 'tokens' é o peso de cada tipo de token (entrada normal = 1). O custo relativo é (soma ponderada dos tokens / unidade) x peso do modelo.",
+  "unidade": 1000,
+  "modelos": { "haiku": 0.33, "sonnet": 1, "opus": 1.67 },
+  "tokens": { "entrada": 1, "saida": 5, "cacheLido": 0.1, "cacheEscrito": 1.25 }
+}

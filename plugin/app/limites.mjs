@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { acumularGasto, resumoDoDia, totalDesde } from './gasto.mjs';
 
 const WIN = process.platform === 'win32';
 export const DOC_GEMINI = 'https://aistudio.google.com/rate-limit';
@@ -77,6 +78,17 @@ export class RegistroUso {
   }
 
   ultimoErro(ia) { this.ler(); return this.d.ultimoErro[ia] || null; }
+
+  // Gasto de tokens do Claude da tela (por conversa, por dia e por hora): vive no mesmo arquivo, em `gasto`
+  anotarGasto(quem, linhas, opcoes = {}) {
+    this.ler();
+    const c = acumularGasto((this.d.gasto ||= {}), quem, linhas, opcoes);
+    this.salvar();
+    return c;
+  }
+  gasto() { this.ler(); return this.d.gasto || {}; }
+  resumoGasto(dia, opcoes) { return resumoDoDia(this.gasto(), dia, opcoes); }
+  gastoDesde(desde, opcoes) { return totalDesde(this.gasto(), desde, opcoes); }
 
   salvar() {
     try { fs.mkdirSync(path.dirname(this.arquivo), { recursive: true }); fs.writeFileSync(this.arquivo, JSON.stringify(this.d)); } catch { /* sem disco: só não persiste */ }
