@@ -2,6 +2,8 @@
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { resumoParaPassagem } from './sessoes.mjs';
 import { listarConversasPc, acharConversaPc, lerConversaPc } from './conversas-pc.mjs';
 
@@ -61,7 +63,9 @@ export function instrucoesDoOrquestrador() {
   branch do agente (o nome está em agente_listar).
   Você também enxerga todas as conversas do Claude neste PC (tela e terminal): conversas_listar, conversa_ler (resumo) e
   agente_adotar (assume a conversa como agente e continua dali, com o histórico dela). Conversa do terminal ativa agora:
-  pergunte ao usuário antes de adotar.`;
+  pergunte ao usuário antes de adotar.
+- Quadro: mantenha \`$DEV_AREA_DADOS/taylor/quadro.md\` atualizado a cada pedido do usuário e a cada relatório de agente
+  (em andamento, esperando o usuário, fila de ideias, combinados); ele volta para você depois de cada compactação.`;
 }
 
 export function instrucoesDoAgente(pasta, modo = 'bypassPermissions') {
@@ -81,6 +85,33 @@ Precisa de: ... (ou nada)`;
 }
 
 const ESTADOS = { fila: 'fila', trabalhando: 'rodando', esperando: 'precisa de resposta', pronta: 'pronto', erro: 'erro', parada: 'parado', limite: 'limite' };
+
+// Uma linha por agente (a mesma do agente_listar): id, título, estado, modelo, branch e o começo do relatório.
+export function linhaDoAgente(m, maxRelatorio = 200) {
+  const rel = String(m.agente?.relatorio || '').replace(/\s+/g, ' ').trim();
+  const r = rel.length > maxRelatorio ? `${rel.slice(0, maxRelatorio)}…` : rel;
+  return `- [${m.id}] ${m.titulo} · ${ESTADOS[m.status] || m.status} · ${m.modelo || '-'} · ${m.worktree?.branch || 'sem worktree'}${r ? ` · ${r}` : ''}`;
+}
+
+export const LIMITE_QUADRO = 6000;
+export const pastaDeDados = () => process.env.DEV_AREA_DADOS
+  || path.join(process.env.DEV_AREA_HOME || path.join(os.homedir(), '.dev-area'), 'dados');
+export const arquivoDoQuadro = (dados = pastaDeDados()) => path.join(dados, 'taylor', 'quadro.md');
+
+// Contexto que volta para a conversa principal depois de uma compactação: o quadro da Taylor (cortado em `limite`
+// caracteres) e um resumo dos agentes filhos. Só na principal; nas outras (ou sem quadro nem agentes) devolve ''.
+// Nunca lança: quadro ausente ou ilegível conta como "sem quadro".
+export function contextoPosCompactacao({ principal, filhos = [], dados = pastaDeDados(), limite = LIMITE_QUADRO } = {}) {
+  if (!principal) return '';
+  let quadro = '';
+  try { quadro = fs.readFileSync(arquivoDoQuadro(dados), 'utf8').trim(); } catch { /* sem quadro */ }
+  if (quadro.length > limite) quadro = `${quadro.slice(0, limite)}\n… (quadro cortado em ${limite} caracteres; o resto está no arquivo)`;
+  const partes = [];
+  if (quadro) partes.push(`## Seu quadro (${arquivoDoQuadro(dados)})\n${quadro}`);
+  if (filhos.length) partes.push(`## Seus agentes agora (os mesmos dados do agente_listar)\n${filhos.map((m) => linhaDoAgente(m, 160)).join('\n')}`);
+  if (!partes.length) return '';
+  return `# A conversa principal acabou de ser compactada\nVocê é a orquestradora. Retome daqui: confira o quadro e os agentes antes de agir, sem relançar o que já está rodando.\n\n${partes.join('\n\n')}`;
+}
 
 export function ferramentasDeOrquestrador({ sessao }) {
   const meu = sessao.meta.id;
@@ -133,11 +164,7 @@ chega nesta conversa quando ele terminar. A tarefa precisa ser autocontida: o ag
     async () => {
       const l = sessao.g.filhos(meu);
       if (!l.length) return texto('Nenhum agente.');
-      return texto(l.map((ag) => {
-        const m = ag.meta;
-        const rel = String(m.agente?.relatorio || '').replace(/\s+/g, ' ').slice(0, 200);
-        return `- [${m.id}] ${m.titulo} · ${ESTADOS[m.status] || m.status} · ${m.modelo || '-'} · ${m.worktree?.branch || 'sem worktree'} · ${rel}`;
-      }).join('\n'));
+      return texto(l.map((ag) => linhaDoAgente(ag.meta)).join('\n'));
     });
 
   const mensagem = tool('agente_mensagem', 'Manda uma instrução a um agente (ajuste, nova tarefa, continuação).',

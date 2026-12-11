@@ -11,7 +11,7 @@ import { execFile } from 'node:child_process';
 import { IAS, executar as executarIa, estadoContas, motivoIndisponivel } from './ias.mjs';
 import { classificarErro } from './limites.mjs';
 import { pcDisponivel } from './pc.mjs';
-import { MAX_AGENTES, saiDoComputador, relatorioDoTurno, instrucoesDoAgente, instrucoesDoOrquestrador } from './orquestrador.mjs';
+import { MAX_AGENTES, saiDoComputador, relatorioDoTurno, instrucoesDoAgente, instrucoesDoOrquestrador, contextoPosCompactacao } from './orquestrador.mjs';
 
 const MARGEM_LIMITE_MS = 90 * 1000;     // espera um pouco além do reset antes de retomar
 const SEM_HORARIO_MS = 15 * 60 * 1000;  // sem horário de reset conhecido: tenta de novo a cada 15 min
@@ -334,6 +334,17 @@ ${m.pai ? instrucoesDoAgente(m.pasta, m.modo) : instrucoesDoOrquestrador()}` },
             return { hookSpecificOutput: { hookEventName: 'PreToolUse',
               permissionDecision: r.behavior === 'allow' ? 'allow' : 'deny',
               permissionDecisionReason: r.message, updatedInput: r.updatedInput } };
+          }],
+        }],
+        // Conversa principal (Taylor): depois de compactar, volta com o quadro e o resumo dos agentes.
+        // A flag é lida na hora (pode mudar com a conversa aberta); nas outras conversas não faz nada.
+        SessionStart: [{
+          matcher: 'compact',
+          hooks: [async () => {
+            try {
+              const ctx = this.contextoPosCompactacao();
+              return ctx ? { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: ctx } } : {};
+            } catch { return {}; }
           }],
         }],
       },
@@ -693,10 +704,18 @@ ${m.pai ? instrucoesDoAgente(m.pasta, m.modo) : instrucoesDoOrquestrador()}` },
     this.registrar({ k: 'aviso', texto: `🗜 Compactando a conversa (${motivo}). O ponto de retomada é salvo antes e reinjetado depois.` });
     const instr = 'Ao resumir, preserve com precisão: o pedido atual do usuário e os critérios; o plano/checklist (o que está feito e o que falta); '
       + 'os arquivos alterados e por quê; decisões tomadas e alternativas descartadas; comandos/testes rodados e o resultado; '
-      + 'agentes ou tarefas em segundo plano ainda rodando; erros em aberto; e o próximo passo exato.';
+      + 'agentes ou tarefas em segundo plano ainda rodando; erros em aberto; e o próximo passo exato.'
+      // na principal, o quadro e os agentes voltam pelo hook SessionStart (compact)
+      + (this.meta.principal && !this.meta.pai ? ' O quadro da Taylor e a lista de agentes são reinjetados depois: priorize o que ainda não foi para o quadro.' : '');
     this.fila.push({ type: 'user', parent_tool_use_id: null, session_id: '', message: { role: 'user', content: `/compact ${instr}` } });
     this.mudar({ status: 'trabalhando' });
     if (!this.q) this.iniciar(); else if (this.acordar) this.acordar();
+  }
+
+  // Contexto reinjetado depois de compactar (só na conversa principal; nas outras, '').
+  contextoPosCompactacao() {
+    const principal = !!this.meta.principal && !this.meta.pai;
+    return contextoPosCompactacao({ principal, filhos: principal ? this.g.filhos(this.meta.id).map((f) => f.meta) : [] });
   }
 
   aoCompactar(meta) {
