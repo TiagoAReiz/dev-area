@@ -12,6 +12,7 @@ import { IAS, executar as executarIa, estadoContas, motivoIndisponivel } from '.
 import { classificarErro } from './limites.mjs';
 import { usoDoResultado, deltaDoAcumulado } from './gasto.mjs';
 import { limiares, janelaCincoHoras, TETO_OPUS_PADRAO } from './avisos.mjs';
+import { opcoesDeContexto, nivelDeContexto, NIVEIS_CONTEXTO } from './contexto-agentes.mjs';
 import { pcDisponivel } from './pc.mjs';
 import { MODELO_JOREL, TITULO_JOREL, instrucoesDoJorel, entregarRelatorio } from './jorel.mjs';
 import { MAX_AGENTES, saiDoComputador, relatorioDoTurno, instrucoesDoAgente, instrucoesDoOrquestrador, contextoPosCompactacao } from './orquestrador.mjs';
@@ -115,13 +116,14 @@ export class Sessoes {
     const c = { ...this.config(), ...campos };
     if (c.compactarEm !== 0) c.compactarEm = Math.max(3, Math.min(95, Number(c.compactarEm) || 75));
     if (c.avisoLimite) c.avisoLimite = limiares(c.avisoLimite);
+    if (c.contextoAgentes != null && !NIVEIS_CONTEXTO.includes(c.contextoAgentes)) c.contextoAgentes = nivelDeContexto({});
     if (c.tetoOpus != null) c.tetoOpus = Math.max(1, Math.min(100, Number(c.tetoOpus) || TETO_OPUS_PADRAO));
     fs.writeFileSync(this.arqConfig, JSON.stringify(c, null, 1));
     return c;
   }
   limiteCompactar() { return this.config().compactarEm; }
 
-  async criar({ pasta, modelo, modo, titulo, retomar, worktree, effort, ia, pai, tarefa, jorel }) {
+  async criar({ pasta, modelo, modo, titulo, retomar, worktree, effort, ia, pai, tarefa, jorel, chrome }) {
     if (ia && !IAS[ia]) throw new Erro400(`IA desconhecida: ${ia}`);
     if (!pasta || !fs.existsSync(pasta) || !fs.statSync(pasta).isDirectory()) throw new Erro400(`pasta não existe: ${pasta}`);
     const id = crypto.randomBytes(6).toString('hex');
@@ -130,7 +132,7 @@ export class Sessoes {
       id, pasta: path.resolve(pasta), titulo: titulo || '', modelo: modelo || '', modo: modo || 'default', effort: EFFORTS.includes(effort) ? effort : '',
       status: 'nova', criada: agora, atualizada: agora, custo: 0, claudeSid: retomar || null, arquivada: false, ia: ia || 'claude',
     };
-    if (pai) { meta.pai = pai; meta.agente = { tarefa, relatorio: '', fim: null }; }
+    if (pai) { meta.pai = pai; meta.agente = { tarefa, relatorio: '', fim: null }; if (typeof chrome === 'boolean') meta.chrome = chrome; }
     if (jorel) { meta.jorel = true; meta.modelo = MODELO_JOREL; meta.jorelModo = 'normal'; meta.ia = 'claude'; }
     // Worktree: a conversa trabalha numa cópia isolada do repo, numa branch própria.
     if (worktree && !retomar) {
@@ -383,6 +385,15 @@ ${m.jorel ? instrucoesDoJorel({ pasta: m.pasta, modo: m.jorelModo || 'normal' })
       // enableWorkflows: sem isso o SDK não carrega a ferramenta Workflow, e o implementar (time de agentes) não roda na tela
       extraArgs: { chrome: null, settings: JSON.stringify({ autoCompactWindow: this.janelaAutocompact() || 100_000_000, enableWorkflows: true }) },
     };
+    // Agentes e Jorel: contexto fixo menor (sem os conectores claude.ai/plugins nem as skills quando não precisam; ver contexto-agentes.mjs)
+    const ctx = opcoesDeContexto(m, nivelDeContexto(this.g.config?.()));
+    if (ctx.aplica) {
+      opcoes.settingSources = ctx.fontes;
+      if (ctx.strictMcp) opcoes.extraArgs['strict-mcp-config'] = null;
+      if (ctx.semSkills) opcoes.extraArgs['disable-slash-commands'] = null;
+      if (!ctx.chrome) delete opcoes.extraArgs.chrome;
+      if (Object.keys(ctx.extraSettings).length) opcoes.extraArgs.settings = JSON.stringify({ ...JSON.parse(opcoes.extraArgs.settings), ...ctx.extraSettings });
+    }
     if (m.pai) {
       // Agente: só o que sai do computador (git push, escrita no GitHub) vira pedido à conversa principal.
       opcoes.hooks.PreToolUse.push({

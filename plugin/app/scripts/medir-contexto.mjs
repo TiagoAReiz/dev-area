@@ -4,12 +4,27 @@ import { query, createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk'
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
+import { opcoesDeContexto } from '../contexto-agentes.mjs';
 
 // servidor MCP em processo parecido com o dev-area-tela (uma ferramenta)
 const tela = () => ({ 'dev-area-tela': createSdkMcpServer({ name: 'dev-area-tela', tools: [tool('ping', 'ping', { a: z.string() }, async () => ({ content: [{ type: 'text', text: 'pong' }] }))] }) });
 const SET = JSON.stringify({ autoCompactWindow: 100_000_000, enableWorkflows: true });
 
+// o que a tela passa a um agente num nível de contexto (mesma função de sessoes.iniciar)
+function doNivel(nivel, meta = { pai: 'x', chrome: false }) {
+  const c = opcoesDeContexto(meta, nivel);
+  const extraArgs = { settings: SET };
+  if (c.strictMcp) extraArgs['strict-mcp-config'] = null;
+  if (c.semSkills) extraArgs['disable-slash-commands'] = null;
+  if (c.chrome) extraArgs.chrome = null;
+  if (Object.keys(c.extraSettings).length) extraArgs.settings = JSON.stringify({ ...JSON.parse(SET), ...c.extraSettings });
+  return { settingSources: c.fontes, mcpServers: tela(), extraArgs };
+}
 const VARIACOES = {
+  'nivel-completo': doNivel('completo', { pai: 'x' }),
+  'nivel-enxuto': doNivel('enxuto'),
+  'nivel-enxuto-chrome': doNivel('enxuto', { pai: 'x', chrome: true }),
+  'nivel-minimo': doNivel('minimo'),
   atual: {}, // o que a tela faz hoje: settingSources user/project/local + conectores da conta
   'sem-conectores': { extraArgs: { 'strict-mcp-config': null } },
   'sem-skills': { settingSources: ['project', 'local'], extraArgs: { 'strict-mcp-config': null } },
