@@ -15,6 +15,7 @@ const MAX_ATIVIDADES = 10;
 const REACOES_RESERVA = ['Beleza, já vou ver isso.', 'Certo, deixa comigo.', 'Ok, começando aqui.'];
 
 import { planoGarantirConversa, type PlanoGarantir } from './garantir-conversa.ts';
+import { soChamaJorel } from './passagem.ts';
 
 const normalizar = (s: unknown): string => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9\s]/g, ' ');
 const palavras = (s: unknown): string[] => normalizar(s).split(/\s+/).filter((w) => w.length > 1);
@@ -116,12 +117,16 @@ export type OpcoesVoz = {
   // pendência aberta (permissão/pergunta): tem() mantém o microfone aberto e deixa a fala ir antes do fim do turno;
   // decidir(texto) resolve a frase curta como decisão e devolve o aviso falado ("Aprovado."), ou null se não era decisão
   decisao?: { tem(): boolean; decidir(texto: string): Promise<string | null> };
+  // com quem se fala: a voz da fala muda (o Jorel tem a dele) e o nome dele também acorda o microfone
+  personagem?: () => 'taylor' | 'jorel';
+  // passagem de bastão por voz ("passa pro Jorel"): tentar(texto) devolve true se virou troca de conversa (não vira mensagem)
+  passagem?: { tentar(texto: string): Promise<boolean> };
 };
 
 const lerLS = (k: string): string | null => { try { return localStorage.getItem(k); } catch { return null; } };
 const gravarLS = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* sem storage */ } };
 
-export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, botaoConversa, botaoLer, decisao }: OpcoesVoz): ControleVoz {
+export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, botaoConversa, botaoLer, decisao, personagem, passagem }: OpcoesVoz): ControleVoz {
   const SR: any = (globalThis as any).SpeechRecognition || (globalThis as any).webkitSpeechRecognition;
   const st: EstadoVoz = {
     ouvindo: false, querOuvir: false, falando: false, fila: [], geracao: 0, tocando: false,
@@ -176,7 +181,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
       }
       // enquanto ela fala: ignora o eco da própria voz; fala de verdade por cima interrompe
       const ouvido = (novoFinal + parcial).trim();
-      const soNome = st.conversa && soChamada(ouvido);
+      const soNome = st.conversa && (soChamada(ouvido) || (personagem?.() === 'jorel' && soChamaJorel(ouvido)));
       // "trava": não manda nem reabre o microfone; a fala em andamento segue (só o nome ou o botão destravam)
       if (st.conversa && ehTrava(ouvido) && !(st.falando && ehEco(ouvido))) { travar(); return; }
       if (st.falando) {
@@ -284,6 +289,11 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     }
     const texto = entrada.value.trim();
     if (!texto) return;
+    // "passa pro Jorel" / "volta pra Taylor": troca de conversa em vez de virar mensagem
+    if (passagem && await passagem.tentar(texto).catch(() => false)) {
+      entrada.value = ''; entrada.dispatchEvent(new Event('input'));
+      return;
+    }
     // pendência aberta: "aprova", "nega", "a primeira"... decide em vez de virar mensagem
     if (temPendencia() && decisao) {
       const aviso = await decisao.decidir(texto).catch(() => null);
@@ -301,14 +311,16 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   const temSintese = () => typeof window !== 'undefined' && 'speechSynthesis' in window;
   function escolherVoz() {
     const vozes = speechSynthesis.getVoices().filter((v) => /^pt[-_]BR/i.test(v.lang));
-    const nota = (v: SpeechSynthesisVoice) => (/natural|neural/i.test(v.name) ? 4 : 0) + (/francisca|thalita|antonio|maria/i.test(v.name) ? 2 : 0) + (v.localService ? 1 : 0);
+    // reserva local do Jorel: prefere uma voz masculina (e mais grave, abaixo)
+    const nomes = personagem?.() === 'jorel' ? /antonio|daniel|felipe|donato|ricardo|male|masculin/i : /francisca|thalita|antonio|maria/i;
+    const nota = (v: SpeechSynthesisVoice) => (/natural|neural/i.test(v.name) ? 4 : 0) + (nomes.test(v.name) ? 2 : 0) + (v.localService ? 1 : 0);
     st.voz = vozes.sort((a, b) => nota(b) - nota(a))[0] || null;
   }
   if (temSintese()) { escolherVoz(); speechSynthesis.onvoiceschanged = escolherVoz; }
 
   const velocidade = () => Number(lerLS('vozVelocidade') || 1.08);
   function audioPiper(item: ItemFila): Promise<Response | null> {
-    item.audio ||= fetch('/api/voz/falar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto: item.texto }) })
+    item.audio ||= fetch('/api/voz/falar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto: item.texto, voz: personagem?.() === 'jorel' ? 'jorel' : undefined }) })
       .then((r) => (r.ok ? r : null)).catch(() => null);
     return item.audio;
   }
@@ -392,6 +404,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
       if (!temSintese() || g !== st.geracao) return ok();
       const u = new SpeechSynthesisUtterance(texto);
       u.lang = 'pt-BR'; if (st.voz) u.voice = st.voz; u.rate = velocidade();
+      if (personagem?.() === 'jorel') { u.pitch = 0.8; u.rate = Math.min(u.rate, 1); } // reserva local: mais grave e sem pressa
       u.onend = u.onerror = () => ok();
       speechSynthesis.speak(u);
     });

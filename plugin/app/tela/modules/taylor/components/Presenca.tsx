@@ -12,6 +12,8 @@ export type EstadoPresenca = 'ouvindo' | 'pensando' | 'falando' | 'esperando' | 
 export const ROTULO_PRESENCA: Record<EstadoPresenca, string> = {
   ouvindo: 'Ouvindo', pensando: 'Pensando', falando: 'Falando', esperando: 'Precisa de você', ocioso: 'Pronta', offline: 'Sem conexão',
 };
+export const ROTULO_PRESENCA_JOREL: Record<EstadoPresenca, string> = { ...ROTULO_PRESENCA, ocioso: 'Pronto', pensando: 'Matutando' };
+export type QuemPresenca = 'taylor' | 'jorel';
 
 type Cor = [number, number, number];
 const hex = (h: string): Cor => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as Cor;
@@ -23,6 +25,14 @@ const PALETAS: Record<EstadoPresenca, [Cor, Cor, Cor]> = {
   falando: [hex('#fff0d9'), hex('#ff8466'), hex('#e8467a')],
   esperando: [hex('#ffefc4'), hex('#ffbe5c'), hex('#e0704a')],
   offline: [hex('#a89ca8'), hex('#6e6470'), hex('#3f3743')],
+};
+// o Jorel é verde-sálvia com toques de ocre (campo), para nunca confundir com a Taylor (coral)
+const PALETAS_JOREL: Record<EstadoPresenca, [Cor, Cor, Cor]> = {
+  ...PALETAS,
+  ocioso: [hex('#e6f2c8'), hex('#9cc66f'), hex('#4f7f3f')],
+  ouvindo: [hex('#f1f7d6'), hex('#b4d878'), hex('#5e9444')],
+  pensando: [hex('#fbe9b8'), hex('#e0b455'), hex('#a8742f')],
+  falando: [hex('#f5f9dc'), hex('#a2d06a'), hex('#4f8f3a')],
 };
 // def: quanto a forma se deforma; vel: velocidade das ondas; resp: período da respiração (s); amp: tamanho dela;
 // giro: velocidade do brilho interno; escala: tamanho base
@@ -46,10 +56,13 @@ const PONTOS = 96;
 const mistura = (a: number, b: number, t: number) => a + (b - a) * t;
 const rgba = (c: number[], a: number) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 
-export function Presenca({ estado, aoClicar, dica }: { estado: EstadoPresenca; aoClicar(): void; dica: string }) {
+export function Presenca({ estado, aoClicar, dica, quem = 'taylor' }: { estado: EstadoPresenca; aoClicar(): void; dica: string; quem?: QuemPresenca }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const alvo = useRef(estado);
   alvo.current = estado;
+  const paletas = useRef(quem === 'jorel' ? PALETAS_JOREL : PALETAS);
+  paletas.current = quem === 'jorel' ? PALETAS_JOREL : PALETAS;
+  const rotulos = quem === 'jorel' ? ROTULO_PRESENCA_JOREL : ROTULO_PRESENCA;
   const redesenhar = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -58,7 +71,7 @@ export function Presenca({ estado, aoClicar, dica }: { estado: EstadoPresenca; a
     if (!cv || !ctx) return;
     const parado = window.matchMedia('(prefers-reduced-motion: reduce)');
     // estado corrente (interpolado em direção ao alvo a cada quadro)
-    const atual = { cores: PALETAS[alvo.current].map((c) => [...c]), ritmo: { ...RITMOS[alvo.current] }, nivel: 0, fase: 0 };
+    const atual = { cores: paletas.current[alvo.current].map((c) => [...c]), ritmo: { ...RITMOS[alvo.current] }, nivel: 0, fase: 0 };
     let lado = 0;
     const medir = () => {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -77,7 +90,7 @@ export function Presenca({ estado, aoClicar, dica }: { estado: EstadoPresenca; a
     function desenhar(dt: number, instantaneo = false) {
       const est = alvo.current;
       const k = instantaneo ? 1 : 1 - Math.exp(-dt * 3.2);
-      const pal = PALETAS[est];
+      const pal = paletas.current[est];
       atual.cores.forEach((c, i) => { for (let j = 0; j < 3; j++) c[j] = mistura(c[j], pal[i][j], k); });
       const r = RITMOS[est];
       for (const ch of Object.keys(r) as (keyof Ritmo)[]) atual.ritmo[ch] = mistura(atual.ritmo[ch], r[ch], k);
@@ -148,13 +161,13 @@ export function Presenca({ estado, aoClicar, dica }: { estado: EstadoPresenca; a
   useEffect(() => { redesenhar.current?.(); }, [estado]);
 
   return (
-    <button type="button" className="tl-presenca" data-estado={estado} onClick={aoClicar} title={dica} aria-label={`${ROTULO_PRESENCA[estado]}. ${dica}`}>
+    <button type="button" className="tl-presenca" data-estado={estado} onClick={aoClicar} title={dica} aria-label={`${rotulos[estado]}. ${dica}`}>
       <span className="tl-presenca-visual" aria-hidden="true">
         <span className="tl-aura" />
         <span className="tl-ondas"><i /><i /><i /></span>
         <canvas ref={canvas} className="tl-forma" />
       </span>
-      <span className="tl-estado"><i aria-hidden="true" />{ROTULO_PRESENCA[estado]}</span>
+      <span className="tl-estado"><i aria-hidden="true" />{rotulos[estado]}</span>
     </button>
   );
 }

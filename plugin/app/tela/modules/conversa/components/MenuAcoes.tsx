@@ -7,6 +7,7 @@ import { Popover } from '../../../components/Popover';
 import { api } from '../../../lib/api';
 import { useAcoes, useEstado } from '../../../lib/estado';
 import { EFFORTS, IAS_OPCOES, MODELOS, MODOS, NOME_IA } from '../../../lib/tipos';
+import { useBastao } from '../../../lib/bastao';
 
 type Props = { sessao: any; renomear(): void; autoMerge(): Promise<void>; removerWorktree(): Promise<void> };
 
@@ -14,6 +15,7 @@ export function MenuAcoes({ sessao: s, renomear, autoMerge, removerWorktree }: P
   const estado = useEstado();
   const { toast } = useAcoes();
   const router = useRouter();
+  const { paraJorel } = useBastao();
   const [aberto, setAberto] = useState(false);
   const [armado, setArmado] = useState<'apagar' | 'worktree' | null>(null);
   const caixa = useRef<HTMLDivElement>(null);
@@ -99,7 +101,11 @@ export function MenuAcoes({ sessao: s, renomear, autoMerge, removerWorktree }: P
               <button type="button" role="menuitem" title="Mergeia o PR agora se estiver pronto; senão mergeia sozinho quando aprovarem e o CI passar"
                 onClick={executar(autoMerge)}>⇢ Auto merge</button>
             ) : null}
-            {!s.pai ? (
+            {!s.pai && !s.jorel ? (
+              <button type="button" role="menuitem" title="Passa o bastão para o Jorel, o parceiro de código (contexto separado; leva um resumo desta conversa)"
+                onClick={executar(() => paraJorel(s.id, { ouvir: false }))}>🤠 Chamar Jorel</button>
+            ) : null}
+            {!s.pai && !s.jorel ? (
               <button type="button" role="menuitem" title="A conversa principal (a Taylor) é a que o celular e o /taylor abrem"
                 onClick={executar(() => patch({ principal: !s.principal }, s.principal ? 'Deixou de ser a conversa principal' : 'Agora é a conversa principal: o celular abre nela'))}>
                 {s.principal ? '★ Deixar de ser principal' : '☆ Tornar principal'}</button>

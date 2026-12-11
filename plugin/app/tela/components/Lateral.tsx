@@ -70,7 +70,7 @@ function ItemSessao({ s, atual }: { s: any; atual: boolean }) {
       title={`${s.pasta}${pct != null ? `\nContexto: ${tokens(s.contexto.usados)} de ${tokens(s.contexto.max)} (${pct}%)` : ''}${ag ? `\n${ag} agente(s) rodando` : ''}`}
       aria-label={`${s.titulo || 'Nova conversa'}: ${statusTxt}${ag ? `, ${ag} agentes rodando` : ''}`} aria-current={atual ? 'page' : undefined}>
       <span className={`ponto ${classePonto}`} aria-hidden="true" />
-      <span className="t">{s.titulo || 'Nova conversa'}</span>
+      <span className="t">{s.jorel ? "🤠 " : ""}{s.titulo || 'Nova conversa'}</span>
       <span className="q">{quando(s.atualizada)}</span>
       <span className="s">
         <span className="txt">{`${nomePasta(s.pasta)} · ${statusTxt}`}</span>

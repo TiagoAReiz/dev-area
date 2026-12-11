@@ -6,6 +6,8 @@ import { api } from '../../lib/api';
 import { useAcoes, useEstado } from '../../lib/estado';
 import { planejarDecisao, type Pendencia } from '../../lib/decisao-voz';
 import { criarVoz, type ControleVoz } from '../../lib/voz';
+import { reconhecerPassagem } from '../../lib/passagem';
+import { useBastao } from '../../lib/bastao';
 
 // permissões/perguntas abertas na conversa e nos agentes filhos dela (os que têm os eventos carregados, como no painel)
 function pendenciasAbertas(estado: any, sessaoId?: string): Pendencia[] {
@@ -39,6 +41,13 @@ export function Voz({ sessaoId, entradaRef, enviar, vozRef }: Props) {
   const pendencias = pendenciasAbertas(estado, sessaoId);
   const pendRef = useRef(pendencias);
   pendRef.current = pendencias;
+  // com quem se fala (a conversa aberta é a do Jorel ou a da Taylor) e a passagem de bastão por voz
+  const quem = sessaoId && estado.sessoes[sessaoId]?.jorel ? 'jorel' : 'taylor';
+  const quemRef = useRef<'taylor' | 'jorel'>(quem);
+  quemRef.current = quem;
+  const bastao = useBastao();
+  const bastaoRef = useRef(bastao);
+  bastaoRef.current = bastao;
 
   useEffect(() => {
     const entrada = entradaRef.current; const mic = botaoMic.current; const conversa = botaoConversa.current; const ler = botaoLer.current;
@@ -46,6 +55,21 @@ export function Voz({ sessaoId, entradaRef, enviar, vozRef }: Props) {
     const v = criarVoz({
       entrada, enviar: () => enviarRef.current(), toast: (t, ms) => toastRef.current(t, ms), api, sessaoId: () => sessaoRef.current,
       botaoMic: mic, botaoConversa: conversa, botaoLer: ler,
+      personagem: () => quemRef.current,
+      passagem: {
+        async tentar(texto) {
+          const p = reconhecerPassagem(texto, quemRef.current);
+          const de = sessaoRef.current;
+          if (!p || !de) return false;
+          try {
+            if (p.para === 'jorel') await bastaoRef.current.paraJorel(de, { ouvir: true });
+            else await bastaoRef.current.paraTaylor(de, { ouvir: true });
+          } catch (e: any) {
+            toastRef.current(e?.message || 'Não consegui passar o bastão.');
+          }
+          return true; // era um comando de passagem: não vira mensagem nem para o personagem atual
+        },
+      },
       // decidir por voz usa a mesma rota dos botões dos cartões (/api/sessoes/:id/responder/:pedido)
       decisao: {
         tem: () => pendRef.current.length > 0,
