@@ -94,12 +94,15 @@ export type OpcoesVoz = {
   api: (metodo: string, url: string) => Promise<any>;
   sessaoId?: () => string | undefined;
   botaoMic: HTMLButtonElement; botaoConversa: HTMLButtonElement; botaoLer: HTMLButtonElement;
+  // pendência aberta (permissão/pergunta): tem() mantém o microfone aberto e deixa a fala ir antes do fim do turno;
+  // decidir(texto) resolve a frase curta como decisão e devolve o aviso falado ("Aprovado."), ou null se não era decisão
+  decisao?: { tem(): boolean; decidir(texto: string): Promise<string | null> };
 };
 
 const lerLS = (k: string): string | null => { try { return localStorage.getItem(k); } catch { return null; } };
 const gravarLS = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* sem storage */ } };
 
-export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, botaoConversa, botaoLer }: OpcoesVoz): ControleVoz {
+export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, botaoConversa, botaoLer, decisao }: OpcoesVoz): ControleVoz {
   const SR: any = (globalThis as any).SpeechRecognition || (globalThis as any).webkitSpeechRecognition;
   const st: EstadoVoz = {
     ouvindo: false, querOuvir: false, falando: false, fila: [], geracao: 0, tocando: false,
@@ -113,6 +116,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     transcricao: false, gravador: null, pedacos: [], microfone: null,
   };
   let vivo = true;
+  const temPendencia = () => { try { return !!decisao?.tem(); } catch { return false; } };
   const lendo = () => st.ler || st.conversa;
   // "Taylor no PC" (microfone fechado entre as falas, só o nome reabre) só vale se o ouvinte do PC está de pé e a tela
   // está aberta no próprio PC: no celular o ouvinte não te escuta, e com ele caído ninguém reabriria o microfone.
@@ -250,6 +254,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   async function mandar() {
     clearTimeout(st.timer);
     pararDeOuvir(true);
+    const turnoAntes = st.turnoAcabou;
     st.turnoAcabou = false; st.forcarEnvio = false; st.vezAte = 0;
     if (!entrada.value.trim()) { descartarGravacao(); return; }
     if (st.gravador) {
@@ -257,7 +262,19 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
       if (texto) { entrada.value = texto; entrada.dispatchEvent(new Event('input')); }
       else if (texto === '') { entrada.value = ''; entrada.dispatchEvent(new Event('input')); return; } // Gemini: era só barulho
     }
-    if (entrada.value.trim()) enviar();
+    const texto = entrada.value.trim();
+    if (!texto) return;
+    // pendência aberta: "aprova", "nega", "a primeira"... decide em vez de virar mensagem
+    if (temPendencia() && decisao) {
+      const aviso = await decisao.decidir(texto).catch(() => null);
+      if (aviso) {
+        entrada.value = ''; entrada.dispatchEvent(new Event('input'));
+        st.turnoAcabou ||= turnoAntes; // decidir não começa turno novo: o microfone segue como estava
+        falar(aviso);
+        return;
+      }
+    }
+    enviar();
   }
 
   // ---------------------------------------------------------------- falar (fila: Piper local ou voz do sistema)
@@ -436,14 +453,15 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   }
   function agendarEnvio(ms = PAUSA_ENVIO_MS) {
     clearTimeout(st.timer);
-    if (!st.turnoAcabou && !st.forcarEnvio) return;
+    if (!st.turnoAcabou && !st.forcarEnvio && !temPendencia()) return;
     st.timer = setTimeout(() => { if (entrada.value.trim()) mandar(); }, ms);
   }
   function aoTerminarFala() {
     st.falando = false; st.fimFala = Date.now(); desenhar();
     if (!st.conversa || st.taylorPc) return; // com a Taylor no PC, só "Taylor" reabre o microfone
-    // espera o som acabar de sair da caixa antes de reabrir o microfone
-    if (st.turnoAcabou) setTimeout(() => { if (st.conversa && !st.falando && st.turnoAcabou) ouvir({ manterFala: true }); }, 700);
+    // espera o som acabar de sair da caixa antes de reabrir o microfone (com pendência aberta também: dá para decidir falando)
+    const reabrir = () => st.turnoAcabou || temPendencia();
+    if (reabrir()) setTimeout(() => { if (st.conversa && !st.falando && reabrir()) ouvir({ manterFala: true }); }, 700);
     // falou um trecho mas ainda está trabalhando: fecha o microfone (barulho em volta não vira mensagem)
     else if (!entrada.value.trim()) pararDeOuvir(true);
   }
