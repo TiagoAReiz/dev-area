@@ -115,6 +115,12 @@ export function Taylor({ id }: { id: string }) {
     router.replace(`/conversa/${id}`);
     tentarOuvir();
   }, [pedidoOuvir, id, router, tentarOuvir]);
+  // "escuta"/"Taylor" no iOS sem o áudio liberado: mostra o "toque para falar"
+  useEffect(() => {
+    const aoToque = () => setCamada(true);
+    window.addEventListener('devarea:toque', aoToque);
+    return () => window.removeEventListener('devarea:toque', aoToque);
+  }, []);
   // de volta à aba com a conversa por voz ligada: o iOS derrubou o microfone ao esconder, religa
   useEffect(() => {
     const aoVoltar = () => {

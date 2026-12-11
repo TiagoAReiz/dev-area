@@ -14,6 +14,8 @@ const VERIFICAR_AVISO_MS = 3000;
 const MAX_ATIVIDADES = 10;
 const REACOES_RESERVA = ['Beleza, já vou ver isso.', 'Certo, deixa comigo.', 'Ok, começando aqui.'];
 
+import { planoGarantirConversa, type PlanoGarantir } from './garantir-conversa';
+
 const normalizar = (s: unknown): string => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9\s]/g, ' ');
 const palavras = (s: unknown): string[] => normalizar(s).split(/\s+/).filter((w) => w.length > 1);
 // palavras que chamam a Taylor ("escuta" pega bem melhor no ouvinte do PC) e jeitos que o navegador escreve "Taylor"
@@ -98,6 +100,7 @@ export type ControleVoz = {
   ouvir(op?: { manterFala?: boolean }): void; estado: EstadoVoz; emConversa(): boolean;
   taylor(acao: 'despertar' | 'nome' | 'parar', conf?: number): void; // eventos da Taylor (ouvinte do PC) e ?taylor=1
   destruir(): void; // tira o que a voz ligou no documento (a versão sem React vivia a página inteira)
+  garantirConversa(): PlanoGarantir; // "escuta"/"Taylor": liga, destrava e libera o áudio (quem chama reabre o microfone e cala a fala); nunca vira mensagem
   liberarAudio(): void; // chamar dentro de um toque: o iOS só deixa tocar som (AudioContext e voz do sistema) depois de um gesto
   temReconhecimento: boolean;
   aoPedido(texto: string): void; // o compositor chama ao enviar: liga a reação na hora e os avisos de progresso
@@ -617,24 +620,37 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   // "Taylor" vale com a mesma certeza (a do ouvinte) falando ou não. Se ela acabou de dizer o próprio nome, o ouvinte
   // pode estar pegando a caixa de som: aí só passa com certeza alta (a sua voz vem 0,85+; o eco costuma vir fraco).
   const CONF_ECO = 0.85;
+  const exigeGesto = () => typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent || '');
+  const audioLiberado = () => !!ctxAudio && ctxAudio.state === 'running';
+  // Garante a conversa por voz inteira (ver garantir-conversa.ts). Devolve o plano para quem chamou.
+  function garantirConversa(): PlanoGarantir {
+    const plano = planoGarantirConversa({ conversa: st.conversa, travada: st.travada, ouvindo: st.ouvindo, falando: st.falando, audioLiberado: audioLiberado(), exigeGesto: exigeGesto() });
+    if (plano.ligar) { st.conversa = true; gravarLS('vozConversa', '1'); }
+    if (plano.destravar) st.travada = false;
+    if (plano.liberarAudio) liberarAudio();
+    // iOS sem gesto: o som não toca; mostra o "toque para falar" já existente em vez de falhar calado
+    if (plano.pedirToque && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('devarea:toque'));
+    desenhar();
+    return plano;
+  }
   function taylor(acao: 'despertar' | 'nome' | 'parar', conf = 1) {
     if (!vivo) return;
     if (acao === 'despertar') {
-      st.conversa = true; gravarLS('vozConversa', '1'); st.turnoAcabou = true; st.forcarEnvio = false; st.travada = false;
-      calar(); desenhar(); bip();
+      st.turnoAcabou = true; st.forcarEnvio = false;
+      garantirConversa(); calar(); bip();
       ouvir({ manterFala: true });
       return;
     }
-    // "Taylor" a qualquer momento: liga a conversa por voz na conversa aberta e passa a ouvir
+    // "Taylor"/"escuta" a qualquer momento: garante a conversa por voz na conversa aberta e passa a ouvir
     if (!st.conversa) {
       if (acao !== 'nome') return;
-      st.conversa = true; gravarLS('vozConversa', '1'); st.travada = false; desenhar(); bip();
-    }
+      garantirConversa(); bip();
+    } else if (acao === 'nome' && st.travada) garantirConversa();
     // o ouvinte do PC também ouve a caixa de som: "Taylor" dito pela própria Taylor não pode calá-la
     const falouONome = /\b(taylor|escuta)\b/.test(normalizar(`${st.fila.map((f) => f.texto).join(' ')} ${st.recentes.slice(-1).join(' ')}`));
     if (acao === 'nome' && falouONome && (st.falando || Date.now() - st.fimFala < 2500) && conf < CONF_ECO) return;
     calar();
-    if (acao === 'nome') { st.travada = false; passarAVez(); descartarGravacao(); } // a próxima fala vai mesmo com o turno em andamento
+    if (acao === 'nome') { passarAVez(); descartarGravacao(); } // a próxima fala vai mesmo com o turno em andamento
     else {
       const id = sessaoId?.();
       if (id) api('POST', `/api/sessoes/${id}/parar`).catch(() => {});
@@ -696,5 +712,5 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     st.microfone?.getTracks().forEach((t) => t.stop()); st.microfone = null;
     if (temSintese() && speechSynthesis.onvoiceschanged === escolherVoz) speechSynthesis.onvoiceschanged = null;
   }
-  return { aoEvento, aoDelta, calar, pararDeOuvir, ouvir, taylor, estado: st, emConversa: () => st.conversa, destruir, liberarAudio, temReconhecimento: !!SR, aoPedido, cancelarPedido };
+  return { aoEvento, aoDelta, calar, pararDeOuvir, ouvir, taylor, estado: st, emConversa: () => st.conversa, destruir, liberarAudio, garantirConversa, temReconhecimento: !!SR, aoPedido, cancelarPedido };
 }
