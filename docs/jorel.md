@@ -12,3 +12,11 @@ Segundo assistente da tela, ao lado da Taylor. A Taylor continua a engenheira pr
 
 ## Fase 2: janela flutuante no PC
 A extensão do VS Code (`vscode-jorel/`) foi removida a pedido do usuário. O corpo de código do Jorel vai para uma janela flutuante transparente no PC (Electron, `overlay-jorel/`), invisível até o Jorel mostrar algo. Até lá, o painel de trechos fica na tela (preferência "Painel na tela", ligada por padrão).
+
+## Overlay no PC (`overlay-jorel/`, ver o README de lá)
+- App Electron local e opcional: janela transparente por cima das outras, sem roubar o foco, que mostra `/jorel/overlay`
+  (trechos, diff lado a lado, a parte "só na tela" da resposta) e some sozinha; click-through fora do cartão.
+- A voz do Jorel mora na overlay (Ctrl+Alt+J liga/desliga a escuta; bandeja mostra quando o microfone está ligado). No
+  Electron o reconhecimento é `lib/reconhecedor-overlay.ts` (VAD + `/api/voz/transcrever`).
+- Na overlay (`lib/modo-overlay.ts`): o ouvinte "Taylor" do PC é ignorado e a passagem de bastão por voz não navega a janela.
+- A extensão do VS Code foi removida; o caminho seguido é a overlay.
