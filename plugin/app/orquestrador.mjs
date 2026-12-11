@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { resumoParaPassagem } from './sessoes.mjs';
 import { opusPedeConfirmacao, TETO_OPUS_PADRAO } from './avisos.mjs';
+import { escolherModelo, ORIENTACAO_POLITICA } from './politica.mjs';
 import { listarConversasPc, acharConversaPc, lerConversaPc } from './conversas-pc.mjs';
 
 export const MAX_AGENTES = 4;
@@ -55,7 +56,8 @@ export function relatorioDoTurno(eventos, limite = 1500) {
 
 export function instrucoesDoOrquestrador() {
   return `- Agentes: você é o orquestrador desta conversa. Para trabalho separável (implementar, pesquisar, testar, operar Chrome/PC),
-  crie agentes Claude com agente_criar (sonnet por padrão; opus só para tarefa pesada; até ${MAX_AGENTES} ativos, o resto entra na fila).
+  crie agentes Claude com agente_criar (até ${MAX_AGENTES} ativos, o resto entra na fila).
+  ${ORIENTACAO_POLITICA}
   O agente NÃO viu a conversa: a tarefa precisa ser autocontida (objetivo, arquivos, restrições, critério de pronto).
   Cada agente roda liberado na própria worktree, aparece na lateral e, ao terminar, manda um relatório curto como
   mensagem "🤖 Agente ...". Mantenha seu contexto enxuto: leia o relatório, use agente_detalhes só se precisar e leve ao
@@ -129,20 +131,23 @@ chega nesta conversa quando ele terminar. A tarefa precisa ser autocontida: o ag
       tarefa: z.string().describe('prompt autocontido: objetivo, arquivos, restrições, critério de pronto'),
       titulo: z.string().describe('nome curto para a lateral'),
       pasta: z.string().optional().describe('pasta/repo base (padrão: a desta conversa)'),
-      modelo: z.enum(['sonnet', 'opus', 'haiku']).optional().describe('padrão sonnet'),
+      modelo: z.enum(['sonnet', 'opus', 'haiku']).optional().describe('omita para a política escolher: lookup/mensagem → haiku, implementação → sonnet, design/arquitetura → opus'),
+      effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional().describe('omita para o padrão do modelo (a política usa low em tarefa leve)'),
+      tamanho: z.enum(['P', 'M', 'G']).optional().describe('tamanho da tarefa, ajuda a política'),
       worktree: z.boolean().optional().describe('cria uma worktree própria (padrão true)'),
       confirmado: z.boolean().optional().describe('o usuário já autorizou gastar opus com a janela de 5 h no teto'),
     },
     async (a) => {
       const base = a.pasta || sessao.meta.worktree?.raiz || sessao.meta.pasta;
-      const modelo = a.modelo || 'sonnet';
       const pct = sessao.g.pctCincoHoras?.() ?? null;
       const teto = sessao.g.config?.().tetoOpus ?? TETO_OPUS_PADRAO;
-      if (modelo === 'opus' && !a.confirmado && opusPedeConfirmacao(pct, teto)) {
+      const esc = escolherModelo(a, { pct, teto });
+      const modelo = esc.modelo;
+      if (modelo === 'opus' && !esc.automatico && !a.confirmado && opusPedeConfirmacao(pct, teto)) {
         return erro(`A janela de 5 h está em ${Math.round(pct)}% (teto do opus: ${teto}%). Não iniciei o agente "${a.titulo}" como opus. Pergunte ao usuário se vale gastar; se ele autorizar, chame agente_criar de novo com confirmado=true. Ou use modelo sonnet.`);
       }
       const ativos = sessao.g.ativosDe(meu);
-      const opcoes = { pasta: base, modelo, modo: 'bypassPermissions', titulo: `🤖 ${a.titulo}`, pai: meu, tarefa: a.tarefa };
+      const opcoes = { pasta: base, modelo, effort: esc.effort || undefined, modo: 'bypassPermissions', titulo: `🤖 ${a.titulo}`, pai: meu, tarefa: a.tarefa };
       let ag;
       let aviso = '';
       try {
@@ -164,7 +169,7 @@ chega nesta conversa quando ele terminar. A tarefa precisa ser autocontida: o ag
       }
       ag.enviar({ texto: a.tarefa, conteudo: a.tarefa, origem: 'principal' });
       const branch = ag.meta.worktree?.branch || 'sem worktree';
-      return texto(`Agente [${id}] criado em ${ag.meta.pasta}, branch ${branch}. O relatório chega aqui quando terminar; siga com outra coisa.${aviso}`);
+      return texto(`Agente [${id}] criado em ${ag.meta.pasta}, branch ${branch}. O relatório chega aqui quando terminar; siga com outra coisa. Modelo ${modelo}${esc.effort ? `/${esc.effort}` : ''} (${esc.motivo}).${aviso}`);
     });
 
   const listar = tool('agente_listar', 'Lista os agentes desta conversa (estado, modelo, branch e relatório).', {},
