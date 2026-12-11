@@ -3,6 +3,7 @@ import './globals.css';
 import '../styles/tema-taylor.css';
 import '../styles/orquestrador.css';
 import '../styles/trilha.css';
+import '../styles/jorel.css';
 import { Providers } from '../components/Providers';
 import { Modais } from '../components/Modais';
 import { Lateral } from '../components/Lateral';

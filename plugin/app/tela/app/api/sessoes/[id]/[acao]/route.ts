@@ -30,7 +30,7 @@ const tratar = comErros(async (req, ctx) => {
   if (acao === 'mensagens' && metodo === 'POST') {
     const b = await lerJson(req);
     const { conteudo, anexos } = N.montarConteudo(s, b.texto, b.anexos);
-    if (b.voz) s.notaPendente = [s.notaPendente, N.NOTA_VOZ].filter(Boolean).join('\n\n');
+    if (b.voz) s.notaPendente = [s.notaPendente, s.meta.jorel ? N.NOTA_VOZ_JOREL : N.NOTA_VOZ].filter(Boolean).join('\n\n');
     s.enviar({ texto: b.texto, conteudo, anexos });
     return json({ ok: true });
   }

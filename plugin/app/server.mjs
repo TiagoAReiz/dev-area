@@ -8,6 +8,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { iniciarNucleo } from './nucleo.mjs';
 import { escutar } from './atualizar.mjs';
+import { cabecalhosDoPainelJorel } from './jorel.mjs';
 
 // Chaves de provedores ficam fora da pasta versionada, em ~/.dev-area/.env.
 // O Node carrega o arquivo antes de atender qualquer rota da tela.
@@ -134,6 +135,7 @@ function rotear(req, res) {
     return servirArquivo(res, arq);
   }
 
+  if (p === '/jorel/painel') for (const [k, v] of Object.entries(cabecalhosDoPainelJorel(req.headers.host))) res.setHeader(k, v);
   // o resto é do Next; o contexto da requisição vai em cabeçalhos internos (nunca os do cliente)
   for (const h of Object.keys(req.headers)) if (h.startsWith('x-devarea-')) delete req.headers[h];
   req.headers['x-devarea-local'] = ehLocalReq(req) ? '1' : '0';

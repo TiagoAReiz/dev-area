@@ -11,6 +11,7 @@ import { execFile } from 'node:child_process';
 import { IAS, executar as executarIa, estadoContas, motivoIndisponivel } from './ias.mjs';
 import { classificarErro } from './limites.mjs';
 import { pcDisponivel } from './pc.mjs';
+import { MODELO_JOREL, TITULO_JOREL, instrucoesDoJorel, entregarRelatorio } from './jorel.mjs';
 import { MAX_AGENTES, saiDoComputador, relatorioDoTurno, instrucoesDoAgente, instrucoesDoOrquestrador, contextoPosCompactacao } from './orquestrador.mjs';
 
 const MARGEM_LIMITE_MS = 90 * 1000;     // espera um pouco além do reset antes de retomar
@@ -59,6 +60,23 @@ export class Sessoes {
     }
   }
 
+  // Conversa principal viva (a Taylor), ou null.
+  principal() {
+    return [...this.mapa.values()].filter((s) => s.meta.principal && !s.meta.arquivada && !s.meta.jorel).sort((a, b) => b.meta.atualizada - a.meta.atualizada)[0] || null;
+  }
+
+  // O Jorel (parceiro de código): no máximo um ativo (não arquivado).
+  jorelAtivo() {
+    return [...this.mapa.values()].filter((s) => s.meta.jorel && !s.meta.arquivada).sort((a, b) => b.meta.atualizada - a.meta.atualizada)[0] || null;
+  }
+
+  // Cria o Jorel: sempre Sonnet, pede permissão como uma conversa comum, uma só ativa (devolve a que já existe).
+  async criarJorel({ pasta }) {
+    const ja = this.jorelAtivo();
+    if (ja) return ja;
+    return this.criar({ pasta, modelo: MODELO_JOREL, modo: 'default', titulo: TITULO_JOREL, jorel: true });
+  }
+
   // Quem cria ou adota agentes vira a principal, se nenhuma estiver marcada.
   garantirPrincipal(id) {
     if ([...this.mapa.values()].some((s) => s.meta.principal && !s.meta.arquivada)) return;
@@ -94,7 +112,7 @@ export class Sessoes {
   }
   limiteCompactar() { return this.config().compactarEm; }
 
-  async criar({ pasta, modelo, modo, titulo, retomar, worktree, effort, ia, pai, tarefa }) {
+  async criar({ pasta, modelo, modo, titulo, retomar, worktree, effort, ia, pai, tarefa, jorel }) {
     if (ia && !IAS[ia]) throw new Erro400(`IA desconhecida: ${ia}`);
     if (!pasta || !fs.existsSync(pasta) || !fs.statSync(pasta).isDirectory()) throw new Erro400(`pasta não existe: ${pasta}`);
     const id = crypto.randomBytes(6).toString('hex');
@@ -104,6 +122,7 @@ export class Sessoes {
       status: 'nova', criada: agora, atualizada: agora, custo: 0, claudeSid: retomar || null, arquivada: false, ia: ia || 'claude',
     };
     if (pai) { meta.pai = pai; meta.agente = { tarefa, relatorio: '', fim: null }; }
+    if (jorel) { meta.jorel = true; meta.modelo = MODELO_JOREL; meta.jorelModo = 'normal'; meta.ia = 'claude'; }
     // Worktree: a conversa trabalha numa cópia isolada do repo, numa branch própria.
     if (worktree && !retomar) {
       try {
@@ -228,9 +247,9 @@ class Sessao {
   get arqMeta() { return path.join(this.g.dir, `${this.meta.id}.json`); }
 
   publica() {
-    const { id, pasta, titulo, modelo, modeloReal, modo, effort, status, criada, atualizada, custo, arquivada, claudeSid, contexto, retomarEm, ia, pai, agente, principal } = this.meta;
+    const { id, pasta, titulo, modelo, modeloReal, modo, effort, status, criada, atualizada, custo, arquivada, claudeSid, contexto, retomarEm, ia, pai, agente, principal, jorel, jorelModo, bastaoDe } = this.meta;
     const contaAtual = this.contaDe(ia || 'claude');
-    return { id, ia: ia || 'claude', conta: contaAtual, pasta, titulo: titulo || path.basename(pasta), modelo, modeloReal, modo, effort: effort || '', status, retomarEm: status === 'limite' ? retomarEm || null : null, criada, atualizada, custo, arquivada, principal: !!principal,
+    return { id, ia: ia || 'claude', conta: contaAtual, pasta, titulo: titulo || path.basename(pasta), modelo, modeloReal, modo, effort: effort || '', status, retomarEm: status === 'limite' ? retomarEm || null : null, criada, atualizada, custo, arquivada, principal: !!principal, jorel: !!jorel, jorelModo: jorel ? jorelModo || 'normal' : null, bastaoDe: bastaoDe || null,
       claudeSid, contexto: contexto || null, pendentes: this.pendentes.size,
       agentes: this.meta.agentes || [], agentesAtivos: this.agentesAtivos(),
       worktree: this.meta.worktree ? { branch: this.meta.worktree.branch, base: this.meta.worktree.base, raiz: this.meta.worktree.raiz, removida: !!this.meta.worktree.removida } : null,
@@ -319,7 +338,7 @@ class Sessao {
       cwd: m.pasta,
       settingSources: ['user', 'project', 'local'],
       systemPrompt: { type: 'preset', preset: 'claude_code', append: `${instrucoesDaTela(this.g.pluginDir)}
-${m.pai ? instrucoesDoAgente(m.pasta, m.modo) : instrucoesDoOrquestrador()}` },
+${m.jorel ? instrucoesDoJorel({ pasta: m.pasta, modo: m.jorelModo || 'normal' }) : m.pai ? instrucoesDoAgente(m.pasta, m.modo) : instrucoesDoOrquestrador()}` },
       includePartialMessages: true,
       enableFileCheckpointing: true,
       permissionMode: m.modo,
@@ -446,6 +465,7 @@ ${m.pai ? instrucoesDoAgente(m.pasta, m.modo) : instrucoesDoOrquestrador()}` },
             erro: msg.subtype === 'success' ? undefined : (msg.errors || [msg.subtype]).join('; ') });
           this.mudar({ status: msg.subtype === 'success' ? 'pronta' : 'erro', custo: (this.meta.custo || 0) + (msg.total_cost_usd || 0) });
           if (this.meta.pai) this.reportarAoPrincipal(msg.subtype === 'success');
+          if (this.meta.jorel) entregarRelatorio({ sessoes: this.g, jorel: this, ok: msg.subtype === 'success' });
           this.marcarVisto('claude');
           this.atualizarContexto().then((c) => this.talvezCompactar(c));
           this.g.aoTerminarTurno?.(this);

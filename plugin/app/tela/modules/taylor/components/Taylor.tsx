@@ -25,6 +25,8 @@ import { flushSync } from 'react-dom';
 import { PainelNotificacoes } from './Notificacoes';
 import { useVisibilidadePush } from '../../../lib/notificacoes';
 import { PainelTrilha } from '../../trilha/components/PainelTrilha';
+import { CartaoJorel } from '../../jorel/components/CartaoJorel';
+import { useBastao } from '../../../lib/bastao';
 
 export { escolherPrincipal } from '../../../lib/celular';
 
@@ -75,6 +77,7 @@ export function Taylor({ id }: { id: string }) {
   const params = useSearchParams();
   const pedidoAgente = params.get('agente');
   const pedidoOuvir = params.get('ouvir') === '1';
+  const { paraJorel, jorel } = useBastao();
   const sessao = estado.sessoes[id];
   const eventos = estado.eventos[id];
   const delta = estado.delta[id] || '';
@@ -211,6 +214,7 @@ export function Taylor({ id }: { id: string }) {
     await api('POST', `/api/sessoes/${id}/mensagens`, { texto, anexos, voz: comVoz || undefined });
   }, [id]);
   const abrirAgente = useCallback((ag: string) => router.push(`/conversa/${id}?agente=${ag}`), [id, router]);
+  const chamarJorel = useCallback(() => { paraJorel(id, { ouvir: !!voz?.conversa }).catch((e) => toast(e.message, 5000)); }, [id, paraJorel, voz?.conversa, toast]);
 
   const respostaTexto = delta || ultimaResposta?.texto || '';
   const { falado, tela } = partirResposta(respostaTexto);
@@ -239,6 +243,7 @@ export function Taylor({ id }: { id: string }) {
   const itensMenu = [
     ...(ocupada ? [{ chave: 'parar', icone: '■', rotulo: 'Parar a Taylor', perigo: true, acao: () => { parar(); fecharMenu(); } }] : []),
     ...(nPendencias ? [{ chave: 'pendencias', icone: '!', rotulo: 'Pendências', conta: nPendencias, chama: true, acao: () => setAbaMenu('pendencias' as const) }] : []),
+    { chave: 'jorel', icone: '🤠', rotulo: jorel ? 'Passar pro Jorel' : 'Chamar o Jorel', acao: () => { fecharMenu(); chamarJorel(); } },
     { chave: 'camera', icone: '◉', rotulo: 'Câmera', acao: () => { camera.current?.click(); fecharMenu(); } },
     { chave: 'escrever', icone: '✎', rotulo: 'Escrever', acao: abrirEscrever },
     { chave: 'historico', icone: '☰', rotulo: 'Histórico', acao: () => { setHistorico(true); fecharMenu(); } },
@@ -255,6 +260,7 @@ export function Taylor({ id }: { id: string }) {
   return (
     <section id="taylor" className={`tl${historico ? ' com-historico' : ''}${estreito ? ' celular' : ''}${escrever ? ' com-texto' : ''}${nAnexos ? ' com-anexo' : ''}`}
       data-estado={estadoPresenca}>
+      {estreito ? <span className="quem quem-taylor quem-flutuante" aria-label="Você está falando com a Taylor"><i aria-hidden="true" />Taylor</span> : null}
       {estreito ? <BotaoMenuCelular aberto={menu} alerta={nPendencias > 0} aoClicar={() => (menu ? fecharMenu() : setMenu(true))} /> : (
       <header className="tl-topo">
         <button type="button" className="tl-icone btn-lateral tl-menu" title="Conversas" aria-label="Abrir conversas">☰</button>
@@ -270,6 +276,7 @@ export function Taylor({ id }: { id: string }) {
         </div>
         <div className="tl-topo-acoes">
           {ocupada ? <button type="button" className="tl-botao perigo" onClick={parar} title="Parar a Taylor">■ Parar</button> : null}
+          <button type="button" className="tl-botao quem-jorel-botao" onClick={chamarJorel} title="Passa o bastão para o Jorel, o parceiro de código (ou diga “passa pro Jorel”)">🤠 Chamar Jorel</button>
           <button type="button" className={`tl-botao${historico ? ' ativo' : ''}`} aria-expanded={historico} onClick={() => setHistorico((h) => !h)}
             title="Histórico da conversa">Histórico</button>
           <Link href="/?nova=1" className="tl-botao" title="Nova conversa">+ Nova</Link>
@@ -284,6 +291,7 @@ export function Taylor({ id }: { id: string }) {
           <aside className="tl-coluna tl-esq">
             <PainelAgentes filhos={filhos} aoAbrir={abrirAgente} />
             <PainelVigias />
+            <CartaoJorel de={id} />
             <PainelTrilha />
           </aside>
         )}

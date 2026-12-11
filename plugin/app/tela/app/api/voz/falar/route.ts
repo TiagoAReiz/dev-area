@@ -8,11 +8,12 @@ export const runtime = 'nodejs';
 
 export const POST = async (req: Request): Promise<Response> => {
   try {
-    const { texto } = await lerJson(req);
+    const { texto, voz: personagem } = await lerJson(req);
+    const quem = personagem === 'jorel' ? 'jorel' : undefined; // só as vozes conhecidas
     const voz = nucleo().voz;
-    const fluxo: ReadableStream<Uint8Array> | null = await voz.falarFluxo(texto);
+    const fluxo: ReadableStream<Uint8Array> | null = await voz.falarFluxo(texto, { voz: quem });
     if (fluxo) return new Response(fluxo, { status: 200, headers: { 'content-type': 'audio/pcm;rate=24000', 'cache-control': 'no-store' } });
-    const wav: Buffer = await voz.falar(texto);
+    const wav: Buffer = await voz.falar(texto, { voz: quem });
     return new Response(new Uint8Array(wav), {
       status: 200,
       headers: { 'content-type': 'audio/wav', 'content-length': String(wav.length), 'cache-control': 'no-store' },

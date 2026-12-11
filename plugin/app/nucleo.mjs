@@ -19,8 +19,9 @@ import { Previews, ErroPreview, sugerirComando } from './preview.mjs';
 import { Projetos, workfolderPadrao } from './projetos.mjs';
 import { criarProjeto, problemaNoNome, ErroProjeto } from './criar-projeto.mjs';
 import { Voz, NOTA_VOZ } from './voz.mjs';
+import { NOTA_VOZ_JOREL, passarParaJorel, passarParaTaylor, MODOS_JOREL, lerCaderno } from './jorel.mjs';
 import { Taylor } from './taylor.mjs';
-import { estadoContas, abrirLogin, instalar as instalarIa, IAS, abrirNoVscode, usarChaveNoGemini, aoExecutar, comando, modeloGeminiPadrao } from './ias.mjs';
+import { estadoContas, abrirLogin, instalar as instalarIa, IAS, abrirNoVscode, abrirArquivoNoVscode, usarChaveNoGemini, aoExecutar, comando, modeloGeminiPadrao } from './ias.mjs';
 import { Contas, ErroConta, statusLogin } from './contas.mjs';
 import { RegistroUso, ultimoSnapshotCodex, limitesCodexAoVivo, itemClaude, itemCodex, itemGemini } from './limites.mjs';
 import { Atualizador, ErroAtualizacao } from './atualizar.mjs';
@@ -306,7 +307,7 @@ ${v.entao && !r.semAcao
     cacheRepos = { t: Date.now(), lista: [...achados] };
     return cacheRepos.lista;
   }
-  const voz = new Voz(AREA);
+  const voz = new Voz(AREA, { config: () => sessoes.config() });
   const projetos = new Projetos({
     // worktrees das conversas ficam de fora: vale o repo principal
     pastasLocais: () => [...sessoes.lista().map((s) => s.worktree?.raiz || s.pasta), ...tarefas.todas().map((t) => t.pasta),
@@ -484,8 +485,8 @@ ${v.entao && !r.semAcao
     ehLocal, ehPrivado, origemReq, ehLocalReq, autorizado, nomeDoAparelho,
     // usados por rotas (rede, contas, projetos, voz, sessões): os route handlers não importam os módulos de back
     ipsDaRede, estadoTailscale, ligarServeTailscale, instalarTailscale, loginTailscale, abrirNoNavegador,
-    estadoContas, abrirLogin, instalarIa, IAS, abrirNoVscode, usarChaveNoGemini, statusLogin, comando,
-    criarProjeto, problemaNoNome, workfolderPadrao, sugerirComando, raizDoRepo, NOTA_VOZ,
+    estadoContas, abrirLogin, instalarIa, IAS, abrirNoVscode, abrirArquivoNoVscode, usarChaveNoGemini, statusLogin, comando,
+    criarProjeto, problemaNoNome, workfolderPadrao, sugerirComando, raizDoRepo, NOTA_VOZ, NOTA_VOZ_JOREL, passarParaJorel, passarParaTaylor, MODOS_JOREL, lerCaderno,
     Erro400, ErroAtualizacao, ErroProjeto, ErroConta,
   };
   globalThis.__devarea = n;
