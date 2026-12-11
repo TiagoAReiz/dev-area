@@ -22,7 +22,6 @@ export function CartaoJorel({ de, aoPassar }: { de: string; aoPassar?: () => voi
           </Link>
         </div>
       ) : <p className="tl-vazio">Sem Jorel por perto. Ele olha e comenta código ao seu lado, sem encher o meu contexto.</p>}
-      {jorel && local ? <a className="tl-mais" href="vscode://dev-area.jorel/painel" title="Os trechos de código do Jorel ficam na extensão do VS Code">🧩 Trechos no VS Code</a> : null}
       <button type="button" className="tl-mais" onClick={chamar}>{jorel ? '→ Passar pro Jorel' : '＋ Chamar o Jorel'}</button>
     </Painel>
   );

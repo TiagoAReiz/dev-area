@@ -64,11 +64,11 @@ const partirResposta = (texto: string) => {
   return m ? { falado: m[1].trim(), tela: m[2].trim() } : { falado: texto.trim(), tela: '' };
 };
 
-// Preferência: mostrar o painel de trechos aqui na tela (padrão: não; os trechos vão para a extensão do VS Code, vscode-jorel/).
+// Preferência: mostrar o painel de trechos aqui na tela (padrão: sim, até existir a janela flutuante do Jorel).
 const CHAVE_PAINEL = 'devarea-jorel-painel-na-tela';
 function usePainelNaTela(): [boolean, (v: boolean) => void] {
-  const [ligado, setLigado] = useState(false);
-  useEffect(() => { try { setLigado(localStorage.getItem(CHAVE_PAINEL) === '1'); } catch { /* sem storage */ } }, []);
+  const [ligado, setLigado] = useState(true);
+  useEffect(() => { try { setLigado(localStorage.getItem(CHAVE_PAINEL) !== '0'); } catch { /* sem storage */ } }, []);
   const mudar = useCallback((v: boolean) => { setLigado(v); try { localStorage.setItem(CHAVE_PAINEL, v ? '1' : '0'); } catch { /* sem storage */ } }, []);
   return [ligado, mudar];
 }
@@ -203,8 +203,7 @@ export function Jorel({ id }: { id: string }) {
           )}
         </div>
         <div className="tl-topo-acoes">
-          {local ? <a className="tl-botao" href="vscode://dev-area.jorel/painel" title="Abre o painel de trechos do Jorel no VS Code (extensão vscode-jorel)">🧩 Abrir no VS Code</a> : null}
-          <button type="button" className={`tl-botao${comPainel ? ' ativo' : ''}`} aria-pressed={comPainel} onClick={() => setPainelNaTela(!comPainel)} title="Mostra os trechos do Jorel aqui na tela também (por padrão eles ficam só no VS Code)">Painel na tela</button>
+          <button type="button" className={`tl-botao${comPainel ? ' ativo' : ''}`} aria-pressed={comPainel} onClick={() => setPainelNaTela(!comPainel)} title="Mostra ou esconde os trechos do Jorel aqui na tela">Painel na tela</button>
           {ocupada ? <button type="button" className="tl-botao perigo" onClick={parar} title="Parar o Jorel">■ Parar</button> : null}
           <button type="button" className={`tl-botao${trocando ? ' ativo' : ''}`} onClick={() => setTrocando((t) => !t)} title="Trocar o projeto (começa um Jorel novo na outra pasta; o caderno continua)">Projeto</button>
           <button type="button" className="tl-botao quem-taylor-botao" onClick={voltar} title="Passa o bastão de volta: o Jorel manda um relatório para a Taylor">↩ Voltar pra Taylor</button>
