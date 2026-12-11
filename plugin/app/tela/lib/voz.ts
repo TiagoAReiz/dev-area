@@ -4,6 +4,15 @@
 const PAUSA_ENVIO_MS = 1700;
 const PAUSA_FINAL_MS = 800; // com resultado final do reconhecimento a frase já fechou: manda mais cedo
 const CORTE_TELA = /^\s*---\s*$/m; // o que vem depois de uma linha "---" fica só na tela
+// Reação na hora (conversa por voz): logo que o pedido sai, a Taylor fala uma frase curta escrita pelo Gemini
+// (/api/voz/reagir) enquanto o agente já trabalha; e, se o trabalho demora calada, dá avisos curtos do que está fazendo.
+// Só preenche silêncio: falando, ouvindo você ou com o turno já encerrado, não fala. localStorage vozAvisos=0 desliga.
+const AVISO_PRIMEIRO_MS = 20000; // silêncio (desde a última fala) até o primeiro aviso de progresso
+const AVISO_INTERVALO_MS = 40000; // e entre um aviso e outro
+const AVISOS_MAX = 4; // por pedido: cada aviso gasta duas requisições do Gemini (texto + voz)
+const VERIFICAR_AVISO_MS = 3000;
+const MAX_ATIVIDADES = 10;
+const REACOES_RESERVA = ['Beleza, já vou ver isso.', 'Certo, deixa comigo.', 'Ok, começando aqui.'];
 
 const normalizar = (s: unknown): string => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9\s]/g, ' ');
 const palavras = (s: unknown): string[] => normalizar(s).split(/\s+/).filter((w) => w.length > 1);
@@ -44,13 +53,18 @@ export function proximoTrecho(texto: string, desde: number): { trecho: string; a
 }
 
 type ItemFila = { texto: string; audio?: Promise<Response | null> };
+// pedido em andamento (para a reação e os avisos): pendentes = pedidos sem 'fim' ainda (mandar durante o trabalho enfileira)
+type Turno = {
+  id: number; sessao?: string; pedido: string; pendentes: number; inicio: number; atividades: string[];
+  avisos: number; ultimoAviso: number; pausado: boolean; pedindo: boolean; timer: any;
+};
 type EstadoVoz = {
   ouvindo: boolean; querOuvir: boolean; falando: boolean; fila: ItemFila[]; geracao: number; tocando: boolean;
   conversa: boolean; ler: boolean; interromper: boolean;
   recentes: string[]; fimFala: number; forcarEnvio: boolean; vezAte: number; travada: boolean;
   rec: any; base: string; final: string; timer: any; voz: SpeechSynthesisVoice | null; turnoAcabou: boolean;
   falado: number; piper: boolean; audio: HTMLAudioElement | null; fluxo: { parar(): void } | null; taylorPc: boolean;
-  porResposta: boolean; resposta: string; geminiSemCotaAte: string | null;
+  porResposta: boolean; resposta: string; geminiSemCotaAte: string | null; gemini: boolean; turno: Turno | null;
   transcricao: boolean; gravador: MediaRecorder | null; pedacos: Blob[]; microfone: MediaStream | null;
 };
 // Resumo do estado da voz mandado em window 'devarea:voz' a cada mudança (vivo=false: o controle foi destruído).
@@ -86,6 +100,8 @@ export type ControleVoz = {
   destruir(): void; // tira o que a voz ligou no documento (a versão sem React vivia a página inteira)
   liberarAudio(): void; // chamar dentro de um toque: o iOS só deixa tocar som (AudioContext e voz do sistema) depois de um gesto
   temReconhecimento: boolean;
+  aoPedido(texto: string): void; // o compositor chama ao enviar: liga a reação na hora e os avisos de progresso
+  cancelarPedido(): void; // o envio falhou: não fala a reação
 };
 export type OpcoesVoz = {
   entrada: HTMLTextAreaElement;
@@ -109,7 +125,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     recentes: [], fimFala: 0, forcarEnvio: false, vezAte: 0, travada: false,
     rec: null, base: '', final: '', timer: null, voz: null, turnoAcabou: true,
     falado: 0, piper: false, audio: null, fluxo: null, taylorPc: false,
-    porResposta: false, resposta: '', geminiSemCotaAte: null,
+    porResposta: false, resposta: '', geminiSemCotaAte: null, gemini: false, turno: null,
     transcricao: false, gravador: null, pedacos: [], microfone: null,
   };
   let vivo = true;
@@ -130,6 +146,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
       toast(`Voz do Gemini sem cota até ${hora}: usando a voz local.`, 5000);
     }
     st.geminiSemCotaAte = semCota;
+    st.gemini = !!r.gemini && !semCota;
   }).catch(() => {});
   atualizarVoz();
 
@@ -448,6 +465,92 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     else if (!entrada.value.trim()) pararDeOuvir(true);
   }
 
+  // ---------------------------------------------------------------- reação na hora e avisos de progresso
+  let turnoSeq = 0;
+  const avisosLigados = () => lerLS('vozAvisos') !== '0';
+  function pararTurno() {
+    if (st.turno) clearInterval(st.turno.timer);
+    st.turno = null;
+  }
+  // a Taylor só preenche silêncio: nada tocando, nada na fila, a vez não é sua e o pedido segue vivo nesta conversa
+  const silencio = () => !st.falando && !st.fila.length;
+  const turnoVivo = (t: Turno) => vivo && st.turno === t && t.pendentes > 0 && !t.pausado && st.conversa && !vezDoUsuario()
+    && (!t.sessao || t.sessao === sessaoId?.());
+  async function pedirReacao(t: Turno, tipo: 'inicio' | 'progresso', extra: { contexto?: string; atividades?: string[] } = {}): Promise<string | null> {
+    try {
+      const r = await fetch('/api/voz/reagir', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(7000),
+        body: JSON.stringify({ pedido: t.pedido, tipo, ...extra }),
+      });
+      const j = await r.json().catch(() => ({}));
+      return r.ok && typeof j.texto === 'string' && j.texto.trim() ? j.texto.trim() : null;
+    } catch { return null; }
+  }
+  function aoPedido(texto: string) {
+    if (!vivo || !st.conversa) return;
+    st.turnoAcabou = false; // turno em andamento: o que você falar agora espera o fim (como no envio por voz)
+    const pedido = String(texto || '').replace(/\s+/g, ' ').trim();
+    if (!pedido || !avisosLigados()) return;
+    const contexto = st.recentes[st.recentes.length - 1] || '';
+    const pendentes = (st.turno?.pendentes || 0) + 1;
+    pararTurno();
+    const agora = Date.now();
+    const t: Turno = { id: ++turnoSeq, sessao: sessaoId?.(), pedido, pendentes, inicio: agora, atividades: [], avisos: 0,
+      ultimoAviso: 0, pausado: false, pedindo: true, timer: null };
+    st.turno = t;
+    t.timer = setInterval(() => { void verificarAviso(t); }, VERIFICAR_AVISO_MS);
+    void (async () => {
+      const escrito = await pedirReacao(t, 'inicio', { contexto });
+      t.pedindo = false;
+      // já falou algo desde o pedido (resposta rápida, trecho do motor local): a reação ficou velha
+      if (!turnoVivo(t) || !silencio() || st.fimFala > t.inicio) return;
+      t.ultimoAviso = Date.now();
+      falar(escrito || REACOES_RESERVA[t.id % REACOES_RESERVA.length]);
+    })();
+  }
+  function cancelarPedido() {
+    const t = st.turno;
+    if (!t) return;
+    if (t.pendentes > 1) t.pendentes--; else pararTurno();
+  }
+  async function verificarAviso(t: Turno) {
+    if (st.turno !== t) return clearInterval(t.timer);
+    if (t.sessao && t.sessao !== sessaoId?.()) return pararTurno(); // trocou de conversa
+    if (!st.gemini || t.pedindo || t.avisos >= AVISOS_MAX || !t.atividades.length) return;
+    if (!turnoVivo(t) || !silencio() || entrada.value.trim()) return;
+    const desde = Math.max(t.inicio, st.fimFala, t.ultimoAviso);
+    if (Date.now() - desde < (t.avisos ? AVISO_INTERVALO_MS : AVISO_PRIMEIRO_MS)) return;
+    const atividades = t.atividades; t.atividades = [];
+    t.pedindo = true;
+    const escrito = await pedirReacao(t, 'progresso', { atividades });
+    t.pedindo = false;
+    t.ultimoAviso = Date.now(); // falhou: espera o intervalo antes de tentar de novo
+    if (!escrito || !turnoVivo(t) || !silencio() || entrada.value.trim()) return;
+    t.avisos++;
+    falar(escrito);
+  }
+  // evento da conversa -> linha curta para o Gemini contar o que está acontecendo
+  function anotarAtividade(ev: any) {
+    const t = st.turno;
+    if (!t) return;
+    let linha = '';
+    if (ev.k === 'texto') linha = `O agente escreveu: ${limparParaFala(parteFalada(ev.texto)).slice(0, 200)}`;
+    else if (ev.k === 'ferramenta' && ev.tipo !== 'oculta') {
+      if (ev.tipo === 'plano') {
+        try {
+          const itens = JSON.parse(ev.detalhe || '[]');
+          const agora = itens.find((i: any) => i?.status === 'in_progress') || itens.find((i: any) => i?.status === 'pending');
+          if (agora?.texto) linha = `Plano: agora "${String(agora.texto).slice(0, 120)}" (${ev.resumo || ''} feitos)`;
+        } catch { /* plano ilegível: ignora */ }
+      } else {
+        const nome = ev.tipo === 'agente' ? 'Chamou um agente' : String(ev.rotulo || ev.nome || 'Ação');
+        linha = `${ev.pai ? '(subagente) ' : ''}${nome}${ev.resumo ? `: ${String(ev.resumo).slice(0, 140)}` : ''}`;
+      }
+    }
+    if (!linha.trim()) return;
+    t.atividades = [...t.atividades, linha].slice(-MAX_ATIVIDADES);
+  }
+
   // ---------------------------------------------------------------- eventos da conversa atual
   function aoDelta(texto: string) {
     if (!lendo() || st.porResposta) return; // por resposta: espera o turno acabar
@@ -456,6 +559,12 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     while ((p = proximoTrecho(texto, st.falado))) { falar(p.trecho); st.falado = p.ate; }
   }
   function aoEvento(ev: any) {
+    if (st.turno) {
+      if (ev.k === 'texto' || ev.k === 'ferramenta') { anotarAtividade(ev); st.turno.pausado = false; }
+      else if (ev.k === 'pergunta' || ev.k === 'permissao') st.turno.pausado = true; // espera você: aviso não ajuda
+      else if (ev.k === 'resposta') st.turno.pausado = false;
+      else if (ev.k === 'fim') { if (--st.turno.pendentes <= 0) pararTurno(); }
+    }
     if (ev.k === 'texto') {
       if (lendo()) {
         const falada = parteFalada(ev.texto);
@@ -565,9 +674,9 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   function destruir() {
     vivo = false;
     document.removeEventListener('keydown', aoTeclar);
-    pararDeOuvir(true); calar(); descartarGravacao();
+    pararDeOuvir(true); calar(); descartarGravacao(); pararTurno();
     st.microfone?.getTracks().forEach((t) => t.stop()); st.microfone = null;
     if (temSintese() && speechSynthesis.onvoiceschanged === escolherVoz) speechSynthesis.onvoiceschanged = null;
   }
-  return { aoEvento, aoDelta, calar, pararDeOuvir, ouvir, taylor, estado: st, emConversa: () => st.conversa, destruir, liberarAudio, temReconhecimento: !!SR };
+  return { aoEvento, aoDelta, calar, pararDeOuvir, ouvir, taylor, estado: st, emConversa: () => st.conversa, destruir, liberarAudio, temReconhecimento: !!SR, aoPedido, cancelarPedido };
 }
