@@ -19,6 +19,7 @@
     "/api/eventos": {},
     "/api/issues": {},
     "/api/jorel": {},
+    "/api/jorel/trechos": {},
     "/api/limites": {},
     "/api/pastas": {},
     "/api/projetos": {},

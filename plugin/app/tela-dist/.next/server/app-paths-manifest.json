@@ -20,6 +20,7 @@
   "/api/eventos/route": "app/api/eventos/route.js",
   "/api/issues/route": "app/api/issues/route.js",
   "/api/jorel/route": "app/api/jorel/route.js",
+  "/api/jorel/trechos/route": "app/api/jorel/trechos/route.js",
   "/api/limites/route": "app/api/limites/route.js",
   "/api/pastas/route": "app/api/pastas/route.js",
   "/api/projetos/clonar/route": "app/api/projetos/clonar/route.js",

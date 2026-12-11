@@ -20,6 +20,7 @@
   "/api/eventos/route": "/api/eventos",
   "/api/issues/route": "/api/issues",
   "/api/jorel/route": "/api/jorel",
+  "/api/jorel/trechos/route": "/api/jorel/trechos",
   "/api/limites/route": "/api/limites",
   "/api/pastas/route": "/api/pastas",
   "/api/projetos/clonar/route": "/api/projetos/clonar",
