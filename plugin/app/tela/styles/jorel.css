@@ -36,6 +36,7 @@ html[data-tema="taylor"] body:has(#taylor[data-quem="jorel"]) {
   background-attachment: fixed;
 }
 #taylor.jorel .tl-palco { grid-template-columns: minmax(220px, .8fr) minmax(300px, 1.25fr) minmax(320px, 1.25fr); }
+#taylor.jorel.sem-painel .tl-palco { grid-template-columns: minmax(220px, .8fr) minmax(300px, 1.6fr); }
 #taylor.jorel.estreito .tl-palco { grid-template-columns: 1fr; }
 #taylor.jorel.estreito .tl-centro { justify-content: center; overflow: visible; }
 #taylor.jorel.estreito .tl-presenca { --tam: min(60vw, 36vh, 320px); }
