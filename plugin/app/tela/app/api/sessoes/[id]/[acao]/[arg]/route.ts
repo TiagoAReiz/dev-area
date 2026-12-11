@@ -13,7 +13,9 @@ const tratar = comErros(async (req, ctx) => {
   const s = nucleo().sessoes.pegar(id);
   if (!s) return json({ erro: 'sessão não encontrada' }, 404);
   if (acao === 'responder' && req.method === 'POST') {
-    s.responder(decodeURIComponent(arg), await lerJson(req));
+    // só o que a tela manda: "por" (quem decidiu, na trilha) é do servidor
+    const { decisao, mensagem, respostas } = await lerJson(req);
+    s.responder(decodeURIComponent(arg), { decisao, mensagem, respostas });
     return json({ ok: true });
   }
   if (acao === 'voltar' && req.method === 'POST') {

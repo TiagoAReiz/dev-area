@@ -62,8 +62,14 @@ Abra pelo atalho **dev-area** (ou peça ao Claude "abre a tela", ou `/dev-area:t
 - **Várias ao mesmo tempo:** a lateral mostra todas as conversas com status (trabalhando, precisa de você, pronta) e também
   as sessões abertas no terminal, que dá pra trazer pra tela.
 - Trocar modelo/permissões no meio da conversa, parar (botão ou Esc), arquivar, retomar depois (o histórico fica salvo).
+- **Trilha de auditoria (`/trilha`):** tudo o que a Taylor, as conversas, os agentes e os vigias fizeram, com quando, o quê,
+  o que disparou (você, vigia, agente, "Olá Taylor", retomada) e como terminou. Abre em **Sem te perguntar** (o que rodou
+  sem uma mensagem sua ou sem pedir permissão), com filtros por tipo, resultado, origem, período e busca, e exporta em JSON.
+  Comandos que saem do computador, apagam ou reescrevem, merges e cliques em páginas/no PC ficam marcados como sensíveis;
+  senhas e tokens viram `[segredo]` antes de gravar. Na Taylor, o painel "Sem te perguntar" mostra as últimas. Guarda 90 dias
+  (`DEV_AREA_AUDITORIA_DIAS`), um arquivo por dia em `~/.dev-area/app/auditoria/`.
 
-Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, log do servidor). Porta: `4848` (`DEV_AREA_PORTA`).
+Dados da tela: `~/.dev-area/app/` (conversas, anexos, vigias, trilha, log do servidor). Porta: `4848` (`DEV_AREA_PORTA`).
 
 ## Worktree, mudanças, voltar atrás e auto merge
 

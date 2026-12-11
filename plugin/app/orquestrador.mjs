@@ -165,7 +165,7 @@ chega nesta conversa quando ele terminar. A tarefa precisa ser autocontida: o ag
       const ag = filho(id);
       if (!ag) return desconhecido();
       try {
-        ag.responder(pedido, { decisao, mensagem });
+        ag.responder(pedido, { decisao, mensagem, por: 'taylor' });
         return texto(decisao === 'permitir' ? 'Permitido.' : 'Negado.');
       } catch (e) {
         return erro(e.message);

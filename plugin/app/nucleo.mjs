@@ -25,6 +25,7 @@ import { Contas, ErroConta, statusLogin } from './contas.mjs';
 import { RegistroUso, ultimoSnapshotCodex, limitesCodexAoVivo, itemClaude, itemCodex, itemGemini } from './limites.mjs';
 import { Atualizador, ErroAtualizacao } from './atualizar.mjs';
 import { Push, ErroPush, ligarNotificacoes } from './push.mjs';
+import { Auditoria, CATEGORIAS as CATEGORIAS_AUDITORIA, GATILHOS as GATILHOS_AUDITORIA } from './auditoria.mjs';
 
 export function nucleo() {
   const n = globalThis.__devarea;
@@ -66,11 +67,14 @@ export function iniciarNucleo(opcoes = {}) {
     eventos.emit('ev', { sid, ev });
   };
   let vigias;
+  // Trilha de auditoria: cada ação das conversas, agentes, vigias e notificações, com gatilho e resultado (auditoria.mjs).
+  const auditoria = new Auditoria({ dir: path.join(APP, 'auditoria'), emitir: (item) => emitir(null, { k: 'auditoria', item }) });
   const contas = new Contas({ arquivo: path.join(APP, 'contas.json'), raiz: path.join(AREA, 'contas') });
   const pontePc = new PontePc();
   const logPc = new LogPc(path.join(APP, 'pc'));
   const sessoes = new Sessoes({ contas, dir: path.join(APP, 'sessoes'), pluginDir: PLUGIN, emitir,
     mcp: (sessao) => ferramentasDeVigia({ vigias, sessao, aoCriar: (v) => anotarVigia(v, 'criado'), ponte: pontePc, logPc }) });
+  sessoes.observar = (s, ev) => auditoria.observar(s, ev);
 
   // Quando um vigia dispara: manda a instrução para a conversa de origem (ou abre uma nova na pasta).
   async function dispararVigia(v, r) {
@@ -107,6 +111,9 @@ ${v.entao && !r.semAcao
   let rede;
   const push = new Push({ dir: APP, aparelhoExiste: (id) => id === 'pc' || !!rede?.cfg.aparelhos.some((a) => a.id === id) });
   const notif = ligarNotificacoes({ push });
+  push.aoEnviar = ({ evento, enviados, alvos }) => auditoria.registrar({ cat: 'push', gatilho: 'sistema', acao: 'Mandou notificação no celular',
+    resumo: [evento.titulo, evento.corpo].filter(Boolean).join(': '), resultado: enviados ? 'ok' : 'erro',
+    extra: `${enviados} de ${alvos} aparelho${alvos === 1 ? '' : 's'}`, ferramenta: evento.tipo });
   sessoes.aoTerminarTurno = (s) => { publicarUso(); if (s) notif.turno(s); };
   sessoes.aoPendente = (s, ev) => notif.pendente(s, ev);
   sessoes.aoAgenteTerminar = (s, ok, relatorio) => notif.agente(s, ok, relatorio);
@@ -188,7 +195,7 @@ ${v.entao && !r.semAcao
   const atualizador = new Atualizador({ versaoAtual: VERSAO, appDir: AQUI, porta: PORTA, arqPendente: path.join(APP, 'atualizacao.json'),
     arqLog: path.join(APP, 'servidor.log'), sessoes: () => sessoes.lista(), emitir: (ev) => emitir(null, ev), encerrar: () => encerrar() });
 
-  vigias = new Vigias({ arquivo: path.join(APP, 'vigias.json'), pluginDir: PLUGIN, disparar: dispararVigia,
+  vigias = new Vigias({ arquivo: path.join(APP, 'vigias.json'), pluginDir: PLUGIN, disparar: dispararVigia, auditar: (item) => auditoria.registrar(item),
     emitir: (ev) => { emitir(null, ev); if (ev.acao === 'cancelado') anotarVigia(ev.vigia, 'cancelado'); } });
 
   // Contexto git/GitHub de uma pasta (para pré-preencher vigias de PR/CI)
@@ -434,6 +441,8 @@ ${v.entao && !r.semAcao
     const cfg = sessoes.config();
     const s = await sessoes.criar({ pasta: cfg.taylorPasta || os.homedir(), modo: cfg.taylorModo || 'bypassPermissions', titulo: 'Taylor' });
     const id = s.meta.id;
+    auditoria.registrar({ cat: 'sessao', gatilho: 'voz', acao: 'Acordou com "Olá Taylor"', resumo: `abriu uma conversa de voz em ${path.basename(s.meta.pasta || '') || 'casa'}`,
+      resultado: 'ok', ator: { tipo: 'taylor', id, nome: 'Taylor' }, pasta: s.meta.pasta, extra: `modo ${s.meta.modo || cfg.taylorModo || 'bypassPermissions'}` });
     emitir(null, { k: 'taylor', acao: 'despertar', sessao: id });
     if (eventos.listenerCount('ev') === 0) abrirNavegador(`http://127.0.0.1:${PORTA}/conversa/${id}?taylor=1`);
   }
@@ -447,6 +456,7 @@ ${v.entao && !r.semAcao
     if (encerrando) return;
     encerrando = true;
     sessoes.encerrarTodas();
+    auditoria.encerrar();
     pontePc.fechar();
     taylor.desligar();
     voz.fechar();
@@ -464,6 +474,7 @@ ${v.entao && !r.semAcao
   const n = {
     VERSAO, PORTA, COOKIE, TOKEN, AREA, APP, PLUGIN, DADOS, AQUI, TIPOS,
     sessoes, vigias, tarefas, previews, contas, rede, projetos, voz, taylor, atualizador, registroUso, push, aparelhoDoCookie,
+    auditoria, CATEGORIAS_AUDITORIA, GATILHOS_AUDITORIA,
     TIPOS_VIGIA,
     eventos, emitir,
     ligarRede, desligarRede, servidoresRede, registrarServidor, encerrar,
