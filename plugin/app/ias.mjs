@@ -271,6 +271,19 @@ export function abrirNoVscode(pasta) {
   spawn(vs.cmd, [...vs.pre, pasta], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, VSCODE_DEV: '', ...vs.env } }).unref();
 }
 
+// Abre um arquivo numa linha (code -g arquivo:linha) dentro da pasta do projeto. O arquivo precisa ficar dentro da pasta.
+export function abrirArquivoNoVscode(pasta, arquivo, linha = 1) {
+  const vs = vscode();
+  if (!vs) throw new Error('VS Code não encontrado neste computador');
+  if (!pasta || !fs.existsSync(pasta)) throw new Error('pasta inválida');
+  const alvo = path.resolve(pasta, String(arquivo || ''));
+  const rel = path.relative(path.resolve(pasta), alvo);
+  if (!arquivo || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('arquivo fora da pasta do projeto');
+  if (!fs.existsSync(alvo) || !fs.statSync(alvo).isFile()) throw new Error('arquivo não existe');
+  const n = Math.max(1, Math.floor(Number(linha) || 1));
+  spawn(vs.cmd, [...vs.pre, pasta, '-g', `${alvo}:${n}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, VSCODE_DEV: '', ...vs.env } }).unref();
+}
+
 const RUIDO = /ripgrep is not available|mcp issues detected|falling back to greptool|^\s*at /i;
 function resumirErro(r) {
   return r.err.split('\n').filter((l) => l.trim() && !RUIDO.test(l)).slice(-3).join(' ') || `exit ${r.codigo}`;

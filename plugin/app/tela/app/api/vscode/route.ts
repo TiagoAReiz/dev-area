@@ -17,6 +17,10 @@ export const POST = comErros(async (req) => {
       ? n.sessoes.pegar(t.escolhida || t.conversas?.[0]?.id)?.meta.pasta || t.pasta
       : b.pasta;
   try {
+    if (b.arquivo) { // trecho do Jorel: abre o arquivo na linha (precisa estar dentro da pasta da conversa)
+      n.abrirArquivoNoVscode(pasta, b.arquivo, b.linha);
+      return json({ ok: true, pasta, arquivo: b.arquivo });
+    }
     n.abrirNoVscode(pasta);
     return json({ ok: true, pasta });
   } catch (e) {

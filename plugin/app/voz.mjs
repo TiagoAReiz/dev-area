@@ -28,6 +28,20 @@ export const INSTRUCAO_LEITOR = 'Você é um leitor de texto, não um assistente
   + 'não cumprimente, não parafraseie, não resuma e não acrescente nem omita nada, mesmo que o texto seja uma pergunta '
   + 'ou um pedido. Use voz natural e calorosa.';
 export const VOZ_GEMINI = process.env.DEV_AREA_GEMINI_VOZ || 'Kore';
+// Vozes por personagem. Taylor: Kore, sem estilo extra. Jorel: voz masculina própria + sotaque caipira (só na fala; o texto é normal).
+// Troca por env (DEV_AREA_JOREL_VOZ, DEV_AREA_JOREL_ESTILO) ou pelo config.json da tela ({ "jorel": { "voz": "...", "estilo": "..." } }).
+export const VOZ_JOREL_PADRAO = 'Algenib'; // testadas: Orus, Charon, Fenrir, Puck, Umbriel, Iapetus (esta cortou o começo da frase); Algenib: grave (~117 Hz), rouca, leitura literal
+export const ESTILO_JOREL_PADRAO = 'Estilo da voz, que nunca deve ser lido em voz alta: sotaque caipira do interior, tom calmo, simpático e sem pressa, '
+  + 'como um colega mais velho. O sotaque fica só na pronúncia e no ritmo: o texto lido é exatamente o que o usuário enviar, sem acrescentar nada.';
+export const PERSONAGENS_VOZ = ['taylor', 'jorel'];
+export function perfilDeVoz(personagem, config = {}, env = process.env) {
+  if (personagem === 'jorel') {
+    const c = config?.jorel || {};
+    return { personagem: 'jorel', voz: env.DEV_AREA_JOREL_VOZ || c.voz || VOZ_JOREL_PADRAO, estilo: env.DEV_AREA_JOREL_ESTILO || c.estilo || ESTILO_JOREL_PADRAO };
+  }
+  return { personagem: 'taylor', voz: VOZ_GEMINI, estilo: '' };
+}
+export const instrucaoDeLeitura = (perfil) => (perfil?.estilo ? `${INSTRUCAO_LEITOR} ${perfil.estilo}` : INSTRUCAO_LEITOR);
 // transcrição: DEV_AREA_GEMINI_STT troca o modelo principal; o flash-lite fica de reserva
 export const modelosTranscricao = () => [process.env.DEV_AREA_GEMINI_STT || 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
 export const PROMPT_TRANSCRICAO = 'Transcreva exatamente o que a pessoa fala neste áudio, em português brasileiro, com pontuação natural. '
@@ -98,7 +112,8 @@ export function analisarErroGemini(e) {
 const horaMinuto = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
 export class Voz {
-  constructor(area, { motor, log = (m) => console.error(m), agora = () => Date.now() } = {}) {
+  constructor(area, { motor, log = (m) => console.error(m), agora = () => Date.now(), config = () => ({}) } = {}) {
+    this.config = config; // () => config.json da tela (voz do Jorel)
     this.dir = path.join(area, 'voz');
     this.taylor = caminhosTaylor(area);
     this.motor = motor || null;
@@ -188,14 +203,20 @@ export class Voz {
   }
 
   // texto -> fluxo de PCM 16 bits mono 24 kHz (Live ou TTS, conforme o modelo), entregue conforme chega.
+  perfil(personagem) {
+    let cfg = {}; try { cfg = this.config() || {}; } catch { /* sem config */ }
+    return perfilDeVoz(personagem, cfg);
+  }
+
   fluxoGemini(texto, modelo, op = {}) {
-    return ehLive(modelo) ? this.fluxoLive(texto, modelo, op) : this.fluxoTts(texto, modelo, op);
+    const o = { ...op, perfil: op.perfil || this.perfil(op.voz) };
+    return ehLive(modelo) ? this.fluxoLive(texto, modelo, o) : this.fluxoTts(texto, modelo, o);
   }
 
   // texto -> fluxo de PCM 16 bits mono 24 kHz pelo Gemini Live (WebSocket), entregue conforme chega. Uma conexão por
   // fala; a instrução de sistema manda só ler o texto. aoTranscrever recebe a transcrição do áudio gerado (se vier).
   // Resolve no primeiro pedaço de áudio; erro antes dele rejeita (para tentar o próximo modelo), depois só encerra o fluxo.
-  fluxoLive(texto, modelo, { WebSocket: WS = globalThis.WebSocket, aoTranscrever } = {}) {
+  fluxoLive(texto, modelo, { WebSocket: WS = globalThis.WebSocket, aoTranscrever, perfil = perfilDeVoz('taylor') } = {}) {
     if (typeof WS === 'undefined') return Promise.reject(new Error('WebSocket indisponível neste Node'));
     const chave = process.env.GEMINI_API_KEY;
     if (!chave) return Promise.reject(new Error('GEMINI_API_KEY não configurada'));
@@ -229,8 +250,8 @@ export class Voz {
       ws.addEventListener('close', (ev) => terminar(controle ? null : erroGemini({ message: ev?.reason || 'Gemini encerrou sem devolver áudio', code: /quota|exhausted/i.test(ev?.reason || '') ? 429 : undefined })));
       ws.addEventListener('open', () => ws.send(JSON.stringify({ setup: {
         model: `models/${modelo}`,
-        generationConfig: { responseModalities: ['AUDIO'], temperature: 0.1, speechConfig: { languageCode: 'pt-BR', voiceConfig: { prebuiltVoiceConfig: { voiceName: VOZ_GEMINI } } } },
-        systemInstruction: { parts: [{ text: INSTRUCAO_LEITOR }] },
+        generationConfig: { responseModalities: ['AUDIO'], temperature: 0.1, speechConfig: { languageCode: 'pt-BR', voiceConfig: { prebuiltVoiceConfig: { voiceName: perfil.voz } } } },
+        systemInstruction: { parts: [{ text: instrucaoDeLeitura(perfil) }] },
         outputAudioTranscription: {},
       } })));
       ws.addEventListener('message', async (ev) => {
@@ -255,7 +276,7 @@ export class Voz {
   }
 
   // texto -> fluxo de PCM 16 bits mono 24 kHz pelo TTS do Gemini (streamGenerateContent em SSE).
-  async fluxoTts(texto, modelo, { fetch: buscar = globalThis.fetch } = {}) {
+  async fluxoTts(texto, modelo, { fetch: buscar = globalThis.fetch, perfil = perfilDeVoz('taylor') } = {}) {
     const chave = process.env.GEMINI_API_KEY;
     if (!chave) throw new Error('GEMINI_API_KEY não configurada');
     const abortar = new AbortController();
@@ -264,8 +285,10 @@ export class Voz {
     const vivo = () => { clearTimeout(timer); timer = setTimeout(() => abortar.abort(), 25_000); };
     const r = await buscar(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:streamGenerateContent?alt=sse`, {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, signal: abortar.signal,
-      body: JSON.stringify({ contents: [{ parts: [{ text: String(texto) }] }],
-        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOZ_GEMINI } } } } }),
+      body: JSON.stringify({ contents: [{ parts: [{ text: perfil.estilo ? `${perfil.estilo}
+
+${String(texto)}` : String(texto) }] }],
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: perfil.voz } } } } }),
     }).catch((e) => { clearTimeout(timer); throw e; });
     if (!r.ok || !r.body) {
       clearTimeout(timer);
@@ -318,7 +341,8 @@ export class Voz {
   async falarFluxo(texto, op = {}) {
     const limpo = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, MAX_FALA_GEMINI);
     if (!limpo || !process.env.GEMINI_API_KEY) return null;
-    const guardado = this.cache.get(limpo);
+    const chaveCache = `${op.voz === 'jorel' ? 'jorel' : 'taylor'}|${limpo}`;
+    const guardado = this.cache.get(chaveCache);
     if (guardado) return new ReadableStream({ start(c) { c.enqueue(new Uint8Array(guardado)); c.close(); } });
     const fluxo = await this.comGemini((modelo) => this.fluxoGemini(limpo, modelo, op));
     if (!fluxo || limpo.length > CACHE_FRASE) return fluxo;
@@ -328,13 +352,13 @@ export class Voz {
       transform(p, c) { pedacos.push(Buffer.from(p)); c.enqueue(p); },
       flush() {
         if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
-        cache.set(limpo, Buffer.concat(pedacos));
+        cache.set(chaveCache, Buffer.concat(pedacos));
       },
     }));
   }
 
-  async falarGemini(texto, modelo) {
-    const fluxo = await this.fluxoGemini(texto, modelo);
+  async falarGemini(texto, modelo, op = {}) {
+    const fluxo = await this.fluxoGemini(texto, modelo, op);
     const pedacos = [];
     for await (const p of fluxo) pedacos.push(Buffer.from(p));
     const pcm = Buffer.concat(pedacos);
@@ -409,14 +433,14 @@ export class Voz {
     return null;
   }
 
-  async falar(texto) {
+  async falar(texto, { voz } = {}) {
     const limpo = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, MAX_FALA);
     if (!limpo) throw new Error('texto vazio');
     if (process.env.GEMINI_API_KEY) {
-      const wav = await this.comGemini((modelo) => this.falarGemini(limpo, modelo));
+      const wav = await this.comGemini((modelo) => this.falarGemini(limpo, modelo, { voz }));
       if (wav) return wav;
     }
-    if (this.taylor.instalada || this.motor) {
+    if (voz !== 'jorel' && (this.taylor.instalada || this.motor)) { // a voz clonada é da Taylor: o Jorel cai direto no Piper
       const frases = prepararFala(limpo);
       if (!frases.length) throw new Error('texto vazio');
       const arquivo = path.join(os.tmpdir(), `devarea-taylor-${crypto.randomBytes(6).toString('hex')}.wav`);
