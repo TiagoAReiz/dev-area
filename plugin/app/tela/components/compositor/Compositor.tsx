@@ -70,7 +70,10 @@ export function Compositor({ sessaoId, aoEnviar, garantirSessao, controle, aoMud
           { 'content-type': a.arquivo.type || 'application/octet-stream', 'x-nome': encodeURIComponent(a.arquivo.name) });
         ids.push(anexo.id);
       }
-      await aoEnviar(texto, ids, !!vozRef.current?.emConversa());
+      const comVoz = !!vozRef.current?.emConversa();
+      // conversa por voz: a Taylor já reage em voz (Gemini) enquanto o pedido vai para o agente
+      if (comVoz) vozRef.current?.aoPedido(texto);
+      try { await aoEnviar(texto, ids, comVoz); } catch (e) { vozRef.current?.cancelarPedido(); throw e; }
       t.value = ''; limpar(); ajustarAltura();
     } catch (e: any) {
       toast(e.message, 4000);

@@ -49,6 +49,37 @@ export function caminhosTaylor(area) {
   return { dir, python, ref, vosk, instalada: fs.existsSync(python) && fs.existsSync(ref) };
 }
 
+// Reação rápida da Taylor: enquanto o Claude trabalha, um modelo de texto rápido do Gemini escreve uma frase curta
+// ("Beleza, vou olhar o código e já te falo") que a tela fala pela voz de sempre. DEV_AREA_GEMINI_REACAO troca o primeiro.
+export const modelosReacao = () => [process.env.DEV_AREA_GEMINI_REACAO || 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+const MAX_REACAO = 240;
+const MAX_PEDIDO = 1500;
+const MAX_ATIVIDADES = 10;
+export const INSTRUCAO_REACAO = 'Você é a Taylor, assistente de voz. Quem faz o trabalho de verdade é outro agente, que já começou '
+  + 'a trabalhar no pedido do usuário enquanto você fala. Seu papel é só dar um retorno curto e natural, falado, em português do '
+  + 'Brasil, para o usuário não ficar no silêncio. Regras: uma ou duas frases curtas, no máximo umas 25 palavras; tom de conversa, '
+  + 'caloroso e direto; diga que entendeu e o que vai fazer primeiro. Nunca dê a resposta, nunca invente resultados, fatos, números, '
+  + 'nomes de arquivo ou prazos e nunca diga que já terminou. Não faça perguntas. Se o pedido for uma pergunta simples, algo como '
+  + '"Deixa eu ver." basta. Sem markdown, listas, emojis, aspas, caminhos ou comandos.';
+export const INSTRUCAO_PROGRESSO = 'Você é a Taylor, assistente de voz. Outro agente está trabalhando no pedido do usuário e ainda não '
+  + 'terminou. Você recebe o pedido e o que o agente fez desde o último aviso. Dê um aviso falado bem curto, em português do Brasil, '
+  + 'dizendo em linguagem simples o que está acontecendo agora (por exemplo "Tô rodando os testes agora." ou "Achei onde mexer, '
+  + 'agora tô ajustando."). Regras: uma frase, no máximo umas 15 palavras; no presente; sem caminhos de arquivo, comandos, nomes '
+  + 'de ferramentas, números de linha ou detalhes técnicos; não invente nada que não esteja nas atividades; nunca diga que '
+  + 'terminou; não faça perguntas; sem markdown, emojis ou aspas.';
+
+// texto do modelo -> frase pronta para falar: uma linha, sem markdown/aspas/rótulos, cortada no fim da última frase que cabe
+export function limparReacao(texto) {
+  let t = String(texto || '').replace(/```[\s\S]*?```/g, ' ').replace(/[*_`#>~|]/g, '').replace(/\s+/g, ' ').trim();
+  t = t.replace(/^(taylor|resposta|aviso)\s*:\s*/i, '').replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();
+  if (t.length > MAX_REACAO) {
+    const corte = t.slice(0, MAX_REACAO);
+    const fim = Math.max(corte.lastIndexOf('. '), corte.lastIndexOf('! '), corte.lastIndexOf('? '));
+    t = fim > 20 ? corte.slice(0, fim + 1) : `${corte.replace(/\s+\S*$/, '')}…`;
+  }
+  return t;
+}
+
 export const NOTA_VOZ = `(Modo voz: seu nome aqui é Taylor. No modo voz não use AskUserQuestion: pergunte falando, uma pergunta por vez, já com a sua recomendação. O usuário está falando com você por voz, a mensagem é uma transcrição (pode ter erros de reconhecimento; interprete pelo contexto) e ele vai OUVIR sua resposta. Responda como numa conversa falada: comece direto, frases curtas e naturais, em geral 1 a 3 frases; sem markdown, listas, tabelas, emojis, caminhos ou código no trecho falado. Se precisar mostrar código, comandos, listas ou detalhes, escreva depois de uma linha contendo só "---": essa parte aparece só na tela e não é lida.)`;
 
 // erro do Gemini -> { cota, ms, resumo }: cota = 429/RESOURCE_EXHAUSTED/"quota"; ms = retryDelay (se veio)
@@ -73,6 +104,7 @@ export class Voz {
     this.motor = motor || null;
     this.log = log; this.agora = agora;
     this.pausas = new Map(); // modelo -> { ate, resumo }: cota esgotada, não tenta até lá
+    this.pausasReacao = new Map(); // idem, para os modelos de texto da reação (não contam como "voz sem cota")
     this.logados = new Map(); // "modelo|resumo" -> quando logou
     this.cache = new Map(); // texto curto -> PCM
   }
@@ -89,13 +121,13 @@ export class Voz {
   }
 
   // registra a falha no servidor.log (uma vez por tipo a cada LOG_REPETIDO_MS) e, se for cota, pausa o modelo
-  falhaGemini(modelo, e) {
+  falhaGemini(modelo, e, pausas = this.pausas) {
     const { cota, ms, resumo } = analisarErroGemini(e);
     const agora = this.agora();
     let texto = resumo;
     if (cota) {
       const ate = agora + (ms || PAUSA_COTA_MS);
-      this.pausas.set(modelo, { ate, resumo });
+      pausas.set(modelo, { ate, resumo });
       texto += `, volta às ${horaMinuto(ate)}`;
     }
     const chave = `${modelo}|${resumo}`;
@@ -336,6 +368,45 @@ export class Voz {
       } catch (e) { ultimo = e; }
     }
     throw ultimo || new Error('transcrição falhou');
+  }
+
+  // Reação rápida (texto curto para falar) enquanto o agente trabalha. tipo 'inicio': logo que o pedido chega;
+  // 'progresso': de tempos em tempos, a partir das atividades novas do agente. Sem Gemini, sem cota ou com erro: null
+  // (a tela decide o que fazer). Nunca lança: a reação é um extra e não pode atrapalhar o pedido.
+  async reagir({ pedido, tipo = 'inicio', atividades = [], contexto = '' } = {}, { fetch: buscar = globalThis.fetch, timeoutMs = 6000 } = {}) {
+    const chave = process.env.GEMINI_API_KEY;
+    const textoPedido = String(pedido || '').replace(/\s+/g, ' ').trim().slice(0, MAX_PEDIDO);
+    if (!chave || !textoPedido) return null;
+    const progresso = tipo === 'progresso';
+    const lista = (Array.isArray(atividades) ? atividades : []).map((a) => String(a || '').replace(/\s+/g, ' ').trim().slice(0, 200))
+      .filter(Boolean).slice(-MAX_ATIVIDADES);
+    if (progresso && !lista.length) return null;
+    const partes = [`Pedido do usuário: ${textoPedido}`];
+    const ctx = String(contexto || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+    if (ctx) partes.push(`Última coisa que você (Taylor) falou antes do pedido: ${ctx}`);
+    if (progresso) partes.push(`O que o agente fez desde o último aviso:\n${lista.map((a) => `- ${a}`).join('\n')}`);
+    const corpo = {
+      systemInstruction: { parts: [{ text: progresso ? INSTRUCAO_PROGRESSO : INSTRUCAO_REACAO }] },
+      contents: [{ role: 'user', parts: [{ text: partes.join('\n\n') }] }],
+      generationConfig: { temperature: 0.6, maxOutputTokens: 512 },
+    };
+    const agora = this.agora();
+    for (const modelo of modelosReacao()) {
+      if ((this.pausasReacao.get(modelo)?.ate || 0) > agora) continue;
+      try {
+        const r = await buscar(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave },
+          body: JSON.stringify(corpo), signal: AbortSignal.timeout(timeoutMs),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw erroGemini(j?.error, r.status);
+        const bruto = (j.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
+        const texto = limparReacao(bruto);
+        if (texto) return texto;
+        throw new Error('Gemini devolveu reação vazia');
+      } catch (e) { this.falhaGemini(modelo, e, this.pausasReacao); }
+    }
+    return null;
   }
 
   async falar(texto) {
