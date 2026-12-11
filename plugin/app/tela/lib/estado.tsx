@@ -4,6 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from './api';
 import { horaCurta } from './formatacao';
+import { ehOverlay } from './modo-overlay';
 
 import { normalizarTema, type Tema } from './tema';
 export { TEMAS, type Tema } from './tema';
@@ -170,6 +171,7 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
         api('GET', '/api/estado').then((j) => mudar((e) => ({ ...e, contas: j.contas || {} }))).catch(() => {});
         return;
       case 'taylor':
+        if (ehOverlay()) return; // a overlay do Jorel não segue o ouvinte da Taylor (nem navega para a conversa dela)
         if (ev.acao === 'despertar' && ev.sessao) window.location.assign(`/conversa/${ev.sessao}?taylor=1`);
         else window.dispatchEvent(new CustomEvent('devarea:taylor', { detail: ev }));
         return;

@@ -16,6 +16,7 @@ const REACOES_RESERVA = ['Beleza, já vou ver isso.', 'Certo, deixa comigo.', 'O
 
 import { planoGarantirConversa, type PlanoGarantir } from './garantir-conversa.ts';
 import { soChamaJorel } from './passagem.ts';
+import { ehOverlay } from './modo-overlay.ts';
 
 const normalizar = (s: unknown): string => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9\s]/g, ' ');
 const palavras = (s: unknown): string[] => normalizar(s).split(/\s+/).filter((w) => w.length > 1);
@@ -148,7 +149,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
   const atualizarVoz = () => api('GET', '/api/voz').then((r) => {
     st.piper = !!(r.gemini || r.piper || r.taylor);
     st.transcricao = !!r.transcricao && typeof MediaRecorder !== 'undefined' && lerLS('vozTranscricaoNavegador') !== '1';
-    st.taylorPc = !!(r.taylor && r.ouvinte?.ouvindo && nestePc());
+    st.taylorPc = !!(r.taylor && r.ouvinte?.ouvindo && nestePc() && !ehOverlay()); // na overlay do Jorel o microfone é dele
     // Gemini (cota grátis conta requisições): a resposta inteira vai numa chamada só, no fim do turno.
     // Sem cota (ou motor local), volta a falar por trechos, que começa a falar mais cedo.
     st.porResposta = r.motor === 'gemini';

@@ -8,6 +8,7 @@ import { planejarDecisao, type Pendencia } from '../../lib/decisao-voz';
 import { criarVoz, type ControleVoz } from '../../lib/voz';
 import { reconhecerPassagem } from '../../lib/passagem';
 import { useBastao } from '../../lib/bastao';
+import { ehOverlay } from '../../lib/modo-overlay';
 
 // permissões/perguntas abertas na conversa e nos agentes filhos dela (os que têm os eventos carregados, como no painel)
 function pendenciasAbertas(estado: any, sessaoId?: string): Pendencia[] {
@@ -61,6 +62,11 @@ export function Voz({ sessaoId, entradaRef, enviar, vozRef }: Props) {
           const p = reconhecerPassagem(texto, quemRef.current);
           const de = sessaoRef.current;
           if (!p || !de) return false;
+          if (ehOverlay()) { // overlay do Jorel: "volta pra Taylor" manda o relatório, mas a janela continua aqui
+            if (p.para !== 'taylor') return false;
+            await api('POST', '/api/jorel', { acao: 'voltar', de }).then(() => toastRef.current('Relatório indo para a Taylor.')).catch((e) => toastRef.current(e?.message || 'Não consegui voltar para a Taylor.'));
+            return true;
+          }
           try {
             if (p.para === 'jorel') await bastaoRef.current.paraJorel(de, { ouvir: true });
             else await bastaoRef.current.paraTaylor(de, { ouvir: true });
