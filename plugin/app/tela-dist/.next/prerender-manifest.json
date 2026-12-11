@@ -5,7 +5,7 @@
       "routeType": "page",
       "response": "complete",
       "compute": "static",
-      "htmlSize": 11112,
+      "htmlSize": 11311,
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -62,7 +62,7 @@
       "routeType": "page",
       "response": "complete",
       "compute": "static",
-      "htmlSize": 13370,
+      "htmlSize": 13569,
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -90,7 +90,7 @@
       "routeType": "page",
       "response": "complete",
       "compute": "static",
-      "htmlSize": 12119,
+      "htmlSize": 12318,
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -150,7 +150,7 @@
       "routeType": "page",
       "response": "complete",
       "compute": "static",
-      "htmlSize": 12971,
+      "htmlSize": 13170,
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -178,7 +178,7 @@
       "routeType": "page",
       "response": "complete",
       "compute": "static",
-      "htmlSize": 11622,
+      "htmlSize": 11821,
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -206,7 +206,7 @@
       "routeType": "page",
       "response": "complete",
       "compute": "static",
-      "htmlSize": 17018,
+      "htmlSize": 17217,
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -229,13 +229,41 @@
         "x-next-revalidated-tags",
         "x-next-revalidate-tag-token"
       ]
+    },
+    "/trilha": {
+      "routeType": "page",
+      "response": "complete",
+      "compute": "static",
+      "htmlSize": 11566,
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/trilha",
+      "dataRoute": "/trilha.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
     }
   },
   "dynamicRoutes": {},
   "notFoundRoutes": [],
   "preview": {
-    "previewModeId": "c5065ea5d5bbe9e3ffadbecd13333542",
-    "previewModeSigningKey": "93423f2183c47b627f6e97575a87a16523dabae5a489c15aa1383730f105db25",
-    "previewModeEncryptionKey": "29e44537a634293a31ca5e7c4c6cec0e2f8c0e21d434c395e23d8f89bb267d58"
+    "previewModeId": "26a7c46dd642ea05cd7d230e17747a30",
+    "previewModeSigningKey": "53df5f9b3c0ff45c58f64483fe06803256a6a4cf2b9bd8766d64648f69fb6c90",
+    "previewModeEncryptionKey": "ce29c7d7373cb60a822be0f1facff745cb3ac4aa0aa05f9b5bdae1c37ebee014"
   }
 }

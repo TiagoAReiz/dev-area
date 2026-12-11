@@ -196,6 +196,12 @@
       "namedRegex": "^/api/atualizar(?:/)?$"
     },
     {
+      "page": "/api/auditoria",
+      "regex": "^/api/auditoria(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/auditoria(?:/)?$"
+    },
+    {
       "page": "/api/busca",
       "regex": "^/api/busca(?:/)?$",
       "routeKeys": {},
@@ -416,6 +422,12 @@
       "regex": "^/taylor/ajuda(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/taylor/ajuda(?:/)?$"
+    },
+    {
+      "page": "/trilha",
+      "regex": "^/trilha(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/trilha(?:/)?$"
     }
   ],
   "dataRoutes": [],

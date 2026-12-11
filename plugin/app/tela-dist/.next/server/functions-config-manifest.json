@@ -3,6 +3,7 @@
   "functions": {
     "/api/[...resto]": {},
     "/api/atualizar": {},
+    "/api/auditoria": {},
     "/api/busca": {},
     "/api/config": {},
     "/api/contas": {},

@@ -4,6 +4,7 @@
   "/agentes/page": "app/agentes/page.js",
   "/api/[...resto]/route": "app/api/[...resto]/route.js",
   "/api/atualizar/route": "app/api/atualizar/route.js",
+  "/api/auditoria/route": "app/api/auditoria/route.js",
   "/api/busca/route": "app/api/busca/route.js",
   "/api/config/route": "app/api/config/route.js",
   "/api/contas/[ia]/[acao]/route": "app/api/contas/[ia]/[acao]/route.js",
@@ -55,5 +56,6 @@
   "/quadro/page": "app/quadro/page.js",
   "/taylor/ajuda/page": "app/taylor/ajuda/page.js",
   "/taylor/page": "app/taylor/page.js",
-  "/terminal/[id]/page": "app/terminal/[id]/page.js"
+  "/terminal/[id]/page": "app/terminal/[id]/page.js",
+  "/trilha/page": "app/trilha/page.js"
 }

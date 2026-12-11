@@ -4,6 +4,7 @@
   "/agentes/page": "/agentes",
   "/api/[...resto]/route": "/api/[...resto]",
   "/api/atualizar/route": "/api/atualizar",
+  "/api/auditoria/route": "/api/auditoria",
   "/api/busca/route": "/api/busca",
   "/api/config/route": "/api/config",
   "/api/contas/[ia]/[acao]/route": "/api/contas/[ia]/[acao]",
@@ -55,5 +56,6 @@
   "/quadro/page": "/quadro",
   "/taylor/ajuda/page": "/taylor/ajuda",
   "/taylor/page": "/taylor",
-  "/terminal/[id]/page": "/terminal/[id]"
+  "/terminal/[id]/page": "/terminal/[id]",
+  "/trilha/page": "/trilha"
 }
