@@ -18,6 +18,7 @@
   "/api/erro-cliente/route": "/api/erro-cliente",
   "/api/estado/route": "/api/estado",
   "/api/eventos/route": "/api/eventos",
+  "/api/gasto/route": "/api/gasto",
   "/api/issues/route": "/api/issues",
   "/api/jorel/route": "/api/jorel",
   "/api/jorel/trechos/route": "/api/jorel/trechos",
@@ -61,5 +62,6 @@
   "/taylor/ajuda/page": "/taylor/ajuda",
   "/taylor/page": "/taylor",
   "/terminal/[id]/page": "/terminal/[id]",
-  "/trilha/page": "/trilha"
+  "/trilha/page": "/trilha",
+  "/uso/page": "/uso"
 }

@@ -18,6 +18,7 @@
   "/api/erro-cliente/route": "app/api/erro-cliente/route.js",
   "/api/estado/route": "app/api/estado/route.js",
   "/api/eventos/route": "app/api/eventos/route.js",
+  "/api/gasto/route": "app/api/gasto/route.js",
   "/api/issues/route": "app/api/issues/route.js",
   "/api/jorel/route": "app/api/jorel/route.js",
   "/api/jorel/trechos/route": "app/api/jorel/trechos/route.js",
@@ -61,5 +62,6 @@
   "/taylor/ajuda/page": "app/taylor/ajuda/page.js",
   "/taylor/page": "app/taylor/page.js",
   "/terminal/[id]/page": "app/terminal/[id]/page.js",
-  "/trilha/page": "app/trilha/page.js"
+  "/trilha/page": "app/trilha/page.js",
+  "/uso/page": "app/uso/page.js"
 }

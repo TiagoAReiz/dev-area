@@ -17,6 +17,7 @@
     "/api/erro-cliente": {},
     "/api/estado": {},
     "/api/eventos": {},
+    "/api/gasto": {},
     "/api/issues": {},
     "/api/jorel": {},
     "/api/jorel/trechos": {},

@@ -256,6 +256,12 @@
       "namedRegex": "^/api/eventos(?:/)?$"
     },
     {
+      "page": "/api/gasto",
+      "regex": "^/api/gasto(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/gasto(?:/)?$"
+    },
+    {
       "page": "/api/issues",
       "regex": "^/api/issues(?:/)?$",
       "routeKeys": {},
@@ -452,6 +458,12 @@
       "regex": "^/trilha(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/trilha(?:/)?$"
+    },
+    {
+      "page": "/uso",
+      "regex": "^/uso(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/uso(?:/)?$"
     }
   ],
   "dataRoutes": [],
