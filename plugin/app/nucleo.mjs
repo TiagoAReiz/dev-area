@@ -25,7 +25,7 @@ import { estadoContas, abrirLogin, instalar as instalarIa, IAS, abrirNoVscode, a
 import { Contas, ErroConta, statusLogin } from './contas.mjs';
 import { decidirAviso, janelaCincoHoras, limiares, nivelDoPct, textosDoAviso, TETO_OPUS_PADRAO } from './avisos.mjs';
 import { carregarPesos, contextoFixo, diaLocal } from './gasto.mjs';
-import { RegistroUso, ultimoSnapshotCodex, limitesCodexAoVivo, itemClaude, itemCodex, itemGemini } from './limites.mjs';
+import { RegistroUso, paraMs, ultimoSnapshotCodex, limitesCodexAoVivo, itemClaude, itemCodex, itemGemini } from './limites.mjs';
 import { Atualizador, ErroAtualizacao } from './atualizar.mjs';
 import { Push, ErroPush, ligarNotificacoes } from './push.mjs';
 import { Auditoria, CATEGORIAS as CATEGORIAS_AUDITORIA, GATILHOS as GATILHOS_AUDITORIA } from './auditoria.mjs';
@@ -119,13 +119,13 @@ ${v.entao && !r.semAcao
     try {
       const j = janelaCincoHoras(uso?.janelas);
       if (!j || !Number.isFinite(Number(j.pct))) return;
-      const reseta = j.reseta ? (Number(j.reseta) < 1e12 ? Number(j.reseta) * 1000 : Number(j.reseta)) : Date.parse(j.reseta);
+      const reseta = paraMs(j.reseta);
       const lim = limiares(sessoes.config().avisoLimite);
-      const d = decidirAviso(lerAviso(), { pct: j.pct, reseta: Number.isFinite(reseta) ? reseta : null }, lim);
+      const d = decidirAviso(lerAviso(), { pct: j.pct, reseta: reseta ?? null }, lim);
       try { fs.writeFileSync(arqAviso, JSON.stringify(d.estado)); } catch { /* sem disco: avisa de novo no próximo ciclo */ }
       if (!d.avisar) return;
-      const tx = textosDoAviso(d.avisar, j.pct, Number.isFinite(reseta) ? reseta : null);
-      ultimoAviso = { nivel: d.avisar, pct: Math.round(j.pct), reseta: Number.isFinite(reseta) ? reseta : null, t: Date.now() };
+      const tx = textosDoAviso(d.avisar, j.pct, reseta ?? null);
+      ultimoAviso = { nivel: d.avisar, pct: Math.round(j.pct), reseta: reseta ?? null, t: Date.now() };
       emitir(null, { k: 'aviso-uso', ...ultimoAviso, titulo: tx.titulo, corpo: tx.corpo, fala: tx.fala });
       push.notificar({ tipo: 'limite', titulo: tx.titulo, corpo: tx.corpo, url: '/uso', tag: 'limite-5h' }, { chave: `limite:${d.avisar}:${d.estado.ciclo}` }).catch(() => {});
     } catch { /* aviso é só ajuda: nunca derruba o fluxo */ }
@@ -177,10 +177,10 @@ ${v.entao && !r.semAcao
     });
     const uso = sessoes.cacheUso?.dados || null;
     const janelaDe = (j) => {
-      const reseta = j.reseta ? (Number(j.reseta) < 1e12 ? Number(j.reseta) * 1000 : Number(j.reseta)) : Date.parse(j.reseta);
+      const reseta = paraMs(j.reseta);
       const dur = /5 h/.test(j.rotulo) ? 5 * 3600_000 : /^Semana$/.test(j.rotulo) ? 7 * 86400_000 : 0;
       const gasto = dur && reseta ? registroUso.gastoDesde(reseta - dur) : null;
-      return { ...j, reseta: Number.isFinite(reseta) ? reseta : null, gasto };
+      return { ...j, reseta: reseta ?? null, gasto };
     };
     return { dia, total: resumo.total, ranking, conversas: resumo.conversas, janelas: (uso?.janelas || []).map(janelaDe), plano: uso?.plano || null, pesos: pesos(), aviso: avisoDaJanela(janelaCincoHoras(uso?.janelas)), ultimoAviso, atualizado: Date.now() };
   }
