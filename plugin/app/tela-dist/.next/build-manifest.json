@@ -7,9 +7,9 @@
     "static/chunks/0cz1d0mv5g_q7.js"
   ],
   "lowPriorityFiles": [
-    "static/Tp4Z_rIVnu5aNgmDFmxue/_buildManifest.js",
-    "static/Tp4Z_rIVnu5aNgmDFmxue/_ssgManifest.js",
-    "static/Tp4Z_rIVnu5aNgmDFmxue/_clientMiddlewareManifest.js"
+    "static/aNVs0XesnqB4tsM_qUtVZ/_buildManifest.js",
+    "static/aNVs0XesnqB4tsM_qUtVZ/_ssgManifest.js",
+    "static/aNVs0XesnqB4tsM_qUtVZ/_clientMiddlewareManifest.js"
   ],
   "rootMainFiles": [
     "static/chunks/0g19wlm5t9e6-.js",
@@ -65,6 +65,17 @@
       ]
     },
     "/conversa/[id]/page": {
+      "otherChunks": [
+        "static/chunks/0g19wlm5t9e6-.js",
+        "static/chunks/1xucwbih0mtfa.js",
+        "static/chunks/2xqgmn_vmo6lv.js",
+        "static/chunks/2dmw69hv50z9a.js"
+      ],
+      "runtimeModuleIds": [
+        94553
+      ]
+    },
+    "/jorel/painel/page": {
       "otherChunks": [
         "static/chunks/0g19wlm5t9e6-.js",
         "static/chunks/1xucwbih0mtfa.js",

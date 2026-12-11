@@ -1,0 +1,38 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/jorel/layout,_N_T_/jorel/painel/layout,_N_T_/jorel/painel/page,_N_T_/jorel/painel"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/jorel/painel/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 64,
+    "slots": {
+      "children": {
+        "hints": 96,
+        "slots": {
+          "children": {
+            "hints": 96,
+            "slots": {
+              "children": {
+                "hints": 160,
+                "slots": null
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/1c8c5dfc139be441f9b27cfde5b0d0ce6e105a7442c18d3e372a338267cdfce4/$/jorel/painel",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/jorel/painel/page"
+    },
+    "isFallback": false
+  }
+}

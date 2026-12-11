@@ -18,6 +18,7 @@
     "/api/estado": {},
     "/api/eventos": {},
     "/api/issues": {},
+    "/api/jorel": {},
     "/api/limites": {},
     "/api/pastas": {},
     "/api/projetos": {},

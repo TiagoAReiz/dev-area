@@ -1,3 +1,0 @@
-module.exports=[7465,a=>{"use strict";let b=new Set(["localhost","127.0.0.1","::1","[::1]"]),c=/iPhone|iPad|iPod|Android|Mobile/i;a.s(["F",0,"devarea-ver-tudo","b",0,function(a){let b=Object.values(a||{}),c=b.filter(b=>!(b.pai&&a[b.pai])&&!b.arquivada).sort((a,b)=>b.atualizada-a.atualizada),d=c.find(a=>a.principal);if(d)return d.id;let e=new Set(b.filter(a=>a.pai).map(a=>a.pai));return(c.find(a=>e.has(a.id))||c[0])?.id},"z",0,function({caminho:a,host:d,userAgent:e,verTudo:f,nova:g}){return"/"===a&&!f&&!g&&function({host:a,userAgent:d}){let e=String(a||"").toLowerCase();return!!e&&!b.has(e)||c.test(String(d||""))}({host:d,userAgent:e})}])}];
-
-//# sourceMappingURL=tela_lib_celular_ts_04oor6hvlw2a5._.js.map

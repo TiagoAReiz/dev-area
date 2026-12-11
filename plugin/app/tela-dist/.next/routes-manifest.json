@@ -262,6 +262,12 @@
       "namedRegex": "^/api/issues(?:/)?$"
     },
     {
+      "page": "/api/jorel",
+      "regex": "^/api/jorel(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/jorel(?:/)?$"
+    },
+    {
       "page": "/api/limites",
       "regex": "^/api/limites(?:/)?$",
       "routeKeys": {},
@@ -398,6 +404,12 @@
       "regex": "^/api/vscode(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/api/vscode(?:/)?$"
+    },
+    {
+      "page": "/jorel/painel",
+      "regex": "^/jorel/painel(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/jorel/painel(?:/)?$"
     },
     {
       "page": "/manifest.webmanifest",
