@@ -6,7 +6,7 @@ import { api } from '../../../lib/api';
 import { useAcoes, useEstado } from '../../../lib/estado';
 import { diffLinhas, realcarLinha, trechosDosEventos, type Trecho } from '../../../lib/trechos';
 
-function CorpoCodigo({ t }: { t: Trecho }) {
+export function CorpoCodigo({ t }: { t: Trecho }) {
   const linhas = useMemo(() => {
     if (t.antes != null && t.depois != null) return diffLinhas(t.antes, t.depois).map((l) => ({ ...l, html: realcarLinha(l.s, t.linguagem) }));
     return String(t.codigo ?? '').split('\n').map((s) => ({ t: ' ' as const, s, html: realcarLinha(s, t.linguagem) }));
