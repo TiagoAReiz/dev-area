@@ -53,6 +53,9 @@ export default function AjudaTaylor() {
       <h2>4. Siri</h2>
       <p>Diga <b>“E aí Siri, Taylor”</b>: a Siri roda o atalho pelo nome e abre o mesmo link.</p>
 
+      <h2>Decidir pendências falando</h2>
+      <p>Com a conversa por voz ligada e uma permissão aberta (dela ou de um agente), diga só <b>“aprova”</b> (ou “pode”, “sim”, “libera”, “manda ver”) ou <b>“nega”</b> (“não”, “cancela”). Com várias, a frase decide a mais antiga e ela diz quantas faltam; <b>“aprova todas”</b>/<b>“nega todas”</b> decide todas. Numa pergunta, diga o número (“a primeira”, “opção 2”) ou o texto da opção. Frase mais longa vai como mensagem normal.</p>
+
       <h2>Notificações (com a tela bloqueada)</h2>
       <p>O iPhone avisa quando um agente termina, quando a Taylor ou um agente espera uma permissão/pergunta, quando um vigia dispara e (opcional) quando ela responde com o app fechado. Precisa de iOS 16.4 ou mais novo.</p>
       <ol>
