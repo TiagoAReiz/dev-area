@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { query } from '@anthropic-ai/claude-agent-sdk';
+import { query, getSessionMessages, forkSession } from '@anthropic-ai/claude-agent-sdk';
+import { cortarEventos, pontoDeRetomada, mapearUuids, remapearEventos } from './voltar-conversa.mjs';
 import { resumirFerramenta, resumirResultado } from './resumo.mjs';
 import { criarWorktree, raizDoRepo, scriptDeSetup, diffDesde, descartarArquivo, removerWorktree, ErroGit } from './git.mjs';
 import { execFile } from 'node:child_process';
@@ -18,8 +19,9 @@ const RE_LIMITE = /hit your .*limit|usage limit reached|limite da assinatura/i; 
 const OCIOSA_MS = 30 * 60 * 1000; // fecha o processo do Claude depois de 30 min parado (retoma sozinho)
 
 export class Sessoes {
-  constructor({ dir, pluginDir, emitir, mcp, contas }) {
-    this.contas = contas;           // Contas (várias assinaturas por IA); opcional
+  constructor({ dir, pluginDir, emitir, mcp, contas, sdk }) {
+    this.contas = contas;
+    this.sdk = { getSessionMessages, forkSession, ...(sdk || {}) }; // os testes trocam as funções de transcript do SDK           // Contas (várias assinaturas por IA); opcional
     this.mcp = mcp;                 // (sessao) => { nome: config } ferramentas extras para o Claude da tela
     this.dir = dir;                 // ~/.dev-area/app/sessoes
     this.pluginDir = pluginDir;
@@ -564,6 +566,57 @@ ${m.pai ? instrucoesDoAgente(m.pasta, m.modo) : instrucoesDoOrquestrador()}` },
     this.registrar({ k: 'aviso', texto: `↶ Voltei ${nomes.length} arquivo${nomes.length === 1 ? '' : 's'} (${nomes.join(', ')}) para antes de "${String(ev.texto || '').slice(0, 60)}".` });
     this.notaPendente = `(Nota da tela: o usuário voltou os arquivos para o estado de antes da mensagem "${String(ev.texto || '').slice(0, 120)}". Arquivos restaurados: ${nomes.join(', ') || 'nenhum'}. Considere o código atual, não o que você editou depois disso.)`;
     return r;
+  }
+
+  // "Voltar para aqui": apaga a conversa a partir de uma mensagem do usuário (inclusive), na tela e no contexto
+  // do Claude (fork do transcript até a entrada anterior; ver voltar-conversa.mjs). Devolve o texto apagado.
+  async voltarPara(uuid) {
+    if (this.ehOutraIa()) throw new Erro400('voltar a conversa só funciona nas conversas com o Claude');
+    if (['trabalhando', 'esperando'].includes(this.meta.status) || this.rodandoIa) throw new Erro400('a conversa está rodando: pare o turno antes de voltar');
+    const corte = cortarEventos(this.eventos(), uuid);
+    if (!corte) throw new Erro400('mensagem não encontrada');
+    const m = this.meta;
+    let novoSid = null;
+    let mapa = new Map();
+    if (m.claudeSid) {
+      const sdk = this.g.sdk;
+      const msgs = await sdk.getSessionMessages(m.claudeSid, { dir: m.pasta, includeSystemMessages: true });
+      if (!msgs.length) throw new Erro400('não achei o histórico do Claude desta conversa (~/.claude/projects): não dá para voltar');
+      const ponto = pontoDeRetomada(msgs, uuid);
+      if (!ponto) {
+        // não está na cadeia do Claude: ou nunca chegou nele (o turno falhou antes; só existe na tela e o corte é
+        // só local), ou ficou antes de uma compactação (aí não dá: o resumo já carrega o que viria depois)
+        const naCadeia = (e) => e.k === 'user' && e.uuid && msgs.some((x) => x.uuid === e.uuid);
+        if (corte.removidos.slice(1).some(naCadeia) || !corte.mantidos.some(naCadeia)) {
+          throw new Erro400('essa mensagem ficou antes de uma compactação: não dá para voltar até ela');
+        }
+        novoSid = m.claudeSid;
+      } else if (ponto.tipo === 'fork') {
+        novoSid = (await sdk.forkSession(m.claudeSid, { dir: m.pasta, upToMessageId: ponto.ate, title: m.titulo || undefined })).sessionId;
+        const novas = await sdk.getSessionMessages(novoSid, { dir: m.pasta, includeSystemMessages: true });
+        mapa = mapearUuids(msgs.slice(0, ponto.indice), novas);
+      }
+    }
+    // o processo do Claude ainda está na sessão antiga: fecha (a próxima mensagem abre na nova)
+    if (this.q) {
+      this.encerrar();
+      await Promise.race([this.terminou, new Promise((ok) => setTimeout(ok, 15_000))]);
+    }
+    if (m.status === 'limite') this.cancelarRetomada({ silencioso: true });
+    const mantidos = novoSid === m.claudeSid ? corte.mantidos : remapearEventos(corte.mantidos, mapa);
+    if (fs.existsSync(this.arqEventos)) fs.copyFileSync(this.arqEventos, `${this.arqEventos}.bak`); // desfazer à mão, se precisar
+    const tmp = `${this.arqEventos}.tmp`;
+    fs.writeFileSync(tmp, mantidos.map((e) => `${JSON.stringify(e)}\n`).join(''));
+    fs.renameSync(tmp, this.arqEventos);
+    this.notaPendente = null;
+    this.fila = [];
+    const alvo = corte.alvo;
+    const agentes = this.g.filhos(m.id).filter((f) => f.meta.criada >= (alvo.t || 0))
+      .map((f) => ({ id: f.meta.id, titulo: f.publica().titulo, status: f.meta.status }));
+    if (novoSid !== m.claudeSid) m.sidsAnteriores = [...(m.sidsAnteriores || []), m.claudeSid].filter(Boolean).slice(-10);
+    this.mudar({ claudeSid: novoSid, contexto: null, status: mantidos.length ? 'pronta' : 'nova' });
+    this.g.emitir(m.id, { k: 'cortou', uuid, eventos: mantidos });
+    return { texto: alvo.texto || '', anexos: alvo.anexos || [], removidos: corte.removidos.length, sessaoNova: !novoSid, agentes };
   }
 
   async removerWorktree() {
