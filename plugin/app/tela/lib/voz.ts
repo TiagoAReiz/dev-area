@@ -14,7 +14,7 @@ const VERIFICAR_AVISO_MS = 3000;
 const MAX_ATIVIDADES = 10;
 const REACOES_RESERVA = ['Beleza, já vou ver isso.', 'Certo, deixa comigo.', 'Ok, começando aqui.'];
 
-import { planoGarantirConversa, type PlanoGarantir } from './garantir-conversa';
+import { planoGarantirConversa, type PlanoGarantir } from './garantir-conversa.ts';
 
 const normalizar = (s: unknown): string => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9\s]/g, ' ');
 const palavras = (s: unknown): string[] => normalizar(s).split(/\s+/).filter((w) => w.length > 1);
