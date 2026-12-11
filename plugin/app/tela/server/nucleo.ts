@@ -44,6 +44,7 @@ export type Nucleo = {
   autoMerge(sessao: any, metodo: string): Promise<any>;
   contexto(pasta: string | null): Promise<any>;
   montarLimites(forcar: boolean): Promise<any>;
+  montarGasto(): any;
   sugerirPastas(q: string): any;
   sessoesTerminal(): any[];
   reposConhecidos(): any;

@@ -10,6 +10,9 @@ import { criarWorktree, raizDoRepo, scriptDeSetup, diffDesde, descartarArquivo, 
 import { execFile } from 'node:child_process';
 import { IAS, executar as executarIa, estadoContas, motivoIndisponivel } from './ias.mjs';
 import { classificarErro } from './limites.mjs';
+import { usoDoResultado, deltaDoAcumulado } from './gasto.mjs';
+import { limiares, janelaCincoHoras, TETO_OPUS_PADRAO } from './avisos.mjs';
+import { opcoesDeContexto, nivelDeContexto, NIVEIS_CONTEXTO } from './contexto-agentes.mjs';
 import { pcDisponivel } from './pc.mjs';
 import { MODELO_JOREL, TITULO_JOREL, instrucoesDoJorel, entregarRelatorio } from './jorel.mjs';
 import { MAX_AGENTES, saiDoComputador, relatorioDoTurno, instrucoesDoAgente, instrucoesDoOrquestrador, contextoPosCompactacao } from './orquestrador.mjs';
@@ -104,15 +107,23 @@ export class Sessoes {
   config() {
     try { return { compactarEm: 75, ...JSON.parse(fs.readFileSync(this.arqConfig, 'utf8')) }; } catch { return { compactarEm: 75 }; }
   }
+  // Pct atual da janela de 5 h (do último /api/uso em cache) ou null. Usado pelo teto do opus e pelo aviso.
+  pctCincoHoras() {
+    const j = janelaCincoHoras(this.cacheUso?.dados?.janelas);
+    return j && Number.isFinite(Number(j.pct)) ? Number(j.pct) : null;
+  }
   salvarConfig(campos) {
     const c = { ...this.config(), ...campos };
     if (c.compactarEm !== 0) c.compactarEm = Math.max(3, Math.min(95, Number(c.compactarEm) || 75));
+    if (c.avisoLimite) c.avisoLimite = limiares(c.avisoLimite);
+    if (c.contextoAgentes != null && !NIVEIS_CONTEXTO.includes(c.contextoAgentes)) c.contextoAgentes = nivelDeContexto({});
+    if (c.tetoOpus != null) c.tetoOpus = Math.max(1, Math.min(100, Number(c.tetoOpus) || TETO_OPUS_PADRAO));
     fs.writeFileSync(this.arqConfig, JSON.stringify(c, null, 1));
     return c;
   }
   limiteCompactar() { return this.config().compactarEm; }
 
-  async criar({ pasta, modelo, modo, titulo, retomar, worktree, effort, ia, pai, tarefa, jorel }) {
+  async criar({ pasta, modelo, modo, titulo, retomar, worktree, effort, ia, pai, tarefa, jorel, chrome }) {
     if (ia && !IAS[ia]) throw new Erro400(`IA desconhecida: ${ia}`);
     if (!pasta || !fs.existsSync(pasta) || !fs.statSync(pasta).isDirectory()) throw new Erro400(`pasta não existe: ${pasta}`);
     const id = crypto.randomBytes(6).toString('hex');
@@ -121,7 +132,7 @@ export class Sessoes {
       id, pasta: path.resolve(pasta), titulo: titulo || '', modelo: modelo || '', modo: modo || 'default', effort: EFFORTS.includes(effort) ? effort : '',
       status: 'nova', criada: agora, atualizada: agora, custo: 0, claudeSid: retomar || null, arquivada: false, ia: ia || 'claude',
     };
-    if (pai) { meta.pai = pai; meta.agente = { tarefa, relatorio: '', fim: null }; }
+    if (pai) { meta.pai = pai; meta.agente = { tarefa, relatorio: '', fim: null }; if (typeof chrome === 'boolean') meta.chrome = chrome; }
     if (jorel) { meta.jorel = true; meta.modelo = MODELO_JOREL; meta.jorelModo = 'normal'; meta.ia = 'claude'; }
     // Worktree: a conversa trabalha numa cópia isolada do repo, numa branch própria.
     if (worktree && !retomar) {
@@ -250,7 +261,7 @@ class Sessao {
     const { id, pasta, titulo, modelo, modeloReal, modo, effort, status, criada, atualizada, custo, arquivada, claudeSid, contexto, retomarEm, ia, pai, agente, principal, jorel, jorelModo, bastaoDe } = this.meta;
     const contaAtual = this.contaDe(ia || 'claude');
     return { id, ia: ia || 'claude', conta: contaAtual, pasta, titulo: titulo || path.basename(pasta), modelo, modeloReal, modo, effort: effort || '', status, retomarEm: status === 'limite' ? retomarEm || null : null, criada, atualizada, custo, arquivada, principal: !!principal, jorel: !!jorel, jorelModo: jorel ? jorelModo || 'normal' : null, bastaoDe: bastaoDe || null,
-      claudeSid, contexto: contexto || null, pendentes: this.pendentes.size,
+      claudeSid, contexto: contexto || null, primeiroTurno: this.meta.primeiroTurno || null, pendentes: this.pendentes.size,
       agentes: this.meta.agentes || [], agentesAtivos: this.agentesAtivos(),
       worktree: this.meta.worktree ? { branch: this.meta.worktree.branch, base: this.meta.worktree.base, raiz: this.meta.worktree.raiz, removida: !!this.meta.worktree.removida } : null,
       temGit: !!(this.meta.worktree || this.meta.baseSha), pr: this.meta.pr || null, tarefa: this.meta.tarefa || null, pai: pai || null, agente: agente || null,
@@ -374,6 +385,15 @@ ${m.jorel ? instrucoesDoJorel({ pasta: m.pasta, modo: m.jorelModo || 'normal' })
       // enableWorkflows: sem isso o SDK não carrega a ferramenta Workflow, e o implementar (time de agentes) não roda na tela
       extraArgs: { chrome: null, settings: JSON.stringify({ autoCompactWindow: this.janelaAutocompact() || 100_000_000, enableWorkflows: true }) },
     };
+    // Agentes e Jorel: contexto fixo menor (sem os conectores claude.ai/plugins nem as skills quando não precisam; ver contexto-agentes.mjs)
+    const ctx = opcoesDeContexto(m, nivelDeContexto(this.g.config?.()));
+    if (ctx.aplica) {
+      opcoes.settingSources = ctx.fontes;
+      if (ctx.strictMcp) opcoes.extraArgs['strict-mcp-config'] = null;
+      if (ctx.semSkills) opcoes.extraArgs['disable-slash-commands'] = null;
+      if (!ctx.chrome) delete opcoes.extraArgs.chrome;
+      if (Object.keys(ctx.extraSettings).length) opcoes.extraArgs.settings = JSON.stringify({ ...JSON.parse(opcoes.extraArgs.settings), ...ctx.extraSettings });
+    }
     if (m.pai) {
       // Agente: só o que sai do computador (git push, escrita no GitHub) vira pedido à conversa principal.
       opcoes.hooks.PreToolUse.push({
@@ -399,6 +419,8 @@ ${m.jorel ? instrucoesDoJorel({ pasta: m.pasta, modo: m.jorelModo || 'normal' })
     if (m.effort) opcoes.effort = m.effort;
     if (m.claudeSid) opcoes.resume = m.claudeSid;
     this.sondando = !this.janelaAutocompact();
+    this.retomando = !!m.claudeSid;
+    this.acumuladoGasto = {};
     this.q = query({ prompt: this.entrada(), options: opcoes });
     this.terminou = this.consumir(this.q).catch((e) => this.aoErroDoSdk(e)).finally(() => {
       this.q = null;
@@ -453,6 +475,7 @@ ${m.jorel ? instrucoesDoJorel({ pasta: m.pasta, modo: m.jorelModo || 'normal' })
         }
         case 'result':
           textoParcial = '';
+          this.anotarGasto(msg);
           if (this.bateuLimite || (msg.is_error && this.limiteInfo?.status === 'rejected')) {
             this.bateuLimite = false;
             this.registrar({ k: 'fim', ok: false, custo: msg.total_cost_usd, duracao: msg.duration_ms, erro: 'limite da assinatura' });
@@ -483,6 +506,19 @@ ${m.jorel ? instrucoesDoJorel({ pasta: m.pasta, modo: m.jorelModo || 'normal' })
       if (msg.type === 'system' && msg.subtype === 'compact_boundary') this.aoCompactar(msg.compact_metadata || {});
       if (msg.type === 'system') this.aoSistema(msg);
     }
+  }
+
+  // Gasto de tokens do turno (delta do modelUsage acumulado) -> registro de gasto da tela. Nunca derruba o turno.
+  anotarGasto(msg) {
+    try {
+      const linhas = deltaDoAcumulado(this.acumuladoGasto ||= {}, usoDoResultado(msg));
+      if (!this.meta.primeiroTurno && !this.retomando && msg.usage) {
+        const u = msg.usage;
+        const tokens = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+        if (tokens) this.meta.primeiroTurno = { tokens, t: Date.now() }; // contexto fixo + o pedido: a régua da economia
+      }
+      if (linhas.length) this.g.aoGasto?.(this, linhas);
+    } catch { /* medir não pode derrubar a conversa */ }
   }
 
   // ---- agentes (subagentes e tarefas em segundo plano) ----------------------

@@ -18,7 +18,7 @@ export type Estado = {
   conectado: boolean;
   delta: Record<string, string>;
   previews: Record<string, any>;
-  uso: any; limite: any; limites: any; rede: any; progressoProjeto: string;
+  uso: any; avisoUso: any; limite: any; limites: any; rede: any; progressoProjeto: string;
 }
 export type Acoes = {
   recarregar(): Promise<void>; carregarSessao(id: string): Promise<void>;
@@ -33,7 +33,7 @@ const inicial: Estado = {
   sessoes: {}, terminal: [], vigias: [], tiposVigia: {}, tarefas: [], contas: {},
   eventos: {}, pendentes: {},
   ui: { modal: null, modalArgs: undefined, tema: 'classico', temaPronto: false, toasts: [] },
-  conectado: false, delta: {}, previews: {}, uso: null, limite: null, limites: null, rede: null, progressoProjeto: '',
+  conectado: false, delta: {}, previews: {}, uso: null, avisoUso: null, limite: null, limites: null, rede: null, progressoProjeto: '',
 };
 
 const TEMA_ABA = 'devarea-tema-aba';
@@ -101,6 +101,13 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
       case 'uso': mudar((e) => ({ ...e, uso: ev.uso })); return;
       // trilha de auditoria: não entra no estado global (pode ser muito); quem mostra (Trilha, painel da Taylor) escuta o evento
       case 'auditoria': window.dispatchEvent(new CustomEvent('devarea:auditoria', { detail: ev.item })); return;
+      case 'aviso-uso':
+        mudar((e) => ({ ...e, avisoUso: ev }));
+        toast(`${ev.titulo}: ${ev.corpo}`, 8000);
+        if (podeNotificar() && document.hidden) new Notification('dev-area', { body: `${ev.titulo}: ${ev.corpo}`, tag: 'limite-5h' });
+        window.dispatchEvent(new CustomEvent('devarea:aviso-uso', { detail: ev })); // a Taylor fala (Voz.tsx)
+        return;
+      case 'gasto': window.dispatchEvent(new CustomEvent('devarea:gasto')); return;
       case 'atualizacao': mudar((e) => ({ ...e, atualizacao: ev.atualizacao })); return;
       case 'rede': mudar((e) => ({ ...e, rede: ev.rede })); return;
       case 'limite': {

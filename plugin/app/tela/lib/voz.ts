@@ -98,7 +98,7 @@ export function nivelVoz(): number | null {
   return Math.min(1, Math.sqrt(soma / amostras.length) * 4);
 }
 export type ControleVoz = {
-  aoEvento(ev: any): void; aoDelta(texto: string): void; calar(): void; pararDeOuvir(descartar?: boolean): void;
+  dizer(texto: string): void; aoEvento(ev: any): void; aoDelta(texto: string): void; calar(): void; pararDeOuvir(descartar?: boolean): void;
   ouvir(op?: { manterFala?: boolean }): void; estado: EstadoVoz; emConversa(): boolean;
   taylor(acao: 'despertar' | 'nome' | 'parar', conf?: number): void; // eventos da Taylor (ouvinte do PC) e ?taylor=1
   destruir(): void; // tira o que a voz ligou no documento (a versão sem React vivia a página inteira)
@@ -726,5 +726,7 @@ export function criarVoz({ entrada, enviar, toast, api, sessaoId, botaoMic, bota
     st.microfone?.getTracks().forEach((t) => t.stop()); st.microfone = null;
     if (temSintese() && speechSynthesis.onvoiceschanged === escolherVoz) speechSynthesis.onvoiceschanged = null;
   }
-  return { aoEvento, aoDelta, calar, pararDeOuvir, ouvir, taylor, estado: st, emConversa: () => st.conversa, destruir, liberarAudio, garantirConversa, temReconhecimento: !!SR, aoPedido, cancelarPedido };
+  // fala uma frase avulsa (aviso do sistema) só se a conversa por voz está ligada
+  function dizer(texto: string) { if (st.conversa) falar(texto); }
+  return { dizer, aoEvento, aoDelta, calar, pararDeOuvir, ouvir, taylor, estado: st, emConversa: () => st.conversa, destruir, liberarAudio, garantirConversa, temReconhecimento: !!SR, aoPedido, cancelarPedido };
 }

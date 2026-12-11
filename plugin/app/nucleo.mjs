@@ -23,7 +23,9 @@ import { NOTA_VOZ_JOREL, passarParaJorel, passarParaTaylor, MODOS_JOREL, lerCade
 import { Taylor } from './taylor.mjs';
 import { estadoContas, abrirLogin, instalar as instalarIa, IAS, abrirNoVscode, abrirArquivoNoVscode, usarChaveNoGemini, aoExecutar, comando, modeloGeminiPadrao } from './ias.mjs';
 import { Contas, ErroConta, statusLogin } from './contas.mjs';
-import { RegistroUso, ultimoSnapshotCodex, limitesCodexAoVivo, itemClaude, itemCodex, itemGemini } from './limites.mjs';
+import { decidirAviso, janelaCincoHoras, limiares, nivelDoPct, textosDoAviso, TETO_OPUS_PADRAO } from './avisos.mjs';
+import { carregarPesos, contextoFixo, diaLocal } from './gasto.mjs';
+import { RegistroUso, paraMs, ultimoSnapshotCodex, limitesCodexAoVivo, itemClaude, itemCodex, itemGemini } from './limites.mjs';
 import { Atualizador, ErroAtualizacao } from './atualizar.mjs';
 import { Push, ErroPush, ligarNotificacoes } from './push.mjs';
 import { Auditoria, CATEGORIAS as CATEGORIAS_AUDITORIA, GATILHOS as GATILHOS_AUDITORIA } from './auditoria.mjs';
@@ -105,9 +107,29 @@ ${v.entao && !r.semAcao
     clearTimeout(tUso);
     tUso = setTimeout(async () => {
       const uso = await sessoes.uso({ forcar }).catch(() => null);
-      if (uso) emitir(null, { k: 'uso', uso });
+      if (uso) { emitir(null, { k: 'uso', uso }); avisarUso(uso); }
     }, 2500);
   };
+  // Aviso antes de estourar: ao subir de nível (padrão 70% e 90% da janela de 5 h) dá um aviso na tela, uma fala da Taylor
+  // e um push com payload mínimo. Uma vez por nível por ciclo da janela (o estado vive em app/aviso-uso.json).
+  const arqAviso = path.join(APP, 'aviso-uso.json');
+  let ultimoAviso = null;
+  const lerAviso = () => { try { return JSON.parse(fs.readFileSync(arqAviso, 'utf8')); } catch { return {}; } };
+  function avisarUso(uso) {
+    try {
+      const j = janelaCincoHoras(uso?.janelas);
+      if (!j || !Number.isFinite(Number(j.pct))) return;
+      const reseta = paraMs(j.reseta);
+      const lim = limiares(sessoes.config().avisoLimite);
+      const d = decidirAviso(lerAviso(), { pct: j.pct, reseta: reseta ?? null }, lim);
+      try { fs.writeFileSync(arqAviso, JSON.stringify(d.estado)); } catch { /* sem disco: avisa de novo no próximo ciclo */ }
+      if (!d.avisar) return;
+      const tx = textosDoAviso(d.avisar, j.pct, reseta ?? null);
+      ultimoAviso = { nivel: d.avisar, pct: Math.round(j.pct), reseta: reseta ?? null, t: Date.now() };
+      emitir(null, { k: 'aviso-uso', ...ultimoAviso, titulo: tx.titulo, corpo: tx.corpo, fala: tx.fala });
+      push.notificar({ tipo: 'limite', titulo: tx.titulo, corpo: tx.corpo, url: '/uso', tag: 'limite-5h' }, { chave: `limite:${d.avisar}:${d.estado.ciclo}` }).catch(() => {});
+    } catch { /* aviso é só ajuda: nunca derruba o fluxo */ }
+  }
   // Notificações push (iPhone/PWA): aparelhos revogados perdem as inscrições no próximo envio.
   let rede;
   const push = new Push({ dir: APP, aparelhoExiste: (id) => id === 'pc' || !!rede?.cfg.aparelhos.some((a) => a.id === id) });
@@ -129,6 +151,39 @@ ${v.entao && !r.semAcao
     if (ia === 'codex') cacheCodex = null; // o Codex acabou de mudar o uso
     emitir(null, { k: 'limites', ia, erro });
   });
+  // Gasto de tokens (painel /uso): acumula por conversa/dia/hora em limites.json; pesos por modelo configuráveis
+  const pesos = () => carregarPesos({ usuario: path.join(APP, 'pesos.json') });
+  let tGasto;
+  sessoes.aoGasto = (s, linhas) => {
+    const m = s.meta;
+    registroUso.anotarGasto({ id: m.id, titulo: String(m.titulo || path.basename(m.pasta)).replace(/^🤖\s*/u, ''), pai: m.pai || null, principal: !!m.principal }, linhas, { pesos: pesos() });
+    clearTimeout(tGasto);
+    tGasto = setTimeout(() => emitir(null, { k: 'gasto' }), 1500);
+  };
+  function avisoDaJanela(j) {
+    const cfg = sessoes.config();
+    const lim = limiares(cfg.avisoLimite);
+    return { limiares: lim, tetoOpus: cfg.tetoOpus ?? TETO_OPUS_PADRAO, nivel: j ? nivelDoPct(j.pct, lim) : '' };
+  }
+  function montarGasto() {
+    const dia = diaLocal();
+    const resumo = registroUso.resumoGasto(dia, { limite: 200 });
+    const vivos = new Map(sessoes.lista().map((s) => [s.id, s]));
+    const ranking = resumo.ranking.map((r) => {
+      const v = vivos.get(r.id);
+      const fixo = v ? contextoFixo(v.contexto) : { tokens: 0, categorias: [] };
+      return { ...r, status: v?.status || null, modeloAtual: v?.modeloReal || v?.modelo || r.modelo, contextoFixo: fixo.tokens ? fixo : null,
+        primeiroTurno: v?.primeiroTurno?.tokens || null, contextoPct: v?.contexto?.pct ?? null };
+    });
+    const uso = sessoes.cacheUso?.dados || null;
+    const janelaDe = (j) => {
+      const reseta = paraMs(j.reseta);
+      const dur = /5 h/.test(j.rotulo) ? 5 * 3600_000 : /^Semana$/.test(j.rotulo) ? 7 * 86400_000 : 0;
+      const gasto = dur && reseta ? registroUso.gastoDesde(reseta - dur) : null;
+      return { ...j, reseta: reseta ?? null, gasto };
+    };
+    return { dia, total: resumo.total, ranking, conversas: resumo.conversas, janelas: (uso?.janelas || []).map(janelaDe), plano: uso?.plano || null, pesos: pesos(), aviso: avisoDaJanela(janelaCincoHoras(uso?.janelas)), ultimoAviso, atualizado: Date.now() };
+  }
   async function limitesCodex(forcar) {
     if (!forcar && cacheCodex && Date.now() - cacheCodex.t < 5 * 60_000) return cacheCodex.r;
     const vivo = await limitesCodexAoVivo({ comando }).catch(() => null);
@@ -474,7 +529,7 @@ ${v.entao && !r.semAcao
 
   const n = {
     VERSAO, PORTA, COOKIE, TOKEN, AREA, APP, PLUGIN, DADOS, AQUI, TIPOS,
-    sessoes, vigias, tarefas, previews, contas, rede, projetos, voz, taylor, atualizador, registroUso, push, aparelhoDoCookie,
+    sessoes, montarGasto, vigias, tarefas, previews, contas, rede, projetos, voz, taylor, atualizador, registroUso, push, aparelhoDoCookie,
     auditoria, CATEGORIAS_AUDITORIA, GATILHOS_AUDITORIA,
     TIPOS_VIGIA,
     eventos, emitir,

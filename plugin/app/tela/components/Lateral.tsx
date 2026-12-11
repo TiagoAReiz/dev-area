@@ -275,6 +275,9 @@ export function Lateral() {
         <Link href="/trilha" className={`nav-quadro nav-trilha${pathname === '/trilha' ? ' ativo' : ''}`} title="Trilha de auditoria: o que a Taylor, as conversas e os vigias fizeram">
           <span aria-hidden="true">≋</span> Trilha de auditoria <span />
         </Link>
+        <Link href="/uso" className={`nav-quadro nav-trilha${pathname === '/uso' ? ' ativo' : ''}`} title="Gasto de tokens por conversa e por agente, e as janelas de 5 h e da semana">
+          <span aria-hidden="true">◔</span> Gasto de tokens <span />
+        </Link>
         {(nAgentes || pathname === '/agentes') ? (
           <Link href="/agentes" className="agentes-global" title="Ver todos os agentes (fechar a janela não para os agentes: o servidor continua)">
             <span className={`ponto ${nAgentes ? 'rodando' : 'concluido'}`} aria-hidden="true" />
