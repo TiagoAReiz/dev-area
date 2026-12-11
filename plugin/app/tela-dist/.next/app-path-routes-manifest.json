@@ -53,6 +53,7 @@
   "/api/voz/transcrever/route": "/api/voz/transcrever",
   "/api/vscode/route": "/api/vscode",
   "/conversa/[id]/page": "/conversa/[id]",
+  "/jorel/overlay/page": "/jorel/overlay",
   "/jorel/painel/page": "/jorel/painel",
   "/manifest.webmanifest/route": "/manifest.webmanifest",
   "/page": "/",

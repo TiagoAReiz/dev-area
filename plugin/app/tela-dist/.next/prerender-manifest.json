@@ -114,6 +114,34 @@
         "x-next-revalidate-tag-token"
       ]
     },
+    "/jorel/overlay": {
+      "routeType": "page",
+      "response": "complete",
+      "compute": "static",
+      "htmlSize": 12648,
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/jorel/overlay",
+      "dataRoute": "/jorel/overlay.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
     "/jorel/painel": {
       "routeType": "page",
       "response": "complete",
@@ -290,8 +318,8 @@
   "dynamicRoutes": {},
   "notFoundRoutes": [],
   "preview": {
-    "previewModeId": "a489e344421f53dd9c8bba9001673827",
-    "previewModeSigningKey": "8029146a85d2115995f340680ab8acb75f0b4300f6228d6de05e4db289aeff18",
-    "previewModeEncryptionKey": "2ec45ac40edf152da71b54ce6306122e1e2165455bac900cacdbb0bc54dd7fb2"
+    "previewModeId": "99c5c692e2997c8ace5901cf35ba119b",
+    "previewModeSigningKey": "7814779adbf14950e3b12b26c5041a5f91c073ea2023d7cc6bc9c60edcc0aba4",
+    "previewModeEncryptionKey": "0b408c74a39541111ea01a65d287704f2e6cda6ef158616b7b337d43526ab4f4"
   }
 }

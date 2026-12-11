@@ -6,8 +6,8 @@
   ],
   "lowPriorityFiles": [],
   "rootMainFiles": [
-    "static/chunks/0g19wlm5t9e6-.js",
-    "static/chunks/1xucwbih0mtfa.js",
+    "static/chunks/2v0a8wbmswj8j.js",
+    "static/chunks/2m7z1zbibcxn9.js",
     "static/chunks/2xqgmn_vmo6lv.js",
     "static/chunks/2dmw69hv50z9a.js",
     "static/chunks/turbopack-2lihmh2pdnr2x.js"
@@ -16,7 +16,7 @@
   "ampFirstPages": [],
   "rootMainFilesTree": {},
   "pagesChunkGroupBootstrapParams": {
-    "/page": {"otherChunks":["static/chunks/0g19wlm5t9e6-.js","static/chunks/1xucwbih0mtfa.js","static/chunks/2xqgmn_vmo6lv.js","static/chunks/2dmw69hv50z9a.js"],"runtimeModuleIds":[94553]}
+    "/page": {"otherChunks":["static/chunks/2v0a8wbmswj8j.js","static/chunks/2m7z1zbibcxn9.js","static/chunks/2xqgmn_vmo6lv.js","static/chunks/2dmw69hv50z9a.js"],"runtimeModuleIds":[94553]}
   },
   "chunkLoadingGlobal": "TURBOPACK"
 }

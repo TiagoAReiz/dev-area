@@ -412,6 +412,12 @@
       "namedRegex": "^/api/vscode(?:/)?$"
     },
     {
+      "page": "/jorel/overlay",
+      "regex": "^/jorel/overlay(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/jorel/overlay(?:/)?$"
+    },
+    {
       "page": "/jorel/painel",
       "regex": "^/jorel/painel(?:/)?$",
       "routeKeys": {},

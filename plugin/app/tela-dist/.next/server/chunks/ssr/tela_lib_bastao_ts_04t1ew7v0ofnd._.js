@@ -1,0 +1,3 @@
+module.exports=[63738,a=>{"use strict";var b=a.i(50944),c=a.i(72131),d=a.i(80076),e=a.i(97262);let f=a=>Object.values(a||{}).filter(a=>a.jorel&&!a.arquivada).sort((a,b)=>b.atualizada-a.atualizada)[0]||null;a.s(["D",0,function(){let a=(0,b.useRouter)(),{sessoes:g}=(0,e.y)();return{paraJorel:(0,c.useCallback)(async(b,c={})=>{let e=await (0,d.f)("POST","/api/jorel",{acao:"chamar",de:b,pasta:c.pasta});a.push(`/conversa/${e.jorel.id}${c.ouvir?"?ouvir=1":""}`)},[a]),paraTaylor:(0,c.useCallback)(async(b,c={})=>{let e=await (0,d.f)("POST","/api/jorel",{acao:"voltar",de:b});a.push(`/conversa/${e.principal}${c.ouvir?"?ouvir=1":""}`)},[a]),jorel:f(g)}},"R",0,f])}];
+
+//# sourceMappingURL=tela_lib_bastao_ts_04t1ew7v0ofnd._.js.map
