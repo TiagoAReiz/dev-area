@@ -1,4 +1,4 @@
-// Ações de /api/sessoes/:id/:acao (anexos, mensagens, parar, contexto, diff, descartar, voltar sem id, worktree,
+// Ações de /api/sessoes/:id/:acao (anexos, mensagens, parar, contexto, diff, descartar, voltar {ate}, worktree,
 // preview, compactar, limite, automerge).
 import { comErros, json, lerJson } from '../../../../../server/http';
 import { nucleo } from '../../../../../server/nucleo';
@@ -52,6 +52,8 @@ const tratar = comErros(async (req, ctx) => {
   }
   if (acao === 'voltar' && metodo === 'POST') {
     const b = await lerJson(req);
+    // { ate: uuid da mensagem do usuário }: apaga a conversa dali para baixo (tela + contexto do Claude)
+    if (b.ate) return json({ ...(await s.voltarPara(String(b.ate))), sessao: s.publica() });
     return json({ resultado: await s.voltar('', { simular: !!b.simular }) });
   }
   if (acao === 'worktree' && metodo === 'DELETE') {

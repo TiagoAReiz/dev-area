@@ -102,6 +102,18 @@ export function Compositor({ sessaoId, aoEnviar, garantirSessao, controle, aoMud
     return () => t.removeEventListener('input', ajustarAltura);
   }, [ajustarAltura]);
 
+  // "voltar para aqui" devolve o texto da mensagem apagada para editar e reenviar
+  useEffect(() => {
+    const preencher = (e: Event) => {
+      const d = (e as CustomEvent).detail || {};
+      const t = entrada.current;
+      if (!t || (sessaoId && d.sessao !== sessaoId)) return;
+      t.value = String(d.texto || ''); t.focus(); t.setSelectionRange(t.value.length, t.value.length); ajustarAltura();
+    };
+    window.addEventListener('devarea:preencher', preencher);
+    return () => window.removeEventListener('devarea:preencher', preencher);
+  }, [sessaoId, ajustarAltura]);
+
   // colar imagem e arrastar arquivo (documento todo)
   useEffect(() => {
     let contador = 0;

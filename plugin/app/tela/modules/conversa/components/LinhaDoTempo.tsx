@@ -147,6 +147,21 @@ export function LinhaDoTempo({ sid, eventos, pendentes, delta, sessao }: { sid: 
     } catch (x: any) { toast(x.message, 6000); }
   };
 
+  // ⤺ voltar para aqui: o servidor corta os eventos (o evento 'cortou' atualiza a tela) e devolve o texto para o compositor
+  const cortar = async (ev: any) => {
+    try {
+      const r = await api('POST', `/api/sessoes/${sid}/voltar`, { ate: ev.uuid });
+      window.dispatchEvent(new CustomEvent('devarea:preencher', { detail: { sessao: sid, texto: r.texto || '' } }));
+      const ags = (r.agentes || []) as any[];
+      const anexos = (r.anexos || []).length;
+      toast([
+        `Voltei para antes dessa mensagem (${r.removidos} ${r.removidos === 1 ? 'evento apagado' : 'eventos apagados'}); o texto está no compositor.`,
+        anexos ? `${anexos} anexo${anexos > 1 ? 's' : ''} não volta${anexos > 1 ? 'm' : ''}: anexe de novo se precisar.` : '',
+        ags.length ? `${ags.length} agente${ags.length > 1 ? 's' : ''} criado${ags.length > 1 ? 's' : ''} depois continua${ags.length > 1 ? 'm' : ''} existindo: ${ags.map((a) => a.titulo).join(', ')}.` : '',
+      ].filter(Boolean).join(' '), 7000);
+    } catch (x: any) { toast(x.message, 6000); }
+  };
+
   return (
     <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <div id="linha" ref={linha} aria-live="off" onScroll={aoRolar} onClick={aoClicar}>
@@ -159,7 +174,7 @@ export function LinhaDoTempo({ sid, eventos, pendentes, delta, sessao }: { sid: 
               : <Evento
                   ev={b.ev} sid={sid} sessao={sessao} resposta={respostas.get(b.ev.id)}
                   pendente={!respostas.has(b.ev.id) && pendentes.includes(b.ev.id)}
-                  armado={armado && armado.expira > Date.now() ? armado : null} aoVoltar={voltar} />}
+                  armado={armado && armado.expira > Date.now() ? armado : null} aoVoltar={voltar} aoCortar={cortar} />}
           </div>
         ))}
         <div className="bloco" id="vivo" aria-live="polite">

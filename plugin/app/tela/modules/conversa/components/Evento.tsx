@@ -1,7 +1,7 @@
 'use client';
 // Um evento da linha do tempo (seção 'linha do tempo' de web/app.js): mensagens, texto em markdown (escapado),
 // ações de ferramenta, agentes, avisos e fim de turno.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAcoes } from '../../../lib/estado';
 import { iconeTipo, paraMs, relogio, segundos, tokens } from '../../../lib/formatacao';
 import { md } from '../../../lib/markdown';
@@ -91,13 +91,60 @@ function BotaoVoltar({ ev, armado, aoVoltar }: { ev: any; armado: Armado | null;
   );
 }
 
+// ⤺ "Voltar para aqui": apaga a conversa desta mensagem para baixo (1º clique arma por 5 s; 2º executa)
+function BotaoCortar({ ev, aoCortar, ativa }: { ev: any; aoCortar(ev: any): Promise<void>; ativa: boolean }) {
+  const [armado, setArmado] = useState(false);
+  const [indo, setIndo] = useState(false);
+  useEffect(() => {
+    if (!armado) return;
+    const t = setTimeout(() => setArmado(false), 5000);
+    return () => clearTimeout(t);
+  }, [armado]);
+  const titulo = ativa ? 'Pare o turno antes de voltar' : 'Voltar para aqui: apaga esta mensagem e tudo depois dela (o Claude esquece) e devolve o texto ao compositor';
+  return (
+    <button
+      type="button" className="btn-cortar fantasma pequeno" aria-label="Voltar para aqui (apaga desta mensagem para baixo)"
+      data-armado={armado ? '1' : undefined} disabled={indo || ativa} title={titulo}
+      onClick={async (e) => {
+        e.stopPropagation();
+        if (!armado) { setArmado(true); return; }
+        setArmado(false); setIndo(true);
+        try { await aoCortar(ev); } finally { setIndo(false); }
+      }}
+    >
+      {indo ? '…' : armado ? '⤺ apagar daqui para baixo? clique de novo' : '⤺'}
+    </button>
+  );
+}
+
+// Mensagem do usuário: as ações aparecem ao passar o mouse; no celular, com toque longo no balão.
+function MsgUser({ ev, podeVoltar, armado, aoVoltar, aoCortar, ativa }: {
+  ev: any; podeVoltar: boolean; armado: Armado | null; aoVoltar(ev: any): void; aoCortar?(ev: any): Promise<void>; ativa: boolean;
+}) {
+  const [aberta, setAberta] = useState(false);
+  const toque = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const soltar = () => { if (toque.current) clearTimeout(toque.current); toque.current = null; };
+  useEffect(() => soltar, []);
+  return (
+    <div
+      className={`msg-user${aberta ? ' acoes-abertas' : ''}`}
+      onTouchStart={() => { soltar(); toque.current = setTimeout(() => setAberta((x) => !x), 500); }}
+      onTouchEnd={soltar} onTouchMove={soltar} onTouchCancel={soltar}
+    >
+      {podeVoltar && aoCortar ? <BotaoCortar ev={ev} aoCortar={aoCortar} ativa={ativa} /> : null}
+      {podeVoltar ? <BotaoVoltar ev={ev} armado={armado} aoVoltar={aoVoltar} /> : null}
+      <div className="balao">{ev.texto}</div>
+    </div>
+  );
+}
+
 type Props = {
   ev: any; sid: string; sessao: any; resposta?: any; pendente: boolean;
-  armado: Armado | null; aoVoltar(ev: any): void;
+  armado: Armado | null; aoVoltar(ev: any): void; aoCortar?(ev: any): Promise<void>;
 };
 
 // eventos de nível superior (os de ferramenta ficam nos grupos 'atividade' da linha do tempo)
-export function Evento({ ev, sid, sessao, resposta, pendente, armado, aoVoltar }: Props) {
+export function Evento({ ev, sid, sessao, resposta, pendente, armado, aoVoltar, aoCortar }: Props) {
   const { abrirModal } = useAcoes();
   switch (ev.k) {
     case 'ia':
@@ -129,10 +176,8 @@ export function Evento({ ev, sid, sessao, resposta, pendente, armado, aoVoltar }
       return (
         <>
           {ev.texto ? (
-            <div className="msg-user">
-              {podeVoltar ? <BotaoVoltar ev={ev} armado={armado} aoVoltar={aoVoltar} /> : null}
-              <div className="balao">{ev.texto}</div>
-            </div>
+            <MsgUser ev={ev} podeVoltar={!!podeVoltar} armado={armado} aoVoltar={aoVoltar} aoCortar={aoCortar}
+              ativa={['trabalhando', 'esperando'].includes(sessao?.status)} />
           ) : null}
           {anexos.length ? (
             <div className="miniaturas">
