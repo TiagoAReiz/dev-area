@@ -17,3 +17,11 @@ Segundo assistente da tela, ao lado da Taylor. A Taylor continua a engenheira pr
 - **Autenticação (a resolver na fase 2):** o cookie é `SameSite=Strict`, então dentro do iframe do webview (origem `vscode-webview:`) ele não vai. Opção recomendada: a extensão pega o token local (`~/.dev-area/app/token`), abre `/entrar?t=…` num `fetch` da extensão e **faz proxy** do painel por um servidor local da própria extensão (mesma origem, cookie próprio), sem afrouxar nada no servidor. Alternativa: pareamento por QR como o celular (`/api/rede/parear`).
 - **Contexto do editor → Jorel:** a extensão envia `POST /api/jorel/contexto { arquivo, linhaInicial, linhaFinal, selecao, linguagem }` (rota a criar) quando o usuário seleciona código ou pede "Perguntar ao Jorel"; o servidor transforma em mensagem na conversa do Jorel (`Sessao.enviar`, origem `editor`) com o trecho e o caminho. Eventos de troca de arquivo podem virar só uma nota leve (`notaPendente`), sem gastar turno.
 - **Do painel para o editor:** botão "Abrir no VS Code" vira `postMessage` para a extensão (`vscode.window.showTextDocument` na linha), em vez de `/api/vscode`.
+
+## Overlay no PC (`overlay-jorel/`, ver o README de lá)
+- App Electron local e opcional: janela transparente por cima das outras, sem roubar o foco, que mostra `/jorel/overlay`
+  (trechos, diff lado a lado, a parte "só na tela" da resposta) e some sozinha; click-through fora do cartão.
+- A voz do Jorel mora na overlay (Ctrl+Alt+J liga/desliga a escuta; bandeja mostra quando o microfone está ligado). No
+  Electron o reconhecimento é `lib/reconhecedor-overlay.ts` (VAD + `/api/voz/transcrever`).
+- Na overlay (`lib/modo-overlay.ts`): o ouvinte "Taylor" do PC é ignorado e a passagem de bastão por voz não navega a janela.
+- A extensão do VS Code (`vscode-jorel/`) fica como está; o caminho seguido é a overlay.
