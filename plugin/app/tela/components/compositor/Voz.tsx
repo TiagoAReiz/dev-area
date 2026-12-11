@@ -4,7 +4,18 @@
 import { useEffect, useRef, type MutableRefObject, type RefObject } from 'react';
 import { api } from '../../lib/api';
 import { useAcoes, useEstado } from '../../lib/estado';
+import { planejarDecisao, type Pendencia } from '../../lib/decisao-voz';
 import { criarVoz, type ControleVoz } from '../../lib/voz';
+
+// permissões/perguntas abertas na conversa e nos agentes filhos dela (os que têm os eventos carregados, como no painel)
+function pendenciasAbertas(estado: any, sessaoId?: string): Pendencia[] {
+  if (!sessaoId) return [];
+  const sids = [sessaoId, ...Object.values<any>(estado.sessoes).filter((s) => s.pai === sessaoId).map((s) => s.id)];
+  return sids.flatMap((sid) => (estado.pendentes[sid] || []).map((pid: string) => {
+    const ev = (estado.eventos[sid] || []).find((x: any) => x.id === pid && (x.k === 'permissao' || x.k === 'pergunta'));
+    return ev ? { sid, ev } : null;
+  }).filter(Boolean) as Pendencia[]);
+}
 
 type Props = {
   sessaoId?: string;
@@ -25,6 +36,9 @@ export function Voz({ sessaoId, entradaRef, enviar, vozRef }: Props) {
   toastRef.current = toast;
   const sessaoRef = useRef(sessaoId);
   sessaoRef.current = sessaoId;
+  const pendencias = pendenciasAbertas(estado, sessaoId);
+  const pendRef = useRef(pendencias);
+  pendRef.current = pendencias;
 
   useEffect(() => {
     const entrada = entradaRef.current; const mic = botaoMic.current; const conversa = botaoConversa.current; const ler = botaoLer.current;
@@ -32,6 +46,21 @@ export function Voz({ sessaoId, entradaRef, enviar, vozRef }: Props) {
     const v = criarVoz({
       entrada, enviar: () => enviarRef.current(), toast: (t, ms) => toastRef.current(t, ms), api, sessaoId: () => sessaoRef.current,
       botaoMic: mic, botaoConversa: conversa, botaoLer: ler,
+      // decidir por voz usa a mesma rota dos botões dos cartões (/api/sessoes/:id/responder/:pedido)
+      decisao: {
+        tem: () => pendRef.current.length > 0,
+        async decidir(texto) {
+          const plano = planejarDecisao(texto, pendRef.current);
+          if (!plano) return null;
+          try {
+            await Promise.all(plano.acoes.map((a) => api('POST', `/api/sessoes/${a.sid}/responder/${encodeURIComponent(a.id)}`, a.corpo)));
+          } catch (e: any) {
+            toastRef.current(e?.message || 'Não consegui responder a pendência.');
+            return 'Não consegui decidir.';
+          }
+          return plano.aviso;
+        },
+      },
     });
     vozRef.current = v;
     return () => { v.destruir(); if (vozRef.current === v) vozRef.current = null; };
@@ -66,6 +95,19 @@ export function Voz({ sessaoId, entradaRef, enviar, vozRef }: Props) {
     for (let i = visto.current.n; i < eventos.length; i++) vozRef.current?.aoEvento(eventos[i]);
     visto.current.n = eventos.length;
   }, [sessaoId, eventos, vozRef]);
+
+  // pendência nova com a conversa por voz ligada e o microfone fechado: abre para dar para decidir falando
+  // (com a Taylor no PC o microfone fica fechado; o nome reabre)
+  const nPend = pendencias.length;
+  const nPendAntes = useRef(nPend);
+  useEffect(() => {
+    const subiu = nPend > nPendAntes.current;
+    nPendAntes.current = nPend;
+    const v = vozRef.current;
+    if (!subiu || !v?.emConversa()) return;
+    const st = v.estado;
+    if (!st.ouvindo && !st.falando && !st.travada && !st.taylorPc) v.ouvir({ manterFala: true });
+  }, [nPend, vozRef]);
 
   const delta = sessaoId ? estado.delta[sessaoId] : '';
   useEffect(() => { if (delta) vozRef.current?.aoDelta(delta); }, [delta, vozRef]);
