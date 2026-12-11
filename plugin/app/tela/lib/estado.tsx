@@ -135,6 +135,11 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
         }
         return;
       }
+      case 'cortou': // "voltar para aqui": o servidor manda os eventos que ficaram
+        mudar((e) => (e.eventos[sid] ? {
+          ...e, eventos: { ...e.eventos, [sid]: ev.eventos || [] }, pendentes: { ...e.pendentes, [sid]: [] }, delta: { ...e.delta, [sid]: '' },
+        } : e));
+        return;
       case 'apagada':
         mudar((e) => {
           const { [sid]: _s, ...sessoes } = e.sessoes;
