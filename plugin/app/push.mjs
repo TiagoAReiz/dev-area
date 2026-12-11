@@ -183,6 +183,8 @@ export class Push {
       this.cfg.inscricoes = this.cfg.inscricoes.filter((i) => !remover.has(i.endpoint));
       this.salvar();
     }
+    // trilha de auditoria: notificação que ela mandou sozinha (o teste é você que pede, fica fora)
+    if (!teste && alvos.length) { try { this.aoEnviar?.({ evento, enviados, alvos: alvos.length }); } catch { /* nunca derruba o envio */ } }
     return enviados;
   }
 }

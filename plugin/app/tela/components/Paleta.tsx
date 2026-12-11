@@ -73,6 +73,7 @@ function CaixaPaleta() {
       ['⇣', 'Importar issues do GitHub', () => { router.push('/quadro'); abrirModal('issues'); }],
       ['✦', 'Criar projeto novo', () => { router.push('/'); abrirModal('projeto'); }],
       ['◌', 'Agentes rodando', () => router.push('/agentes')],
+      ['≋', 'Trilha de auditoria', () => router.push('/trilha')],
       ['📱', 'Celular na rede local', () => abrirModal('celular')],
       ['◔', 'Limites das IAs', () => abrirModal('limites')],
     ];

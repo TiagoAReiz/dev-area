@@ -25,6 +25,13 @@ export type Nucleo = {
   atualizador: any;
   registroUso: any;
   push: any;
+  auditoria: {
+    listar(filtros: Record<string, unknown>): { itens: any[]; mais: boolean; cursor: string | null };
+    resumo(op: { horas?: number }): any;
+    registrar(dados: Record<string, unknown>): any;
+  };
+  CATEGORIAS_AUDITORIA: Record<string, string>;
+  GATILHOS_AUDITORIA: Record<string, string>;
   aparelhoDoCookie(cabecalho: string | null, local: boolean): string | null;
   TIPOS_VIGIA: any;
   eventos: { on(ev: string, fn: Ouvinte): void; off(ev: string, fn: Ouvinte): void };

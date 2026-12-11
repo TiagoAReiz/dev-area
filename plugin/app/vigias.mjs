@@ -36,8 +36,9 @@ const corta = (s, n = 400) => { const t = String(s ?? '').trim(); return t.lengt
 const hash = (s) => crypto.createHash('sha1').update(String(s)).digest('hex').slice(0, 12);
 
 export class Vigias {
-  constructor({ arquivo, emitir, disparar, pluginDir }) {
+  constructor({ arquivo, emitir, disparar, pluginDir, auditar }) {
     this.arquivo = arquivo;
+    this.auditar = auditar || (() => {}); // (item) => void   (trilha de auditoria, auditoria.mjs)
     this.emitir = emitir;       // (evento) => void   (para a tela)
     this.disparar = disparar;   // async (vigia, resultado) => void   (manda a instrução para a conversa)
     this.pluginDir = pluginDir;
@@ -59,6 +60,12 @@ export class Vigias {
     Object.assign(v, campos);
     this.salvar();
     this.emitir({ k: 'vigia', vigia: this.publica(v) });
+  }
+
+  // Item da trilha de auditoria: tudo o que o vigia faz sozinho (dispara, mergeia, para, expira).
+  registrarNaTrilha(v, campos) {
+    this.auditar({ cat: 'vigia', gatilho: 'vigia', ator: { tipo: 'vigia', id: v.conversa || undefined, nome: v.titulo },
+      vigia: { id: v.id, titulo: v.titulo }, pasta: v.pasta || undefined, ...campos });
   }
 
   // ---- criar ---------------------------------------------------------------
@@ -143,7 +150,12 @@ export class Vigias {
     const agora = Date.now();
     for (const v of this.lista) {
       if (v.estado !== 'ativo' || this.ocupados.has(v.id)) continue;
-      if (agora > v.expira) { this.pararScript(v.id); this.mudar(v, { estado: 'expirou', situacao: 'expirou' }); continue; }
+      if (agora > v.expira) {
+        this.pararScript(v.id);
+        this.mudar(v, { estado: 'expirou', situacao: 'expirou' });
+        this.registrarNaTrilha(v, { acao: 'Vigia expirou', resumo: v.titulo, resultado: 'info' });
+        continue;
+      }
       if (v.tipo === 'script') { if (!this.scripts.has(v.id)) this.iniciarScript(v); continue; }
       if (agora >= v.proxima) this.passo(v);
     }
@@ -153,19 +165,28 @@ export class Vigias {
     if (this.ocupados.has(v.id)) return;
     this.ocupados.add(v.id);
     try {
+      const custoAntes = v.custo || 0;
+      const inicio = Date.now();
       const r = await this.checar(v);
       const agora = Date.now();
       v.checagens += 1;
+      // checagem com o Claude (lê páginas logadas pelo Chrome): cada uma entra na trilha como leitura
+      if (v.tipo === 'claude') {
+        this.registrarNaTrilha(v, { acao: 'Checou com o Claude', resumo: r.erro ? `erro: ${r.erro}` : r.situacao || v.titulo, detalhe: v.alvo.verificar,
+          resultado: r.erro ? 'erro' : 'ok', rotina: true, dur: agora - inicio, custo: (v.custo || 0) - custoAntes, ferramenta: v.alvo.modelo || 'haiku' });
+      }
       if (r.erro) {
         v.falhas = (v.falhas || 0) + 1;
         this.mudar(v, { checado: agora, proxima: agora + v.intervalo * 1000 * Math.min(4, v.falhas), situacao: `erro: ${corta(r.erro, 200)}`,
           estado: v.falhas >= 5 ? 'erro' : v.estado });
+        if (v.estado === 'erro') this.registrarNaTrilha(v, { acao: 'Vigia parou por erro', resumo: `${v.falhas} checagens seguidas falharam`, saida: r.erro, resultado: 'erro' });
         return;
       }
       v.falhas = 0;
       this.mudar(v, { checado: agora, proxima: agora + v.intervalo * 1000, situacao: r.situacao || v.situacao, ...(r.base !== undefined && !r.disparou ? { base: r.base } : {}) });
       if (r.aviso && r.aviso.chave !== v.ultimoAviso) {
         v.ultimoAviso = r.aviso.chave;
+        this.registrarNaTrilha(v, { acao: 'Vigia avisou', resumo: r.aviso.texto.split('\n')[0], detalhe: r.aviso.texto, resultado: 'info' });
         this.emitir({ k: 'vigia', vigia: this.publica(v), acao: 'disparou', resumo: r.aviso.texto });
         try { await this.disparar(v, { semAcao: true, resumo: r.aviso.texto }); } catch { /* conversa indisponível */ }
       }
@@ -180,7 +201,11 @@ export class Vigias {
       const cwd = v.pasta && fs.existsSync(v.pasta) ? v.pasta : undefined;
       const args = ['pr', 'merge', String(v.alvo.pr), `--${v.metodo || 'merge'}`];
       if (v.alvo.repo) args.push('--repo', v.alvo.repo);
+      const inicio = Date.now();
       const m = await rodar('gh', args, { cwd });
+      this.registrarNaTrilha(v, { cat: 'vigia', acao: m.codigo === 0 ? 'Mergeou o PR' : 'Tentou mergear o PR', resumo: `#${v.alvo.pr}${v.alvo.repo ? ` em ${v.alvo.repo}` : ''} (${v.metodo || 'merge'})`,
+        detalhe: `gh ${args.join(' ')}`, saida: m.codigo === 0 ? m.saida : m.erro || m.saida, resultado: m.codigo === 0 ? 'ok' : 'erro',
+        sensivel: 'merge no GitHub', dur: Date.now() - inicio, ferramenta: 'gh' });
       if (m.codigo === 0) {
         r = { ...r, resumo: `✅ Mergeei o PR #${v.alvo.pr} (${v.metodo || 'merge'}) assim que ficou pronto.\n${r.resumo}`, semAcao: !v.entao };
       } else {
@@ -196,7 +221,15 @@ export class Vigias {
       this.mudar(v, { estado: 'disparou', situacao: corta(r.resumo || r.situacao, 200) });
     }
     this.emitir({ k: 'vigia', vigia: this.publica(v), acao: 'disparou', resumo: r.resumo || r.situacao });
-    try { await this.disparar(v, r); } catch (e) { this.mudar(v, { situacao: `disparou, mas não consegui avisar a conversa: ${e.message}` }); }
+    const resumo = String(r.resumo || r.situacao || '').split('\n')[0];
+    try {
+      await this.disparar(v, r);
+      this.registrarNaTrilha(v, { acao: 'Vigia disparou', resumo, detalhe: r.resumo || r.situacao, resultado: 'info',
+        extra: v.entao && !r.semAcao ? `então: ${v.entao}` : undefined });
+    } catch (e) {
+      this.mudar(v, { situacao: `disparou, mas não consegui avisar a conversa: ${e.message}` });
+      this.registrarNaTrilha(v, { acao: 'Vigia disparou, mas não avisou a conversa', resumo, detalhe: r.resumo || r.situacao, saida: e.message, resultado: 'erro' });
+    }
   }
 
   // ---- script contínuo ---------------------------------------------------------
@@ -233,6 +266,7 @@ export class Vigias {
     if (v.eventosHora.length > MAX_EVENTOS_HORA) {
       this.pararScript(v.id);
       this.mudar(v, { estado: 'pausado', situacao: `pausado: mais de ${MAX_EVENTOS_HORA} eventos em 1 h. Deixe o filtro mais específico e retome.` });
+      this.registrarNaTrilha(v, { acao: 'Vigia se pausou', resumo: `mais de ${MAX_EVENTOS_HORA} eventos em 1 h`, resultado: 'info' });
       this.emitir({ k: 'vigia', vigia: this.publica(v), acao: 'disparou', resumo: 'Vigia pausado por excesso de eventos' });
       return;
     }
@@ -257,6 +291,7 @@ export class Vigias {
     }
     // quando "linha": o script acabar encerra o vigia. Silêncio não é sucesso: avisa a conversa (sem executar o "então").
     this.mudar(v, { estado: codigo === 0 ? 'terminou' : 'erro', situacao: `o script terminou (exit ${codigo})` });
+    this.registrarNaTrilha(v, { acao: 'Script do vigia terminou', resumo: `exit ${codigo}`, saida: ultimas.slice(-5).join('\n'), resultado: codigo === 0 ? 'ok' : 'erro' });
     v.disparos.push({ t: Date.now(), resumo: `script terminou (exit ${codigo})` });
     this.emitir({ k: 'vigia', vigia: this.publica(v), acao: 'disparou', resumo: `O script do vigia terminou (exit ${codigo})` });
     try {

@@ -266,6 +266,7 @@ class Sessao {
     ev.t = Date.now();
     if (!volatil) fs.appendFileSync(this.arqEventos, `${JSON.stringify(ev)}\n`);
     this.g.emitir(this.meta.id, ev);
+    if (!volatil) this.g.observar?.(this, ev); // trilha de auditoria (auditoria.mjs)
   }
 
   mudar(campos) {
@@ -714,8 +715,9 @@ ${relatorio}
     this.g.proximoDaFila(this.meta.pai);
   }
 
-  // decisao: 'permitir' | 'sempre' | 'negar'; ou respostas para pergunta
-  responder(id, { decisao, mensagem, respostas }) {
+  // decisao: 'permitir' | 'sempre' | 'negar'; ou respostas para pergunta.
+  // por: quem decidiu, para a trilha ('taylor' quando a principal responde ao agente; 'parada' quando o usuário para).
+  responder(id, { decisao, mensagem, respostas, por }) {
     const p = this.pendentes.get(id);
     if (!p) throw new Erro400('essa pendência não existe mais');
     this.pendentes.delete(id);
@@ -724,12 +726,12 @@ ${relatorio}
       this.registrar({ k: 'resposta', id, respostas });
     } else if (decisao === 'negar') {
       p.resolver({ behavior: 'deny', message: mensagem || 'O usuário negou pela tela.' });
-      this.registrar({ k: 'resposta', id, decisao, mensagem });
+      this.registrar({ k: 'resposta', id, decisao, mensagem, ...(por ? { por } : {}) });
     } else {
       const r = { behavior: 'allow', updatedInput: p.input };
       if (decisao === 'sempre' && p.sugestoes) r.updatedPermissions = p.sugestoes;
       p.resolver(r);
-      this.registrar({ k: 'resposta', id, decisao });
+      this.registrar({ k: 'resposta', id, decisao, ...(por ? { por } : {}) });
     }
     this.mudar({ status: this.pendentes.size ? 'esperando' : 'trabalhando' });
   }
@@ -878,7 +880,7 @@ ${relatorio}
         return;
       }
       if (!this.q) return;
-      for (const [id] of this.pendentes) this.responder(id, { decisao: 'negar', mensagem: 'Interrompido pelo usuário.' });
+      for (const [id] of this.pendentes) this.responder(id, { decisao: 'negar', mensagem: 'Interrompido pelo usuário.', por: 'parada' });
       try { await this.q.interrupt(); } catch { /* já parado */ }
       this.registrar({ k: 'aviso', texto: 'Interrompido.' });
     } finally {
