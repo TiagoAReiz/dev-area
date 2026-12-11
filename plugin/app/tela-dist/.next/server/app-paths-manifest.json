@@ -45,6 +45,7 @@
   "/api/vigias/[id]/route": "app/api/vigias/[id]/route.js",
   "/api/vigias/route": "app/api/vigias/route.js",
   "/api/voz/falar/route": "app/api/voz/falar/route.js",
+  "/api/voz/reagir/route": "app/api/voz/reagir/route.js",
   "/api/voz/route": "app/api/voz/route.js",
   "/api/voz/transcrever/route": "app/api/voz/transcrever/route.js",
   "/api/vscode/route": "app/api/vscode/route.js",

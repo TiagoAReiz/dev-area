@@ -45,6 +45,7 @@
     "/api/vigias/[id]/[acao]": {},
     "/api/voz": {},
     "/api/voz/falar": {},
+    "/api/voz/reagir": {},
     "/api/voz/transcrever": {},
     "/api/vscode": {}
   }

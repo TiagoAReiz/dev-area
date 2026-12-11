@@ -376,6 +376,12 @@
       "namedRegex": "^/api/voz/falar(?:/)?$"
     },
     {
+      "page": "/api/voz/reagir",
+      "regex": "^/api/voz/reagir(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/voz/reagir(?:/)?$"
+    },
+    {
       "page": "/api/voz/transcrever",
       "regex": "^/api/voz/transcrever(?:/)?$",
       "routeKeys": {},
