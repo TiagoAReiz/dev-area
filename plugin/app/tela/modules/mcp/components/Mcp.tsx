@@ -36,7 +36,7 @@ function Cartao({ s, recarregar, aviso }: { s: Servidor; recarregar: () => void;
   const faltam = s.variaveisStatus.filter((v) => !v.definida);
 
   return (
-    <li className={`mcp-item${s.pendente ? ' pendente' : s.ligado ? ' ligado' : ''}`}>
+    <li id={`mcp-${s.nome}`} className={`mcp-item${s.pendente ? ' pendente' : s.ligado ? ' ligado' : ''}`}>
       <div className="mcp-cab">
         <b className="mcp-nome">{s.nome}</b>
         <span className={`mcp-estado ${s.pendente ? 'pendente' : s.ligado ? 'ligado' : 'desligado'}`}>{s.pendente ? 'pendente de aprovação' : s.ligado ? 'ligado' : 'desligado'}</span>
@@ -100,6 +100,79 @@ function Cartao({ s, recarregar, aviso }: { s: Servidor; recarregar: () => void;
   );
 }
 
+type Item = { fonte: 'registro' | 'plugin'; id: string; titulo: string; descricao: string; versao?: string; fornecedor?: string; selo: string; seloTexto: string; alertas: string[];
+  instalavel: boolean; motivo?: string; instrucoes?: string; tipo?: string; comando?: string; variaveis?: { nome: string; descricao: string; secreta: boolean }[]; opcionais?: string[]; avisos?: string[];
+  repositorio?: string; site?: string; nomeSugerido?: string; marketplace?: string; servidores?: string[]; comandoInstalar?: string };
+type Busca = { itens: Item[]; total: number; truncado?: boolean; aviso?: string };
+const SELO: Record<string, string> = { oficial: 'oficial', verificado: 'verificado', comunidade: 'comunidade / não verificado', plugin: 'plugin' };
+
+function Resultado({ i, aoAdicionar }: { i: Item; aoAdicionar: (i: Item) => void }) {
+  const [ocupado, setOcupado] = useState(false);
+  const doc = i.site || i.repositorio;
+  return (
+    <li className={`mcp-res selo-${i.selo}`}>
+      <div className="mcp-cab">
+        <b className="mcp-nome">{i.titulo}</b>
+        <span className={`mcp-selo ${i.selo}`}>{SELO[i.selo] || i.selo}</span>
+        {i.fonte === 'registro' ? <span className="mcp-origem">{i.tipo === 'remoto' ? 'remoto' : i.tipo === 'pacote' ? 'pacote local' : '—'}{i.versao ? ` · v${i.versao}` : ''}</span> : <span className="mcp-origem">{i.marketplace}</span>}
+        {doc ? <a className="mcp-doc" href={doc} target="_blank" rel="noreferrer noopener">documentação</a> : null}
+      </div>
+      {i.descricao ? <p className="sub mcp-desc">{i.descricao}</p> : null}
+      <p className="sub mcp-desc"><i>{i.seloTexto}</i></p>
+      {i.alertas.map((a) => <p key={a} className="mcp-alerta" role="note">⚠ {a}</p>)}
+      {i.fonte === 'registro' && i.instalavel ? (<>
+        <p className="mcp-exec"><span>Executa</span> <code>{i.comando}</code></p>
+        <p className="sub mcp-desc">Variáveis a preencher depois: {i.variaveis?.length ? i.variaveis.map((v) => <code key={v.nome}>{v.nome}{v.secreta ? ' (segredo)' : ''} </code>) : 'nenhuma'}</p>
+        {i.avisos?.length ? <p className="sub mcp-desc">{i.avisos.join(' · ')}</p> : null}
+        <div className="mcp-acoes">
+          <button className="primario pequeno" disabled={ocupado} onClick={async () => { setOcupado(true); try { await aoAdicionar(i); } finally { setOcupado(false); } }}>Adicionar (pendente)</button>
+          <span className="sub">Nada executa até você aprovar no cartão.</span>
+        </div>
+      </>) : null}
+      {i.fonte === 'registro' && !i.instalavel ? <p className="sub mcp-desc"><b>Não dá para adicionar automaticamente:</b> {i.motivo}. {i.instrucoes}</p> : null}
+      {i.fonte === 'plugin' ? (<>
+        <p className="sub mcp-desc">Servidores MCP no plugin: {i.servidores?.join(', ')}. Instalado pelo CLI, não por aqui:</p>
+        <p className="mcp-exec"><code>{i.comandoInstalar}</code></p>
+      </>) : null}
+    </li>
+  );
+}
+
+function Buscar({ aoAdicionar, aviso }: { aoAdicionar: (nome: string) => void; aviso: (t: string) => void }) {
+  const [q, setQ] = useState('');
+  const [fonte, setFonte] = useState<'registro' | 'plugins'>('registro');
+  const [r, setR] = useState<Busca | null>(null);
+  const [buscando, setBuscando] = useState(false);
+  const [falha, setFalha] = useState('');
+  const buscar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBuscando(true); setFalha('');
+    try { setR(await api<Busca>('GET', `/api/mcp/catalogo?fonte=${fonte}&q=${encodeURIComponent(q.trim())}`)); }
+    catch (er: any) { setFalha(er.message); setR(null); } finally { setBuscando(false); }
+  };
+  const adicionar = async (i: Item) => {
+    try { const j = await api<{ mcp: { nome: string } }>('POST', '/api/mcp/catalogo/adicionar', { id: i.id }); aoAdicionar(j.mcp.nome); }
+    catch (er: any) { aviso(er.message); }
+  };
+  return (
+    <section className="mcp-busca" aria-label="Buscar MCP">
+      <h2 className="gs-titulo">Buscar MCP</h2>
+      <p className="sub">Procura no <b>Registro Oficial de MCP</b> (registry.modelcontextprotocol.io) e nos plugins dos seus marketplaces. Resultados verificados vêm primeiro; o que você adicionar entra <b>pendente</b>, com segredos em branco.
+        Conectores do claude.ai: autorize em <b>claude.ai &gt; Settings &gt; Connectors</b> (<a href="https://claude.com/connectors" target="_blank" rel="noreferrer noopener">diretório</a>).</p>
+      <form className="mcp-busca-form" onSubmit={buscar} role="search">
+        <input aria-label="Buscar MCP" placeholder="ex.: supabase, github, linear" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select aria-label="Onde buscar" value={fonte} onChange={(e) => setFonte(e.target.value as 'registro' | 'plugins')}><option value="registro">Registro oficial</option><option value="plugins">Plugins instalados</option></select>
+        <button className="primario pequeno" disabled={buscando || (fonte === 'registro' && !q.trim())}>{buscando ? 'Buscando…' : 'Buscar'}</button>
+      </form>
+      {falha ? <p className="tr-erro" role="alert">{falha}</p> : null}
+      {r ? (r.itens.length ? (<>
+        <p className="sub">{r.itens.length} de {r.total}{r.truncado ? '+' : ''} resultado(s).{r.truncado ? ' Refine o termo para ver mais.' : ''}</p>
+        <ul className="mcp-lista">{r.itens.map((i) => <Resultado key={`${i.fonte}:${i.id}`} i={i} aoAdicionar={adicionar} />)}</ul>
+      </>) : <p className="sub">Nada encontrado{r.aviso ? ` (${r.aviso})` : ''}. Tente outro termo.</p>) : null}
+    </section>
+  );
+}
+
 function Novo({ aoCriar, aviso }: { aoCriar: () => void; aviso: (t: string) => void }) {
   const [f, setF] = useState({ nome: '', tipo: 'stdio', comando: '', args: '', url: '', env: '', descricao: '' });
   const set = (k: string, v: string) => setF((x) => ({ ...x, [k]: v }));
@@ -157,6 +230,7 @@ export function Mcp() {
             <ul className="mcp-lista">{d.servidores.map((s) => <Cartao key={s.nome} s={s} recarregar={carregar} aviso={setErro} />)}</ul>
           )}
           <Novo aoCriar={carregar} aviso={setErro} />
+          <Buscar aviso={setErro} aoAdicionar={(nome) => { carregar(); setTimeout(() => { const el = document.getElementById(`mcp-${nome}`); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.classList.add('destaque'); }, 400); }} />
 
           <h2 className="gs-titulo">Do claude.ai e dos plugins (somente leitura)</h2>
           <p className="sub">Autorize ou desative em <b>claude.ai &gt; Settings &gt; Connectors</b>. A Taylor carrega todos eles (cada um pesa no contexto); agentes e Jorel carregam só os do registro acima, no nível de contexto enxuto.</p>
