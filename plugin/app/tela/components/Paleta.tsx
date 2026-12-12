@@ -70,6 +70,7 @@ function CaixaPaleta() {
       ['+', 'Nova conversa', () => router.push('/')],
       ['▦', 'Quadro de tarefas', () => router.push('/quadro')],
       ['◔', 'Gasto de tokens', () => router.push('/uso')],
+      ['⌘', 'MCPs (integrações)', () => router.push('/mcp')],
       ['+', 'Nova tarefa', () => { router.push('/quadro'); abrirModal('tarefa'); }],
       ['⇣', 'Importar issues do GitHub', () => { router.push('/quadro'); abrirModal('issues'); }],
       ['✦', 'Criar projeto novo', () => { router.push('/'); abrirModal('projeto'); }],

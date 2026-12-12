@@ -1,0 +1,38 @@
+/* Painel de MCPs (/mcp). Só tokens de cor: vale nos temas Clássico e Taylor. Estado sempre com texto (nunca só cor). */
+.mcp-pagina .inicio-centro { padding-top: 5vh; }
+.mcp-lista, .mcp-externos, .mcp-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.mcp-item { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--linha); border-radius: var(--raio); background: var(--painel); }
+.mcp-item.pendente { border-color: var(--ambar); }
+.mcp-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.mcp-nome { font-size: 15px; }
+.mcp-estado { font-size: 11px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--linha); color: var(--sub); }
+.mcp-estado.ligado { color: var(--verde); border-color: var(--verde); }
+.mcp-estado.pendente { color: var(--ambar); border-color: var(--ambar); }
+.mcp-origem, .mcp-doc { font-size: 12px; color: var(--sub); }
+.mcp-desc, .mcp-peso { margin: 0; font-size: 12.5px; }
+.mcp-exec { margin: 0; display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; min-width: 0; }
+.mcp-exec span { color: var(--fraco); }
+.mcp-exec code { overflow-wrap: anywhere; }
+.mcp-erro { color: var(--erro); }
+.mcp-vars { display: grid; gap: 6px; }
+.mcp-var { display: grid; grid-template-columns: minmax(140px, 220px) 1fr auto auto; gap: 8px; align-items: center; }
+.mcp-var input { min-width: 0; }
+.mcp-ok { color: var(--verde); font-style: normal; font-size: 11px; }
+.mcp-falta { color: var(--ambar); font-style: normal; font-size: 11px; }
+.mcp-escopo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; border: 1px solid var(--linha); border-radius: var(--raio-pequeno); padding: 6px 10px; margin: 0; }
+.mcp-escopo legend { font-size: 11px; color: var(--fraco); padding: 0 4px; }
+.mcp-escopo label { display: inline-flex; gap: 5px; align-items: center; font-size: 13px; }
+.mcp-tipos { min-width: 220px; flex: 1; }
+.mcp-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.mcp-acoes .perigo { color: var(--erro); border-color: var(--erro); }
+.mcp-teste { padding: 8px 10px; border: 1px solid var(--verde); border-radius: var(--raio-pequeno); font-size: 12.5px; }
+.mcp-teste.falhou { border-color: var(--erro); }
+.mcp-teste ul { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 2px; max-height: 220px; overflow: auto; }
+.mcp-teste li span, .mcp-externos li span, .mcp-log li span { color: var(--sub); }
+.mcp-novo { margin: 12px 0 4px; }
+.mcp-novo summary { cursor: pointer; font-weight: 600; }
+.mcp-novo form { display: grid; gap: 8px; margin-top: 8px; max-width: 640px; }
+.mcp-novo label { display: grid; gap: 3px; font-size: 13px; }
+.mcp-log li { font-size: 12.5px; }
+.mcp-log time { color: var(--fraco); margin-right: 6px; }
+@media (max-width: 640px) { .mcp-var { grid-template-columns: 1fr; } }
