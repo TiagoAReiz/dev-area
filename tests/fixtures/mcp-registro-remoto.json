@@ -1,0 +1,8 @@
+{ "server": { "name": "com.cloudy/api", "description": "Cloudy remoto com header secreto", "version": "1.0.0",
+    "repository": { "url": "https://github.com/cloudy/api", "source": "github" }, "websiteUrl": "https://cloudy.com",
+    "remotes": [
+      { "type": "streamable-http", "url": "https://mcp.cloudy.com/mcp", "headers": [
+        { "name": "Authorization", "description": "token", "isRequired": true, "isSecret": true },
+        { "name": "X-Org", "description": "org", "isRequired": false } ] },
+      { "type": "sse", "url": "https://mcp.cloudy.com/sse" } ] },
+  "_meta": { "io.modelcontextprotocol.registry/official": { "status": "active", "isLatest": true } } }

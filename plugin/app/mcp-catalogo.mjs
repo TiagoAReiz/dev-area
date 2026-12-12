@@ -184,7 +184,7 @@ export function traduzirRegistro(bruto, termo = '') {
   const meta = bruto?._meta?.[META] || {};
   const aval = avaliarServidor(s, termo);
   const nome = nomeSugerido(s);
-  const prefixo = nomeVar(nome);
+  const prefixo = nomeVar(aval.dono);
   const vars = new Map();
   const base = {
     fonte: 'registro', id: s.name, nomeSugerido: nome, titulo: s.title || s.name.split('/').pop(), descricao: String(s.description || '').slice(0, 400),
