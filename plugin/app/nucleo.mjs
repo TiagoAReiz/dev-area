@@ -28,6 +28,7 @@ import { carregarPesos, contextoFixo, diaLocal } from './gasto.mjs';
 import { RegistroUso, paraMs, ultimoSnapshotCodex, limitesCodexAoVivo, itemClaude, itemCodex, itemGemini } from './limites.mjs';
 import { Atualizador, ErroAtualizacao } from './atualizar.mjs';
 import { Push, ErroPush, ligarNotificacoes } from './push.mjs';
+import { criarRegistro as criarRegistroMcp, ErroMcp } from './mcp-registro.mjs';
 import { Auditoria, CATEGORIAS as CATEGORIAS_AUDITORIA, GATILHOS as GATILHOS_AUDITORIA } from './auditoria.mjs';
 
 export function nucleo() {
@@ -75,7 +76,10 @@ export function iniciarNucleo(opcoes = {}) {
   const contas = new Contas({ arquivo: path.join(APP, 'contas.json'), raiz: path.join(AREA, 'contas') });
   const pontePc = new PontePc();
   const logPc = new LogPc(path.join(APP, 'pc'));
-  const sessoes = new Sessoes({ contas, dir: path.join(APP, 'sessoes'), pluginDir: PLUGIN, emitir,
+  const mcpRegistro = criarRegistroMcp({ area: AREA, emitir: (...a) => emitir(...a) });
+  let conectores = []; // conectores do claude.ai/plugins vistos no init da Taylor (somente leitura no painel /mcp)
+  const sessoes = new Sessoes({ contas, mcpRegistro,
+    conectoresExternos: (l) => { if (Array.isArray(l)) conectores = l.filter((x) => /claude.ai|plugin:/i.test(x?.name || '')).map((x) => ({ nome: x.name, status: x.status })); }, dir: path.join(APP, 'sessoes'), pluginDir: PLUGIN, emitir,
     mcp: (sessao) => ferramentasDeVigia({ vigias, sessao, aoCriar: (v) => anotarVigia(v, 'criado'), ponte: pontePc, logPc }) });
   sessoes.observar = (s, ev) => auditoria.observar(s, ev);
 
@@ -466,7 +470,7 @@ ${v.entao && !r.semAcao
 
   function statusDoErro(e) {
     if (e instanceof ErroAtualizacao) return e.status;
-    const erros400 = [Erro400, ErroVigia, ErroGit, ErroTarefa, ErroPreview, ErroProjeto, ErroConta, ErroPush];
+    const erros400 = [Erro400, ErroVigia, ErroGit, ErroTarefa, ErroPreview, ErroProjeto, ErroConta, ErroPush, ErroMcp];
     return erros400.some((C) => e instanceof C) ? 400 : 500;
   }
 
@@ -529,7 +533,7 @@ ${v.entao && !r.semAcao
 
   const n = {
     VERSAO, PORTA, COOKIE, TOKEN, AREA, APP, PLUGIN, DADOS, AQUI, TIPOS,
-    sessoes, montarGasto, vigias, tarefas, previews, contas, rede, projetos, voz, taylor, atualizador, registroUso, push, aparelhoDoCookie,
+    sessoes, mcpRegistro, conectoresMcp: () => conectores, montarGasto, vigias, tarefas, previews, contas, rede, projetos, voz, taylor, atualizador, registroUso, push, aparelhoDoCookie,
     auditoria, CATEGORIAS_AUDITORIA, GATILHOS_AUDITORIA,
     TIPOS_VIGIA,
     eventos, emitir,

@@ -136,6 +136,7 @@ chega nesta conversa quando ele terminar. A tarefa precisa ser autocontida: o ag
       effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional().describe('omita para o padrão do modelo (a política usa low em tarefa leve)'),
       tamanho: z.enum(['P', 'M', 'G']).optional().describe('tamanho da tarefa, ajuda a política'),
       worktree: z.boolean().optional().describe('cria uma worktree própria (padrão true)'),
+      tipo: z.string().optional().describe('tipo do agente (ex.: qa, codigo, banco): decide quais MCPs do registro ele recebe (escopo por tipo). Omita se não souber'),
       chrome: z.boolean().optional().describe('o agente precisa do navegador (QA, Slack, Jira)? Padrão: detectado pela tarefa. Sem Chrome o agente carrega menos contexto'),
       confirmado: z.boolean().optional().describe('o usuário já autorizou gastar opus com a janela de 5 h no teto'),
     },
@@ -149,7 +150,7 @@ chega nesta conversa quando ele terminar. A tarefa precisa ser autocontida: o ag
         return erro(`A janela de 5 h está em ${Math.round(pct)}% (teto do opus: ${teto}%). Não iniciei o agente "${a.titulo}" como opus. Pergunte ao usuário se vale gastar; se ele autorizar, chame agente_criar de novo com confirmado=true. Ou use modelo sonnet.`);
       }
       const ativos = sessao.g.ativosDe(meu);
-      const opcoes = { pasta: base, modelo, effort: esc.effort || undefined, chrome: a.chrome ?? precisaDeChrome(a.titulo, a.tarefa), modo: 'bypassPermissions', titulo: `🤖 ${a.titulo}`, pai: meu, tarefa: a.tarefa };
+      const opcoes = { pasta: base, modelo, effort: esc.effort || undefined, chrome: a.chrome ?? precisaDeChrome(a.titulo, a.tarefa), modo: 'bypassPermissions', tipo: a.tipo, titulo: `🤖 ${a.titulo}`, pai: meu, tarefa: a.tarefa };
       let ag;
       let aviso = '';
       try {
