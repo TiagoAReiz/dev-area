@@ -250,3 +250,10 @@ test('Taylor: registro fora do ar vira erro amigável; sem termo e sem campos pe
   assert.equal(c.isError, true);
   assert.match(txt(c), /registro oficial de MCP/);
 });
+
+test('apelido sugerido: nome genérico usa o fornecedor', async () => {
+  const { nomeSugerido } = await cat();
+  assert.equal(nomeSugerido({ name: 'com.supabase/mcp' }), 'supabase');
+  assert.equal(nomeSugerido({ name: 'io.github.github/github-mcp-server' }), 'github-mcp-server');
+  assert.equal(nomeSugerido({ name: 'io.github.acme/mcp-npm' }), 'acme-mcp-npm');
+});

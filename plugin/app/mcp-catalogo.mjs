@@ -90,8 +90,10 @@ const nomeVar = (s) => { const v = String(s).toUpperCase().replace(/[^A-Z0-9_]/g
 const CHAVE_SEC = /(key|token|secret|pass|auth|cred|bearer|cookie|signature|private)/i;
 
 export function nomeSugerido(s) {
-  const resto = String(s.name || '').split('/').slice(1).join('-') || s.title || s.name;
-  return nomeSeguro(resto);
+  const dono = analisarNamespace(s.name).dono;
+  const resto = norm(String(s.name || '').split('/').slice(1).join('-'));
+  if (!resto || ['mcp', 'server', 'mcpserver', 'api', 'main', 'default'].includes(resto)) return nomeSeguro(dono);
+  return nomeSeguro(resto.includes(norm(dono)) ? String(s.name).split('/').slice(1).join('-') : `${dono}-${String(s.name).split('/').slice(1).join('-')}`);
 }
 
 function traduzirRemoto(s, prefixo, vars) {
