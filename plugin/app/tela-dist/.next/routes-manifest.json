@@ -309,6 +309,18 @@
       "namedRegex": "^/api/mcp(?:/)?$"
     },
     {
+      "page": "/api/mcp/catalogo",
+      "regex": "^/api/mcp/catalogo(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/mcp/catalogo(?:/)?$"
+    },
+    {
+      "page": "/api/mcp/catalogo/adicionar",
+      "regex": "^/api/mcp/catalogo/adicionar(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/mcp/catalogo/adicionar(?:/)?$"
+    },
+    {
       "page": "/api/pastas",
       "regex": "^/api/pastas(?:/)?$",
       "routeKeys": {},

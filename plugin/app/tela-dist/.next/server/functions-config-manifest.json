@@ -25,6 +25,8 @@
     "/api/mcp": {},
     "/api/mcp/[nome]": {},
     "/api/mcp/[nome]/[acao]": {},
+    "/api/mcp/catalogo": {},
+    "/api/mcp/catalogo/adicionar": {},
     "/api/pastas": {},
     "/api/projetos": {},
     "/api/projetos/clonar": {},

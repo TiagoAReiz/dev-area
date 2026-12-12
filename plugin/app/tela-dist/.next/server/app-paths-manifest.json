@@ -25,6 +25,8 @@
   "/api/limites/route": "app/api/limites/route.js",
   "/api/mcp/[nome]/[acao]/route": "app/api/mcp/[nome]/[acao]/route.js",
   "/api/mcp/[nome]/route": "app/api/mcp/[nome]/route.js",
+  "/api/mcp/catalogo/adicionar/route": "app/api/mcp/catalogo/adicionar/route.js",
+  "/api/mcp/catalogo/route": "app/api/mcp/catalogo/route.js",
   "/api/mcp/route": "app/api/mcp/route.js",
   "/api/pastas/route": "app/api/pastas/route.js",
   "/api/projetos/clonar/route": "app/api/projetos/clonar/route.js",

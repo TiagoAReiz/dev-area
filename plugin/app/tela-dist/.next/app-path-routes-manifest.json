@@ -25,6 +25,8 @@
   "/api/limites/route": "/api/limites",
   "/api/mcp/[nome]/[acao]/route": "/api/mcp/[nome]/[acao]",
   "/api/mcp/[nome]/route": "/api/mcp/[nome]",
+  "/api/mcp/catalogo/adicionar/route": "/api/mcp/catalogo/adicionar",
+  "/api/mcp/catalogo/route": "/api/mcp/catalogo",
   "/api/mcp/route": "/api/mcp",
   "/api/pastas/route": "/api/pastas",
   "/api/projetos/clonar/route": "/api/projetos/clonar",
