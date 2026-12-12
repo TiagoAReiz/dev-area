@@ -1,0 +1,3 @@
+{
+  "/api/mcp/[nome]/route": "app/api/mcp/[nome]/route.js"
+}

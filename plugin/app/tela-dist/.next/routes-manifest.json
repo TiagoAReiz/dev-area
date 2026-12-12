@@ -71,6 +71,23 @@
       "namedRegex": "^/api/contas/(?<nxtPia>[^/]+?)/(?<nxtPacao>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/api/mcp/[nome]",
+      "regex": "^/api/mcp/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPnome": "nxtPnome"
+      },
+      "namedRegex": "^/api/mcp/(?<nxtPnome>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/mcp/[nome]/[acao]",
+      "regex": "^/api/mcp/([^/]+?)/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPnome": "nxtPnome",
+        "nxtPacao": "nxtPacao"
+      },
+      "namedRegex": "^/api/mcp/(?<nxtPnome>[^/]+?)/(?<nxtPacao>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/api/rede/aparelhos/[id]",
       "regex": "^/api/rede/aparelhos/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -286,6 +303,12 @@
       "namedRegex": "^/api/limites(?:/)?$"
     },
     {
+      "page": "/api/mcp",
+      "regex": "^/api/mcp(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/mcp(?:/)?$"
+    },
+    {
       "page": "/api/pastas",
       "regex": "^/api/pastas(?:/)?$",
       "routeKeys": {},
@@ -434,6 +457,12 @@
       "regex": "^/manifest\\.webmanifest(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/manifest\\.webmanifest(?:/)?$"
+    },
+    {
+      "page": "/mcp",
+      "regex": "^/mcp(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/mcp(?:/)?$"
     },
     {
       "page": "/quadro",
