@@ -293,3 +293,13 @@ test('só a conversa principal ganha as ferramentas mcp_* (agente e Jorel não)'
   delete sessao.meta.pai; sessao.meta.jorel = true;
   assert.ok(!permitidas(sessao).some((n) => /__mcp_/.test(n)));
 });
+
+test('atualizar o escopo preserva o último teste (peso medido)', async () => {
+  const { criarRegistro } = await reg();
+  const r = criarRegistro({ area: area(), env: {} });
+  r.adicionar('local', { tipo: 'stdio', comando: process.execPath, args: [FIXTURE] });
+  r.ligar('local', ok);
+  await r.testar('local');
+  r.atualizar('local', { escopo: { taylor: true } });
+  assert.equal(r.listar()[0].ultimoTeste.ferramentas, 2);
+});

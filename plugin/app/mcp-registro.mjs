@@ -346,6 +346,8 @@ export function criarRegistro({ area = AREA_PADRAO(), env = process.env, agora =
       const mudouExec = ['comando', 'args', 'url'].some((k) => JSON.stringify(entrada[k]) !== JSON.stringify(atual[k]));
       if (mudouExec && atual.ligado) { entrada.ligado = false; entrada.pendente = true; }
       entrada.criadoEm = atual.criadoEm;
+      if (atual.ligadoEm && entrada.ligado) entrada.ligadoEm = atual.ligadoEm;
+      if (atual.ultimoTeste && !mudouExec) entrada.ultimoTeste = atual.ultimoTeste; // o peso medido continua valendo se o que executa não mudou
       todos[nome] = entrada;
       gravar(todos);
       registrar('atualizar', nome, `${quem}${mudouExec ? ' · comando mudou: voltou para pendente' : ''}`);
