@@ -10,7 +10,7 @@ import { destinoDaSessao, entradaNoEscopo } from './contexto-agentes.mjs';
 export class ErroMcp extends Error {}
 
 export const TIPOS = ['stdio', 'http', 'sse'];
-export const RESERVADOS = ['dev-area-tela', 'claude-in-chrome', 'ide'];
+export const RESERVADOS = ['dev-area-tela', 'claude-in-chrome', 'ide', 'catalogo'];
 const NOME_OK = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 const VAR_OK = /^[A-Z_][A-Z0-9_]{0,63}$/;
 const REF = /\$\{([A-Z_][A-Z0-9_]*)\}/g;
@@ -105,8 +105,8 @@ export function validarEntrada(nome, bruta) {
   const tipo = bruta.tipo || 'stdio';
   if (!TIPOS.includes(tipo)) throw new ErroMcp(`tipo inválido: ${tipo} (use stdio, http ou sse)`);
   const avisos = [];
-  const e = { tipo, descricao: String(bruta.descricao || '').slice(0, 300), origem: String(bruta.origem || 'manual').slice(0, 80), escopo: normalizarEscopo(bruta.escopo), ligado: !!bruta.ligado };
-  if (!/^(manual|oficial:[\w .@/-]{1,60})$/.test(e.origem)) throw new ErroMcp('origem inválida: use "manual" ou "oficial:<fornecedor>"');
+  const e = { tipo, descricao: String(bruta.descricao || '').slice(0, 300), origem: String(bruta.origem || 'manual').slice(0, 120), escopo: normalizarEscopo(bruta.escopo), ligado: !!bruta.ligado };
+  if (!/^(manual|oficial:[\w .@/-]{1,60}|registro:[\w.@/-]{1,110})$/.test(e.origem)) throw new ErroMcp('origem inválida: use "manual", "oficial:<fornecedor>" ou "registro:<namespace>"');
   if (bruta.fonte) {
     let u;
     try { u = new URL(String(bruta.fonte)); } catch { throw new ErroMcp('fonte: link inválido'); }
@@ -157,7 +157,7 @@ export function validarEntrada(nome, bruta) {
     const pacote = args.find((a) => !a.startsWith('-')) || '';
     if (/^(npx|pnpx|bunx|uvx|pipx|dlx)$/i.test(base) || /^(npm|pnpm|yarn|bun)$/i.test(base)) {
       if (!pacote) avisos.push('não achei o pacote nos args');
-      else if (/@latest$/i.test(pacote) || !/@[\w.^~<>=-]*\d/.test(pacote.replace(/^@/, ''))) avisos.push(`versão não fixada em "${pacote}": prefira nome@x.y.z para não executar código novo sem querer`);
+      else if (/@latest$/i.test(pacote) || !/(@[\w.^~<>=-]*\d|==\d)/.test(pacote.replace(/^@/, ''))) avisos.push(`versão não fixada em "${pacote}": prefira nome@x.y.z para não executar código novo sem querer`);
     }
   } else {
     if (bruta.comando) throw new ErroMcp(`servidores ${tipo} usam "url", não "comando"`);

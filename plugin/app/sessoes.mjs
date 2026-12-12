@@ -23,8 +23,9 @@ const RE_LIMITE = /hit your .*limit|usage limit reached|limite da assinatura/i; 
 const OCIOSA_MS = 30 * 60 * 1000; // fecha o processo do Claude depois de 30 min parado (retoma sozinho)
 
 export class Sessoes {
-  constructor({ dir, pluginDir, emitir, mcp, contas, sdk, mcpRegistro, conectoresExternos }) {
+  constructor({ dir, pluginDir, emitir, mcp, contas, sdk, mcpRegistro, mcpCatalogo, conectoresExternos }) {
     this.contas = contas;
+    this.mcpCatalogo = mcpCatalogo || null;         // catálogos de MCP (registro oficial, plugins): só leitura
     this.mcpRegistro = mcpRegistro || null;         // registro de MCPs do usuário (mcp-registro.mjs)
     this.conectoresExternos = conectoresExternos || null;
     this.sdk = { getSessionMessages, forkSession, ...(sdk || {}) }; // os testes trocam as funções de transcript do SDK           // Contas (várias assinaturas por IA); opcional
