@@ -4,6 +4,7 @@ import '../styles/tema-taylor.css';
 import '../styles/orquestrador.css';
 import '../styles/trilha.css';
 import '../styles/uso.css';
+import '../styles/mcp.css';
 import '../styles/jorel.css';
 import '../styles/overlay.css';
 import { Providers } from '../components/Providers';

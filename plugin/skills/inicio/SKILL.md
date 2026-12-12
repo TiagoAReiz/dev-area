@@ -20,6 +20,7 @@ description: Menu do dev-area. Mostra o que dá pra fazer (padrões disponíveis
 | responder mensagens (Slack, Teams, WhatsApp, Google Chat) | `responder` |
 | criar ou atualizar a memória do projeto | `memoria` (projeto novo: `kickoff`) |
 | ficar de olho em algo e agir quando acontecer (PR, CI, Slack, deploy) | `vigiar` |
+| instalar/configurar um MCP (integração) oficial de algum serviço | `mcp` |
 | ver o que está rodando / trabalhar pela interface | `tela` |
 | ensinar meu jeito a um padrão | `adaptar` |
 

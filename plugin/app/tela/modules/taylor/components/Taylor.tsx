@@ -253,6 +253,7 @@ export function Taylor({ id }: { id: string }) {
     { chave: 'notificacoes', icone: '◔', rotulo: 'Notificações', acao: () => setAbaMenu('notificacoes' as const) },
     { chave: 'trilha', icone: '≋', rotulo: 'Trilha de auditoria', acao: () => { fecharMenu(); router.push('/trilha'); } },
     { chave: 'uso', icone: '◔', rotulo: 'Gasto de tokens', acao: () => { fecharMenu(); router.push('/uso'); } },
+    { chave: 'mcp', icone: '⌘', rotulo: 'MCPs', acao: () => { fecharMenu(); router.push('/mcp'); } },
     { chave: 'ver-tudo', icone: '▦', rotulo: 'Ver tudo', acao: () => { fecharMenu(); verTudo(); } },
     { chave: 'ajuda', icone: '?', rotulo: 'Ajuda', acao: () => { fecharMenu(); router.push('/taylor/ajuda'); } },
     ...(voz?.conversa ? [{ chave: 'voz', icone: '⏻', rotulo: 'Desligar voz', acao: () => { document.getElementById('btn-conversa-voz')?.click(); fecharMenu(); } }] : []),

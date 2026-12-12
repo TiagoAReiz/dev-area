@@ -28,3 +28,23 @@ export function opcoesDeContexto(meta, nivel = NIVEL_PADRAO) {
   }
   return r;
 }
+
+// ---- MCPs do registro (~/.dev-area/mcp.json): quem recebe cada servidor -------------------------------------
+// Destino da sessão: Jorel, agente (filha com pai) ou Taylor (principal e conversas comuns). O nível de contexto
+// (enxuto/mínimo) já corta os conectores do claude.ai/plugins; os do registro entram só onde o escopo libera.
+export function destinoDaSessao(meta) {
+  if (meta?.jorel) return 'jorel';
+  if (meta?.pai) return 'agentes';
+  return 'taylor';
+}
+
+// escopo.agentes pode ser true (todos) ou uma lista de tipos ('qa', 'codigo', 'banco'...); o tipo vem de meta.tipo do agente
+export function entradaNoEscopo(entrada, meta) {
+  const esc = entrada?.escopo || {};
+  const d = destinoDaSessao(meta);
+  const v = esc[d];
+  if (d !== 'agentes') return v === true;
+  if (v === true) return true;
+  if (Array.isArray(v)) return !!meta?.tipo && v.includes(String(meta.tipo).toLowerCase());
+  return false;
+}

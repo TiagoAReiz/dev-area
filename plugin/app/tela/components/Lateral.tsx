@@ -278,6 +278,9 @@ export function Lateral() {
         <Link href="/uso" className={`nav-quadro nav-trilha${pathname === '/uso' ? ' ativo' : ''}`} title="Gasto de tokens por conversa e por agente, e as janelas de 5 h e da semana">
           <span aria-hidden="true">◔</span> Gasto de tokens <span />
         </Link>
+        <Link href="/mcp" className={`nav-quadro nav-trilha${pathname === '/mcp' ? ' ativo' : ''}`} title="MCPs: integrações que a Taylor, os agentes e o Jorel podem usar">
+          <span aria-hidden="true">⌘</span> MCPs <span />
+        </Link>
         {(nAgentes || pathname === '/agentes') ? (
           <Link href="/agentes" className="agentes-global" title="Ver todos os agentes (fechar a janela não para os agentes: o servidor continua)">
             <span className={`ponto ${nAgentes ? 'rodando' : 'concluido'}`} aria-hidden="true" />

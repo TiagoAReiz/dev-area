@@ -23,8 +23,10 @@ const RE_LIMITE = /hit your .*limit|usage limit reached|limite da assinatura/i; 
 const OCIOSA_MS = 30 * 60 * 1000; // fecha o processo do Claude depois de 30 min parado (retoma sozinho)
 
 export class Sessoes {
-  constructor({ dir, pluginDir, emitir, mcp, contas, sdk }) {
+  constructor({ dir, pluginDir, emitir, mcp, contas, sdk, mcpRegistro, conectoresExternos }) {
     this.contas = contas;
+    this.mcpRegistro = mcpRegistro || null;         // registro de MCPs do usuário (mcp-registro.mjs)
+    this.conectoresExternos = conectoresExternos || null;
     this.sdk = { getSessionMessages, forkSession, ...(sdk || {}) }; // os testes trocam as funções de transcript do SDK           // Contas (várias assinaturas por IA); opcional
     this.mcp = mcp;                 // (sessao) => { nome: config } ferramentas extras para o Claude da tela
     this.dir = dir;                 // ~/.dev-area/app/sessoes
@@ -123,7 +125,7 @@ export class Sessoes {
   }
   limiteCompactar() { return this.config().compactarEm; }
 
-  async criar({ pasta, modelo, modo, titulo, retomar, worktree, effort, ia, pai, tarefa, jorel, chrome }) {
+  async criar({ pasta, modelo, modo, titulo, retomar, worktree, effort, ia, pai, tarefa, jorel, chrome, tipo }) {
     if (ia && !IAS[ia]) throw new Erro400(`IA desconhecida: ${ia}`);
     if (!pasta || !fs.existsSync(pasta) || !fs.statSync(pasta).isDirectory()) throw new Erro400(`pasta não existe: ${pasta}`);
     const id = crypto.randomBytes(6).toString('hex');
@@ -132,7 +134,7 @@ export class Sessoes {
       id, pasta: path.resolve(pasta), titulo: titulo || '', modelo: modelo || '', modo: modo || 'default', effort: EFFORTS.includes(effort) ? effort : '',
       status: 'nova', criada: agora, atualizada: agora, custo: 0, claudeSid: retomar || null, arquivada: false, ia: ia || 'claude',
     };
-    if (pai) { meta.pai = pai; meta.agente = { tarefa, relatorio: '', fim: null }; if (typeof chrome === 'boolean') meta.chrome = chrome; }
+    if (pai) { meta.pai = pai; meta.agente = { tarefa, relatorio: '', fim: null }; if (typeof chrome === 'boolean') meta.chrome = chrome; if (tipo) meta.tipo = String(tipo).toLowerCase().slice(0, 30); }
     if (jorel) { meta.jorel = true; meta.modelo = MODELO_JOREL; meta.jorelModo = 'normal'; meta.ia = 'claude'; }
     // Worktree: a conversa trabalha numa cópia isolada do repo, numa branch própria.
     if (worktree && !retomar) {
@@ -414,6 +416,12 @@ ${m.jorel ? instrucoesDoJorel({ pasta: m.pasta, modo: m.jorelModo || 'normal' })
       opcoes.mcpServers = extras.servidores;
       opcoes.allowedTools = extras.permitidas;
     }
+    // MCPs do registro (~/.dev-area/mcp.json): só os ligados, aprovados e dentro do escopo desta sessão. Valem para conversas novas/retomadas.
+    // Não entram em allowedTools: na Taylor cada chamada de um MCP de terceiro continua pedindo permissão.
+    try {
+      const reg = this.g.mcpRegistro?.montar(m);
+      if (reg && Object.keys(reg.servidores).length) opcoes.mcpServers = { ...(opcoes.mcpServers || {}), ...reg.servidores };
+    } catch { /* o registro nunca impede a conversa de abrir */ }
     if (m.modo === 'bypassPermissions') opcoes.allowDangerouslySkipPermissions = true;
     if (m.modelo) opcoes.model = m.modelo;
     if (m.effort) opcoes.effort = m.effort;
@@ -440,6 +448,7 @@ ${m.jorel ? instrucoesDoJorel({ pasta: m.pasta, modo: m.jorelModo || 'normal' })
           if (msg.subtype === 'init') {
             if (msg.session_id && msg.session_id !== this.meta.claudeSid) this.mudar({ claudeSid: msg.session_id });
             if (!this.meta.modeloReal || this.meta.modeloReal !== msg.model) this.mudar({ modeloReal: msg.model });
+            if (!this.meta.pai && !this.meta.jorel) this.g.conectoresExternos?.(msg.mcp_servers);
             setTimeout(() => this.atualizarContexto(), 1500).unref?.();
           }
           break;
