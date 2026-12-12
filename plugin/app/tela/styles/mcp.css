@@ -36,3 +36,14 @@
 .mcp-log li { font-size: 12.5px; }
 .mcp-log time { color: var(--fraco); margin-right: 6px; }
 @media (max-width: 640px) { .mcp-var { grid-template-columns: 1fr; } }
+.mcp-busca { display: grid; gap: 10px; margin-top: 18px; }
+.mcp-busca-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.mcp-busca-form input { flex: 1 1 220px; }
+.mcp-res { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--linha); border-radius: var(--raio); background: var(--painel); }
+.mcp-res.selo-oficial { border-color: var(--verde, #3fb950); }
+.mcp-res.selo-comunidade { opacity: .92; }
+.mcp-selo { font-size: .78em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--linha); }
+.mcp-selo.oficial, .mcp-selo.verificado { border-color: var(--verde, #3fb950); }
+.mcp-selo.comunidade { border-color: var(--ambar); }
+.mcp-alerta { margin: 0; color: var(--ambar); font-size: .9em; }
+.mcp-item.destaque { outline: 2px solid var(--ambar); }
