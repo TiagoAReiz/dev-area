@@ -29,7 +29,7 @@ sid="$(printf '%s' "$entrada" | grep -oE '"session_id"[[:space:]]*:[[:space:]]*"
 cat <<EOF
 [dev-area] ativo. Plugin: $raiz_n | Seus dados (perfil + memória dos projetos): $dados_n
 Nos comandos de shell use \$DEV_AREA_PLUGIN e \$DEV_AREA_DADOS (já exportadas; se vierem vazias, use os caminhos acima).
-Padrões (skills dev-area:*): inicio (menu), brainstorm, arquitetura, implementar, pr, pr-acompanhar, gmud, responder, memoria, kickoff, vigiar, tela, atualizar, adaptar, setup.
+Padrões (skills dev-area:*): inicio (menu), brainstorm, arquitetura, implementar, pr, pr-acompanhar, gmud, responder, memoria, kickoff, vigiar, mcp, tela, atualizar, adaptar, setup.
 Antes de executar um padrão, leia o perfil dele em $dados_n/perfil/<padrão>.md, se existir: o perfil do usuário manda sobre a base da skill.
 EOF
 

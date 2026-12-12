@@ -270,6 +270,7 @@ Você não precisa decorar: peça normalmente e o Claude escolhe o padrão. Para
 | `/dev-area:memoria` / `kickoff` | memória do projeto (arquitetura, decisões, estado atual, roadmap) |
 | `/dev-area:delegar` | mandar tarefa independente para o Codex ou o Gemini (outras contas) |
 | `/dev-area:vigiar` | ficar de olho em PR, CI, comando ou conversa e agir quando acontecer |
+| `/dev-area:mcp` | instalar/configurar um MCP oficial a pedido (registro em `~/.dev-area/mcp.json`, painel `/mcp`) |
 | `/dev-area:tela` | abrir a tela |
 | `/dev-area:atualizar` | pegar a versão nova e voltar na mesma sessão em segundos |
 | `/dev-area:adaptar` | ensinar seu jeito a um padrão |
